@@ -160,6 +160,9 @@ class FakeService:
                 service.requests.append((self.command, self.path, headers, body))
                 plan = service.plan
                 plan.get("received", lambda: None)()
+                if plan.get("drop"):
+                    self.close_connection = True
+                    return
                 if not service.hold(self.connection, plan.get("hold", 0)):
                     return
                 self.send_response(plan.get("status", 200))
@@ -629,6 +632,18 @@ def test_service_at_internal_address_is_not_called(client, teacher, calls, servi
     )
     assert network.opened == []
     assert (calls.rows[0]["status"], calls.rows[0]["outcome"]) == (502, "failed")
+
+
+def test_service_closing_without_reply_is_bad_gateway(client, teacher, calls, service):
+    service.plan = {"drop": True}
+
+    reply = ask(client, teacher)
+
+    assert reply.status_code == 502
+    assert reply.json() == {
+        "detail": "Mất kết nối tới service ai: service đóng kết nối trước khi trả lời"
+    }
+    assert fields_of(calls.rows[0], status=502, outcome="failed")
 
 
 def test_unreachable_service_is_bad_gateway(client, teacher, calls, network):

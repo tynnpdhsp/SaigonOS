@@ -15,6 +15,8 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 from saigonos_core import outbound
 from saigonos_core.outbound import (
+    CUT_SHORT,
+    NO_REPLY,
     Exchange,
     Outbound,
     OutboundError,
@@ -509,7 +511,7 @@ def test_body_cut_short_is_a_protocol_error():
     async def client(exchange):
         await exchange.send("GET", "/", [("host", HOST)], b"")
         await exchange.reply()
-        with pytest.raises(h11.RemoteProtocolError):
+        with pytest.raises(h11.RemoteProtocolError, match=f"^{CUT_SHORT}$"):
             async for _ in exchange.chunks():
                 pass
         exchange.close(False)
@@ -524,9 +526,27 @@ def test_service_closing_without_reply_is_a_protocol_error():
 
     async def client(exchange):
         await exchange.send("GET", "/", [("host", HOST)], b"")
-        with pytest.raises(h11.RemoteProtocolError):
+        with pytest.raises(h11.RemoteProtocolError, match=f"^{NO_REPLY}$"):
             await exchange.reply()
         exchange.close(False)
+
+
+def test_reply_that_is_not_http_keeps_reason_of_parser():
+    async def handler(reader, writer):
+        await read_request(reader)
+        writer.write(b"khong phai HTTP\r\n\r\n")
+        await writer.drain()
+        await asyncio.sleep(0.2)
+        writer.close()
+
+    async def client(exchange):
+        await exchange.send("GET", "/", [("host", HOST)], b"")
+        with pytest.raises(h11.RemoteProtocolError) as error:
+            await exchange.reply()
+        exchange.close(False)
+        return str(error.value)
+
+    assert asyncio.run(with_service(handler, client)) != NO_REPLY
 
     asyncio.run(with_service(handler, client))
 

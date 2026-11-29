@@ -166,11 +166,16 @@ async def open_stream(address: Address, target: Target, timeout: float) -> Strea
         )
 
 
+NO_REPLY = "service đóng kết nối trước khi trả lời"
+CUT_SHORT = "service đóng kết nối trước khi trả lời xong"
+
+
 class Exchange:
     def __init__(self, streams: Streams, timeout: float) -> None:
         self.reader, self.writer = streams
         self.timeout = timeout
         self.connection = h11.Connection(h11.CLIENT)
+        self.ended = False
 
     async def send(
         self, method: str, path: str, headers: list[tuple[str, str]], body: bytes
@@ -183,30 +188,36 @@ class Exchange:
         async with asyncio.timeout(self.timeout):
             await self.writer.drain()
 
-    async def next_event(self) -> h11.Event | type[h11.PAUSED]:
+    async def next_event(self, closed: str) -> h11.Event | type[h11.PAUSED]:
         while True:
-            event = self.connection.next_event()
+            try:
+                event = self.connection.next_event()
+            except h11.RemoteProtocolError:
+                if self.ended:
+                    raise h11.RemoteProtocolError(closed) from None
+                raise
             if event is not h11.NEED_DATA:
                 return event
             async with asyncio.timeout(self.timeout):
                 data = await self.reader.read(CHUNK_SIZE)
+            self.ended = not data
             self.connection.receive_data(data)
 
     async def reply(self) -> h11.Response:
         while True:
-            event = await self.next_event()
+            event = await self.next_event(NO_REPLY)
             if isinstance(event, h11.Response):
                 return event
             if not isinstance(event, h11.InformationalResponse):
-                raise h11.RemoteProtocolError("service đóng kết nối trước khi trả lời")
+                raise h11.RemoteProtocolError(NO_REPLY)
 
     async def chunks(self) -> AsyncIterator[bytes]:
         while True:
-            event = await self.next_event()
+            event = await self.next_event(CUT_SHORT)
             if isinstance(event, h11.EndOfMessage):
                 return
             if not isinstance(event, h11.Data):
-                raise h11.RemoteProtocolError("service đóng kết nối trước khi trả lời xong")
+                raise h11.RemoteProtocolError(CUT_SHORT)
             yield bytes(event.data)
 
     def close(self, complete: bool) -> None:
