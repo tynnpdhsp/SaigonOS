@@ -198,7 +198,7 @@ class Exchange:
             if isinstance(event, h11.Response):
                 return event
             if not isinstance(event, h11.InformationalResponse):
-                raise h11.RemoteProtocolError("dịch vụ đóng kết nối trước khi trả lời")
+                raise h11.RemoteProtocolError("service đóng kết nối trước khi trả lời")
 
     async def chunks(self) -> AsyncIterator[bytes]:
         while True:
@@ -206,7 +206,7 @@ class Exchange:
             if isinstance(event, h11.EndOfMessage):
                 return
             if not isinstance(event, h11.Data):
-                raise h11.RemoteProtocolError("dịch vụ đóng kết nối trước khi trả lời xong")
+                raise h11.RemoteProtocolError("service đóng kết nối trước khi trả lời xong")
             yield bytes(event.data)
 
     def close(self, complete: bool) -> None:

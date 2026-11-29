@@ -119,15 +119,15 @@ def test_doctor_tells_whether_core_holds_key_of_each_service(home, cli, docker):
     waiting = service_key_checks(home)
 
     assert off == [
-        Check("Dịch vụ nghi-phep/ai", True, "đang bật"),
+        Check("Service nghi-phep/ai", True, "đang bật"),
         Check(
-            "Dịch vụ nghi-phep/ollama",
+            "Service nghi-phep/ollama",
             True,
             "đang tắt vì file .env chưa có khóa NGHI_PHEP_OLLAMA_KEY",
         ),
     ]
     assert waiting[1] == Check(
-        "Dịch vụ nghi-phep/ollama",
+        "Service nghi-phep/ollama",
         False,
         "file .env đã có khóa NGHI_PHEP_OLLAMA_KEY nhưng service core chưa nhận. "
         "Hãy chạy saigonos up",

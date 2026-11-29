@@ -397,7 +397,7 @@ def test_service_that_app_does_not_declare_is_not_found(client, teacher, service
     reply = ask(client, teacher, f"/ext/{APP_NAME}/khac/chat/completions")
 
     assert reply.status_code == 404
-    assert reply.json() == {"detail": f"Ứng dụng {APP_NAME} không khai báo dịch vụ khac"}
+    assert reply.json() == {"detail": f"Ứng dụng {APP_NAME} không khai báo service khac"}
 
 
 def test_caller_needs_a_role_of_app(client, realm, calls, service):
@@ -426,7 +426,7 @@ def test_call_that_is_not_declared_is_refused(client, teacher, calls, service, m
     reply = ask(client, teacher, f"/ext/{APP_NAME}/ai{path}", method)
 
     assert reply.status_code == 403
-    assert reply.json() == {"detail": f"Dịch vụ ai không cho gọi {method} {path}"}
+    assert reply.json() == {"detail": f"Service ai không cho gọi {method} {path}"}
     assert calls.rows == []
     assert service.requests == []
 
@@ -437,7 +437,7 @@ def test_service_without_key_is_off(client, teacher, calls, service, network, tm
     reply = ask(client, teacher)
 
     assert reply.status_code == 503
-    assert reply.json() == {"detail": f"Dịch vụ ai đang tắt vì file .env chưa có khóa {KEY}"}
+    assert reply.json() == {"detail": f"Service ai đang tắt vì file .env chưa có khóa {KEY}"}
     assert calls.rows == []
     assert service.requests == []
 
@@ -542,7 +542,7 @@ def test_key_refused_by_service_is_bad_gateway_not_logout(client, teacher, servi
 
     assert reply.status_code == 502
     assert reply.json() == {
-        "detail": f"Dịch vụ ai từ chối khóa {KEY}. Quản trị viên cần kiểm tra khóa trong file .env"
+        "detail": f"Service ai từ chối khóa {KEY}. Quản trị viên cần kiểm tra khóa trong file .env"
     }
     assert "WWW-Authenticate" not in reply.headers
     assert fields_of(calls.rows[0], status=502, outcome="failed")
@@ -589,7 +589,7 @@ def test_caller_gets_limit_calls_per_minute_then_waits(client, realm, teacher, c
     assert refused.status_code == 429
     assert refused.headers["Retry-After"] == "40"
     assert refused.json() == {
-        "detail": "Mỗi người dùng chỉ được gọi dịch vụ ai 3 lần mỗi phút. Hãy thử lại sau 40 giây"
+        "detail": "Mỗi người dùng chỉ được gọi service ai 3 lần mỗi phút. Hãy thử lại sau 40 giây"
     }
     assert elsewhere.status_code == 200
     assert again.status_code == 200
@@ -656,7 +656,7 @@ def test_service_that_does_not_answer_in_time_is_gateway_timeout(
     reply = ask(client, teacher)
 
     assert reply.status_code == 504
-    assert reply.json() == {"detail": "Dịch vụ ai không trả lời sau 0.2 giây"}
+    assert reply.json() == {"detail": "Service ai không trả lời sau 0.2 giây"}
     assert service.closed.wait(2)
     assert (calls.rows[0]["status"], calls.rows[0]["outcome"]) == (504, "failed")
 

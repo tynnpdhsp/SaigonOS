@@ -209,7 +209,7 @@ RULES = {
     ("snapshots", "rules", "columns"): COLUMN_RULE,
     ("snapshots", "rules", "column"): COLUMN_RULE,
     ("services", "name"): (
-        "Tên dịch vụ gồm các cụm chữ thường không dấu và chữ số, nối với nhau bằng một "
+        "Tên service gồm các cụm chữ thường không dấu và chữ số, nối với nhau bằng một "
         "dấu gạch ngang. Tên bắt đầu bằng chữ cái. Ví dụ: openrouter."
     ),
     ("services", "url"): (
@@ -229,7 +229,7 @@ RULES = {
         'Ví dụ: "Bearer ".'
     ),
     ("services", "calls", "path"): (
-        "Đường dẫn bắt đầu bằng dấu /, tính từ địa chỉ của dịch vụ. Đường dẫn gồm chữ cái "
+        "Đường dẫn bắt đầu bằng dấu /, tính từ địa chỉ của service. Đường dẫn gồm chữ cái "
         "không dấu, chữ số, dấu chấm, dấu gạch ngang, dấu gạch dưới, dấu / và dấu *. "
         "Ví dụ: /chat/completions hoặc /models/**."
     ),
@@ -577,7 +577,7 @@ class ServiceCall(BaseModel):
     method: Method = Field(description="Phương thức HTTP của lời gọi.")
     path: AccessPath = Field(
         description=(
-            "Đường dẫn của lời gọi, tính từ địa chỉ của dịch vụ, theo cú pháp glob. "
+            "Đường dẫn của lời gọi, tính từ địa chỉ của service, theo cú pháp glob. "
             "Dấu * khớp với một cấp, dấu ** khớp với nhiều cấp."
         )
     )
@@ -590,7 +590,7 @@ class ExternalService(BaseModel):
         pattern=NAME_PATTERN,
         max_length=NAME_LENGTH,
         description=(
-            "Tên dịch vụ, dùng trong đường dẫn /core/ext/<tên ứng dụng>/<tên dịch vụ>. "
+            "Tên service, dùng trong đường dẫn /core/ext/<tên ứng dụng>/<tên service>. "
             "Ví dụ: openrouter."
         ),
     )
@@ -598,21 +598,21 @@ class ExternalService(BaseModel):
         pattern=URL_PATTERN,
         max_length=URL_LENGTH,
         description=(
-            "Địa chỉ gốc của dịch vụ, có thể kèm đường dẫn. Ví dụ: https://api.example.com/v1."
+            "Địa chỉ gốc của service, có thể kèm đường dẫn. Ví dụ: https://api.example.com/v1."
         ),
     )
     key: str = Field(
         pattern=KEY_PATTERN,
         max_length=KEY_LENGTH,
         description=(
-            "Tên biến chứa khóa của dịch vụ trong file .env. Tên bắt đầu bằng tên ứng dụng viết "
+            "Tên biến chứa khóa của service trong file .env. Tên bắt đầu bằng tên ứng dụng viết "
             "hoa, dấu gạch ngang đổi thành dấu gạch dưới. Ví dụ: NGHI_PHEP_API_KEY."
         ),
     )
     header: str = Field(
         pattern=HEADER_PATTERN,
         max_length=HEADER_LENGTH,
-        description="Header mang khóa trong lời gọi tới dịch vụ. Ví dụ: Authorization.",
+        description="Header mang khóa trong lời gọi tới service. Ví dụ: Authorization.",
     )
     prefix: str = Field(
         "",
@@ -623,14 +623,14 @@ class ExternalService(BaseModel):
     calls: list[ServiceCall] = Field(
         min_length=1,
         max_length=SERVICE_CALLS,
-        description="Các lời gọi mà service core được chuyển tới dịch vụ.",
+        description="Các lời gọi mà service core được chuyển tới service bên ngoài.",
     )
     limit: int = Field(
         CALLS_PER_MINUTE,
         strict=True,
         ge=1,
         le=MOST_CALLS_PER_MINUTE,
-        description="Số lời gọi tối đa mỗi phút của một người dùng tới dịch vụ.",
+        description="Số lời gọi tối đa mỗi phút của một người dùng tới service.",
     )
 
     @field_validator("url")
@@ -795,7 +795,7 @@ class Manifest(BaseModel):
         default_factory=list,
         max_length=SERVICES,
         description=(
-            "Các dịch vụ bên ngoài mà ứng dụng gọi qua service core. Service core gắn khóa "
+            "Các service bên ngoài mà ứng dụng gọi qua service core. Service core gắn khóa "
             "trong file .env vào lời gọi, nên khóa không tới trình duyệt."
         ),
     )
@@ -901,7 +901,7 @@ class Manifest(BaseModel):
         cls, services: list[ExternalService], info: ValidationInfo
     ) -> list[ExternalService]:
         errors = duplicates(
-            services, "name", "duplicate_service", 'Dịch vụ "{name}" được khai báo hai lần.'
+            services, "name", "duplicate_service", 'Service "{name}" được khai báo hai lần.'
         )
         app = info.data.get("name")
         if app is not None:

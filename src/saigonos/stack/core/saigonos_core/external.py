@@ -58,14 +58,15 @@ WHERE id = $1 AND finished_at IS NULL
 """
 TOO_LARGE = f"Nội dung của lời gọi lớn hơn {BODY_LIMIT // 1048576} MB"
 DESCRIPTION = (
-    "Service core kiểm tra lời gọi theo bản khai báo của ứng dụng, gắn khóa của dịch vụ rồi "
-    "chuyển lời gọi tới dịch vụ. Access token phải được cấp cho chính ứng dụng và người gọi "
-    "phải có một role của ứng dụng. Nội dung trả về được chuyển từng phần ngay khi nhận được."
+    "Service core kiểm tra lời gọi theo bản khai báo của ứng dụng, gắn khóa của service bên "
+    "ngoài rồi chuyển lời gọi tới service đó. Access token phải được cấp cho chính ứng dụng "
+    "và người gọi phải có một role của ứng dụng. Nội dung trả về được chuyển từng phần ngay "
+    "khi nhận được."
 )
 RESPONSES = (
     UNAUTHORIZED
     | {
-        200: {"description": "Nội dung do dịch vụ trả về, kèm mã trả về của dịch vụ"},
+        200: {"description": "Nội dung do service trả về, kèm mã trả về của service"},
         403: {
             "model": Message,
             "description": (
@@ -75,12 +76,12 @@ RESPONSES = (
         },
         404: {
             "model": Message,
-            "description": "Ứng dụng chưa được cài đặt hoặc không khai dịch vụ",
+            "description": "Ứng dụng chưa được cài đặt hoặc không khai service",
         },
         413: {"model": Message, "description": TOO_LARGE},
         429: {"model": Message, "description": "Người gọi đã dùng hết số lời gọi trong một phút"},
-        502: {"model": Message, "description": "Không gọi được dịch vụ hoặc dịch vụ từ chối khóa"},
-        504: {"model": Message, "description": "Dịch vụ không trả lời kịp"},
+        502: {"model": Message, "description": "Không gọi được service hoặc service từ chối khóa"},
+        504: {"model": Message, "description": "Service không trả lời kịp"},
     }
     | UNAVAILABLE
 )
@@ -89,7 +90,7 @@ AppName = Annotated[
     str, Path(pattern=NAME_PATTERN, max_length=NAME_LENGTH, description="Tên ứng dụng")
 ]
 ServiceName = Annotated[
-    str, Path(pattern=NAME_PATTERN, max_length=NAME_LENGTH, description="Tên dịch vụ")
+    str, Path(pattern=NAME_PATTERN, max_length=NAME_LENGTH, description="Tên service")
 ]
 
 logger = logging.getLogger(__name__)
@@ -162,7 +163,7 @@ async def declared_service(
         (item for item in json.loads(row["services"] or "[]") if item.get("name") == name), None
     )
     if entry is None:
-        raise HTTPException(404, f"Ứng dụng {app} không khai báo dịch vụ {name}")
+        raise HTTPException(404, f"Ứng dụng {app} không khai báo service {name}")
     roles = {role.get("name") for role in json.loads(row["roles"] or "[]")}
     if not roles & caller.realm_roles:
         raise HTTPException(403, f"Lời gọi này cần một role của ứng dụng {app}")
@@ -176,7 +177,7 @@ async def reserve(connection: Connection, app: str, service: ExternalService, ca
         wait = str(max(recent["wait"] or 1, 1))
         raise HTTPException(
             429,
-            f"Mỗi người dùng chỉ được gọi dịch vụ {service.name} {service.limit} lần mỗi phút. "
+            f"Mỗi người dùng chỉ được gọi service {service.name} {service.limit} lần mỗi phút. "
             f"Hãy thử lại sau {wait} giây",
             {"Retry-After": wait},
         )
@@ -239,7 +240,7 @@ class Relay(Response):
 
     async def refuse(self, send: Send, status: int, detail: str) -> None:
         logger.warning(
-            "Lời gọi %s tới dịch vụ %s/%s: %s", self.record, self.app, self.service.name, detail
+            "Lời gọi %s tới service %s/%s: %s", self.record, self.app, self.service.name, detail
         )
         self.status = status
         self.ended = True
@@ -258,14 +259,14 @@ class Relay(Response):
             return
         except TimeoutError:
             timeout = f"{self.outbound.timeout:g}"
-            await self.refuse(send, 504, f"Dịch vụ {name} không trả lời sau {timeout} giây")
+            await self.refuse(send, 504, f"Service {name} không trả lời sau {timeout} giây")
             return
         except (OSError, h11.ProtocolError) as error:
-            await self.refuse(send, 502, f"Mất kết nối tới dịch vụ {name}: {describe(error)}")
+            await self.refuse(send, 502, f"Mất kết nối tới service {name}: {describe(error)}")
             return
         if reply.status_code == 401:
             detail = (
-                f"Dịch vụ {name} từ chối khóa {self.service.key}. "
+                f"Service {name} từ chối khóa {self.service.key}. "
                 "Quản trị viên cần kiểm tra khóa trong file .env"
             )
             await self.refuse(send, 502, detail)
@@ -281,7 +282,7 @@ class Relay(Response):
             self.ended = True
             reason = "quá thời gian chờ" if isinstance(error, TimeoutError) else describe(error)
             logger.warning(
-                "Lời gọi %s tới dịch vụ %s/%s bị ngắt giữa chừng: %s",
+                "Lời gọi %s tới service %s/%s bị ngắt giữa chừng: %s",
                 self.record,
                 self.app,
                 name,
@@ -316,12 +317,12 @@ async def call_service(
         declared = await declared_service(connection, app, service, user)
         if not declared_call(declared, request.method, call_path):
             raise HTTPException(
-                403, f"Dịch vụ {service} không cho gọi {request.method} {call_path}"
+                403, f"Service {service} không cho gọi {request.method} {call_path}"
             )
         key = outbound.keys.get(declared.key, "")
         if not key:
             raise HTTPException(
-                503, f"Dịch vụ {service} đang tắt vì file .env chưa có khóa {declared.key}"
+                503, f"Service {service} đang tắt vì file .env chưa có khóa {declared.key}"
             )
         await reserve(connection, app, declared, caller)
         record = await connection.fetchval(
@@ -348,7 +349,7 @@ for method in METHODS:
         call_service,
         methods=[method],
         name=f"call_service_{method.lower()}",
-        summary="Gọi dịch vụ bên ngoài của ứng dụng",
+        summary="Gọi service bên ngoài của ứng dụng",
         description=DESCRIPTION,
         response_class=Response,
         responses=RESPONSES,

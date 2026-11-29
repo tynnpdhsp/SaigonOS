@@ -1108,7 +1108,7 @@ def test_service_over_plain_http_is_valid_with_warning(app):
     [
         (
             {"name": "Open_Router"},
-            "services[0].name: Tên dịch vụ gồm các cụm chữ thường không dấu và chữ số, nối với "
+            "services[0].name: Tên service gồm các cụm chữ thường không dấu và chữ số, nối với "
             "nhau bằng một dấu gạch ngang. Tên bắt đầu bằng chữ cái. Ví dụ: openrouter.",
         ),
         (
@@ -1174,8 +1174,8 @@ def test_service_over_plain_http_is_valid_with_warning(app):
         ),
         (
             {"calls": [{"method": "POST", "path": "chat"}]},
-            "services[0].calls[0].path: Đường dẫn bắt đầu bằng dấu /, tính từ địa chỉ của dịch "
-            "vụ. Đường dẫn gồm chữ cái không dấu, chữ số, dấu chấm, dấu gạch ngang, dấu gạch "
+            "services[0].calls[0].path: Đường dẫn bắt đầu bằng dấu /, tính từ địa chỉ của "
+            "service. Đường dẫn gồm chữ cái không dấu, chữ số, dấu chấm, dấu gạch ngang, dấu gạch "
             "dưới, dấu / và dấu *. Ví dụ: /chat/completions hoặc /models/**.",
         ),
         ({"limit": 0}, "services[0].limit: Giá trị phải lớn hơn hoặc bằng 1."),
@@ -1223,7 +1223,7 @@ def test_service_name_is_declared_once_and_lists_have_limits(app):
     services = [SERVICE | {"name": f"dich-vu-{index}"} for index in range(SERVICES + 1)]
 
     assert problems(app, VALID | {"services": [SERVICE, SERVICE]}) == [
-        'services[1].name: Dịch vụ "openrouter" được khai báo hai lần.'
+        'services[1].name: Service "openrouter" được khai báo hai lần.'
     ]
     assert problems(app, VALID | {"services": services}) == [
         f"services: Danh sách có tối đa {SERVICES} phần tử."

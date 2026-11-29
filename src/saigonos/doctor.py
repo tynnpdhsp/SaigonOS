@@ -45,7 +45,7 @@ TARGETS_URL = "http://127.0.0.1:9090/api/v1/targets?state=active"
 TARGETS_WAIT = 30
 TARGETS_POLL = 2
 MONITORING_NAME = "Giám sát"
-NETWORKS_NAME = "Dải mạng của dịch vụ bên ngoài"
+NETWORKS_NAME = "Dải mạng của service bên ngoài"
 CADDY_ROOT_CERTIFICATE = "/data/caddy/pki/authorities/local/root.crt"
 TIMEOUT = 5
 STOPPED_STATES = {
@@ -409,7 +409,7 @@ def service_key_checks(home: Path) -> list[Check]:
     loaded = loaded_keys(home)
     checks = []
     for item in declared_keys(home / APPS_FOLDER):
-        name = f"Dịch vụ {item.app}/{item.service}"
+        name = f"Service {item.app}/{item.service}"
         value = env.get(item.key)
         if not is_set(value):
             checks.append(Check(name, True, f"đang tắt vì file .env chưa có khóa {item.key}"))

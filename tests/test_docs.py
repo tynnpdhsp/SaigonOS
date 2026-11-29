@@ -537,8 +537,8 @@ def test_docs_of_calling_services_match_core():
         json.loads("{" + re.search(r"```json\n(.*?)```", page, re.S)[1] + "}")["services"][0]
     )
     url = re.search(r'fetch\("/core/ext/([^/]+)/([^/]+)(/[^"]+)"', page)
-    passed = re.search(r"chỉ mang tới dịch vụ các header (.+?) của trình duyệt", page)[1]
-    returned = re.search(r"Trình duyệt chỉ nhận các header (.+?) của dịch vụ", page)[1]
+    passed = re.search(r"chỉ mang tới service các header (.+?) của trình duyệt", page)[1]
+    returned = re.search(r"Trình duyệt chỉ nhận các header (.+?) của service", page)[1]
     added = re.search(r"Service `core` thêm các header (.+?)\. ", page)[1]
     codes = re.findall(
         r"^\| (\d{3}) \|", section("docs/apps/external-services.md", "Giới hạn và mã lỗi"), re.M
@@ -557,7 +557,7 @@ def test_docs_of_calling_services_match_core():
         f"{name.decode().title()}: {value.decode()}" for name, value in SAFE_HEADERS[:3]
     ]
     assert f"Nội dung của lời gọi tối đa {BODY_LIMIT // 1048576} MB" in page
-    assert f"mỗi địa chỉ của dịch vụ tối đa {CONNECT_TIMEOUT} giây" in page
+    assert f"mỗi địa chỉ của service tối đa {CONNECT_TIMEOUT} giây" in page
     assert f"chờ mỗi phần trả về tối đa {REPLY_TIMEOUT} giây" in page
     assert [int(code) for code in codes] == sorted(set(RESPONSES) - {200})
     assert outcomes == [COMPLETED, DISCONNECTED, FAILED]
@@ -574,7 +574,7 @@ def test_docs_example_rules_and_limits_of_services_match_manifest():
     assert [ExternalService.model_validate(item).name for item in example["services"]] == ["ai"]
     assert {header.lower() for header in re.findall(r"`([^`]+)`", headers)} == FORBIDDEN_HEADERS
     assert tuple(re.findall(r"`([^`]+)`", prefixes)) == RESERVED_KEY_PREFIXES
-    assert f"Mỗi ứng dụng khai tối đa {SERVICES} dịch vụ." in page
+    assert f"Mỗi ứng dụng khai tối đa {SERVICES} service." in page
     assert f"tối đa {SERVICE_CALLS} lời gọi" in page
     assert f"từ 1 đến {MOST_CALLS_PER_MINUTE}. Mặc định là {CALLS_PER_MINUTE}" in page
 
