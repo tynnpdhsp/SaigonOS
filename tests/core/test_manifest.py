@@ -14,14 +14,18 @@ from saigonos_core.manifest import (
     LABEL_LENGTH,
     MANIFEST,
     NAME_LENGTH,
+    PLAIN_HTTP,
     QUALITY_RULES,
     RELATION_LENGTH,
+    RESERVED_KEY_PREFIXES,
     RESERVED_NAMES,
     RESERVED_PREFIX,
     ROLE_LENGTH,
     RULE_COLUMNS,
     SEARCH_COLUMNS,
     SEARCH_TABLES,
+    SERVICE_CALLS,
+    SERVICES,
     SNAPSHOTS,
     TABLE_LENGTH,
     check_app,
@@ -1049,3 +1053,188 @@ def test_schema_describes_quality_rules_by_their_kind():
     assert sorted(rules["discriminator"]["mapping"]) == ["not_null", "range", "unique"]
     assert schema["$defs"]["ArchiveTable"]["required"] == ["table", "column", "keep_days"]
     assert schema["$defs"]["Snapshot"]["required"] == ["view", "column"]
+
+
+SERVICE = {
+    "name": "openrouter",
+    "url": "https://openrouter.ai/api/v1",
+    "key": "NGHI_PHEP_OPENROUTER_KEY",
+    "header": "Authorization",
+    "prefix": "Bearer ",
+    "calls": [
+        {"method": "POST", "path": "/chat/completions"},
+        {"method": "GET", "path": "/models/**"},
+    ],
+}
+LAN_SERVICE = {
+    "name": "ollama",
+    "url": "http://192.168.1.10:11434",
+    "key": "NGHI_PHEP_OLLAMA_KEY",
+    "header": "X-Api-Key",
+    "calls": [{"method": "POST", "path": "/api/chat"}],
+    "limit": 600,
+}
+HOST_RULE = "phải là tên miền đầy đủ, ví dụ api.example.com, hoặc địa chỉ IP."
+BLOCKED = "vì đây là địa chỉ loopback, link-local, multicast hoặc địa chỉ dành riêng."
+KEY_RULE = (
+    "Tên khóa gồm chữ hoa không dấu, chữ số và dấu gạch dưới, bắt đầu bằng chữ cái. "
+    "Ví dụ: NGHI_PHEP_API_KEY."
+)
+KEY_PREFIX = 'Tên khóa phải bắt đầu bằng "NGHI_PHEP_" và có thêm phần tên phía sau.'
+
+
+def test_external_services_are_accepted_with_defaults(app):
+    write(app, VALID | {"services": [SERVICE, LAN_SERVICE]})
+
+    checked = check_app(app)
+
+    first, second = checked.manifest.services
+    assert checked.problems == []
+    assert first.model_dump(exclude_defaults=True) == SERVICE
+    assert (first.limit, second.prefix, second.limit) == (20, "", 600)
+
+
+def test_service_over_plain_http_is_valid_with_warning(app):
+    write(app, VALID | {"services": [LAN_SERVICE]})
+
+    checked = check_app(app)
+
+    assert checked.problems == []
+    assert [str(warning) for warning in checked.warnings] == [f"services[0].url: {PLAIN_HTTP}"]
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        (
+            {"name": "Open_Router"},
+            "services[0].name: Tên dịch vụ gồm các cụm chữ thường không dấu và chữ số, nối với "
+            "nhau bằng một dấu gạch ngang. Tên bắt đầu bằng chữ cái. Ví dụ: openrouter.",
+        ),
+        (
+            {"url": "ftp://files.example.com"},
+            "services[0].url: Địa chỉ bắt đầu bằng https:// hoặc http:// và không chứa khoảng "
+            "trắng. Ví dụ: https://api.example.com/v1.",
+        ),
+        ({"url": "https://localhost:8000"}, f'services[0].url: Tên máy "localhost" {HOST_RULE}'),
+        ({"url": "http://etcd:2379"}, f'services[0].url: Tên máy "etcd" {HOST_RULE}'),
+        (
+            {"url": "http://127.0.0.1:9000"},
+            f"services[0].url: Lõi không gọi tới địa chỉ 127.0.0.1 {BLOCKED}",
+        ),
+        (
+            {"url": "http://169.254.169.254/latest"},
+            f"services[0].url: Lõi không gọi tới địa chỉ 169.254.169.254 {BLOCKED}",
+        ),
+        (
+            {"url": "http://[::ffff:127.0.0.1]/"},
+            f"services[0].url: Lõi không gọi tới địa chỉ ::ffff:127.0.0.1 {BLOCKED}",
+        ),
+        (
+            {"url": "https://ten:mat-khau@api.example.com"},
+            "services[0].url: Địa chỉ không được chứa tên đăng nhập hay mật khẩu. "
+            "Khóa được gắn qua trường key.",
+        ),
+        (
+            {"url": "https://api.example.com/v1?ban=1"},
+            "services[0].url: Địa chỉ không được có phần query hay fragment.",
+        ),
+        ({"url": "https://api.example.com:99999"}, "services[0].url: Địa chỉ không hợp lệ."),
+        ({"key": "nghi_phep_key"}, f"services[0].key: {KEY_RULE}"),
+        (
+            {"key": "APISIX_ADMIN_KEY"},
+            'services[0].key: Tên khóa không được bắt đầu bằng "APISIX_" '
+            "vì lõi dùng nhóm biến này.",
+        ),
+        ({"key": "KPI_OPENROUTER_KEY"}, f"services[0].key: {KEY_PREFIX}"),
+        ({"key": "NGHI_PHEP_"}, f"services[0].key: {KEY_PREFIX}"),
+        (
+            {"header": "Content-Type"},
+            'services[0].header: Header "Content-Type" do service core tự đặt nên không mang '
+            "khóa được.",
+        ),
+        (
+            {"header": "X Api Key"},
+            "services[0].header: Tên header gồm chữ cái không dấu, chữ số và dấu gạch ngang. "
+            "Ví dụ: Authorization hoặc X-Api-Key.",
+        ),
+        (
+            {"prefix": " Bearer"},
+            "services[0].prefix: Tiền tố gồm các ký tự ASCII nhìn thấy được và có thể kết thúc "
+            'bằng một dấu cách. Ví dụ: "Bearer ".',
+        ),
+        ({"calls": []}, "services[0].calls: Danh sách phải có ít nhất 1 phần tử."),
+        (
+            {"calls": [{"method": "POST", "path": "/chat"}, {"method": "POST", "path": "/chat"}]},
+            "services[0].calls[1].path: Lời gọi POST /chat được khai báo hai lần.",
+        ),
+        (
+            {"calls": [{"method": "OPTIONS", "path": "/chat"}]},
+            "services[0].calls[0].method: Phương thức phải là GET, POST, PATCH, PUT hoặc DELETE.",
+        ),
+        (
+            {"calls": [{"method": "POST", "path": "chat"}]},
+            "services[0].calls[0].path: Đường dẫn bắt đầu bằng dấu /, tính từ địa chỉ của dịch "
+            "vụ. Đường dẫn gồm chữ cái không dấu, chữ số, dấu chấm, dấu gạch ngang, dấu gạch "
+            "dưới, dấu / và dấu *. Ví dụ: /chat/completions hoặc /models/**.",
+        ),
+        ({"limit": 0}, "services[0].limit: Giá trị phải lớn hơn hoặc bằng 1."),
+        ({"limit": 601}, "services[0].limit: Giá trị phải nhỏ hơn hoặc bằng 600."),
+        ({"limit": "20"}, "services[0].limit: Giá trị phải là một số nguyên."),
+        (
+            {"timeout": 30},
+            "services[0].timeout: Không có trường này. Hãy kiểm tra lỗi chính tả.",
+        ),
+    ],
+    ids=[
+        "ten-sai",
+        "giao-thuc-khac",
+        "localhost",
+        "ten-service-cua-loi",
+        "loopback",
+        "metadata-cua-cloud",
+        "ipv6-tro-ve-loopback",
+        "co-mat-khau",
+        "co-query",
+        "cong-sai",
+        "khoa-chu-thuong",
+        "khoa-cua-loi",
+        "khoa-cua-ung-dung-khac",
+        "khoa-chi-co-tien-to",
+        "header-do-loi-dat",
+        "header-co-dau-cach",
+        "tien-to-sai",
+        "khong-co-loi-goi",
+        "loi-goi-trung",
+        "phuong-thuc-sai",
+        "duong-dan-sai",
+        "gioi-han-0",
+        "gioi-han-qua-lon",
+        "gioi-han-la-chuoi",
+        "truong-la",
+    ],
+)
+def test_each_invalid_service_has_its_own_message(app, change, expected):
+    assert problems(app, VALID | {"services": [SERVICE | change]}) == [expected]
+
+
+def test_service_name_is_declared_once_and_lists_have_limits(app):
+    calls = [{"method": "GET", "path": f"/m{index}"} for index in range(SERVICE_CALLS + 1)]
+    services = [SERVICE | {"name": f"dich-vu-{index}"} for index in range(SERVICES + 1)]
+
+    assert problems(app, VALID | {"services": [SERVICE, SERVICE]}) == [
+        'services[1].name: Dịch vụ "openrouter" được khai báo hai lần.'
+    ]
+    assert problems(app, VALID | {"services": services}) == [
+        f"services: Danh sách có tối đa {SERVICES} phần tử."
+    ]
+    assert problems(app, VALID | {"services": [SERVICE | {"calls": calls}]}) == [
+        f"services[0].calls: Danh sách có tối đa {SERVICE_CALLS} phần tử."
+    ]
+
+
+def test_reserved_key_prefixes_cover_every_variable_of_stack():
+    compose = (files("saigonos") / "stack" / "compose.yaml").read_text(encoding="utf-8")
+    names = set(re.findall(r"\$\{([A-Z][A-Z0-9_]*)", compose))
+
+    assert sorted(name for name in names if not name.startswith(RESERVED_KEY_PREFIXES)) == []

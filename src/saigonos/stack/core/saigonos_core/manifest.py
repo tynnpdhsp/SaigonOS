@@ -2,10 +2,11 @@
 import json
 import os
 from fnmatch import fnmatchcase
-from ipaddress import ip_network
+from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
 from itertools import combinations
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Any, Literal, NamedTuple
+from urllib.parse import urlsplit
 
 from pydantic import (
     AfterValidator,
@@ -97,6 +98,55 @@ QUALITY_RULES = 20
 RULE_COLUMNS = 10
 KEEP_DAYS = 36500
 RULE_KINDS = ("not_null", "unique", "range")
+SERVICES = 10
+SERVICE_CALLS = 20
+URL_PATTERN = r"^https?://\S+$"
+URL_LENGTH = 255
+KEY_PATTERN = "^[A-Z][A-Z0-9_]*$"
+KEY_LENGTH = 64
+RESERVED_KEY_PREFIXES = (
+    "APISIX_",
+    "CADDY_",
+    "CENTRIFUGO_",
+    "COMPOSE_",
+    "CORE_",
+    "GRAFANA_",
+    "KEYCLOAK_",
+    "OPERATON_",
+    "POSTGREST_",
+    "POSTGRES_",
+    "SAIGONOS_",
+    "SEAWEEDFS_",
+    "SMTP_",
+    "TELEGRAM_",
+)
+HEADER_PATTERN = "^[A-Za-z0-9-]+$"
+HEADER_LENGTH = 64
+FORBIDDEN_HEADERS = frozenset(
+    {
+        "accept-encoding",
+        "connection",
+        "content-length",
+        "content-type",
+        "cookie",
+        "host",
+        "keep-alive",
+        "proxy-authorization",
+        "proxy-connection",
+        "te",
+        "trailer",
+        "transfer-encoding",
+        "upgrade",
+    }
+)
+PLAIN_HTTP = (
+    "Địa chỉ dùng http nên khóa được gửi đi mà không được mã hóa. "
+    "Chỉ nên dùng http trong mạng nội bộ tin cậy."
+)
+PREFIX_PATTERN = "^(?:[!-~]+ ?)?$"
+PREFIX_LENGTH = 32
+CALLS_PER_MINUTE = 20
+MOST_CALLS_PER_MINUTE = 600
 SEGMENT = "[A-Za-z0-9_-][A-Za-z0-9_.-]*"
 FOLDER_PATTERN = f"^{SEGMENT}(?:/{SEGMENT})*/?$"
 REQUIRED_FILES = {
@@ -158,6 +208,31 @@ RULES = {
     ("snapshots", "column"): COLUMN_RULE,
     ("snapshots", "rules", "columns"): COLUMN_RULE,
     ("snapshots", "rules", "column"): COLUMN_RULE,
+    ("services", "name"): (
+        "Tên dịch vụ gồm các cụm chữ thường không dấu và chữ số, nối với nhau bằng một "
+        "dấu gạch ngang. Tên bắt đầu bằng chữ cái. Ví dụ: openrouter."
+    ),
+    ("services", "url"): (
+        "Địa chỉ bắt đầu bằng https:// hoặc http:// và không chứa khoảng trắng. "
+        "Ví dụ: https://api.example.com/v1."
+    ),
+    ("services", "key"): (
+        "Tên khóa gồm chữ hoa không dấu, chữ số và dấu gạch dưới, bắt đầu bằng chữ cái. "
+        "Ví dụ: NGHI_PHEP_API_KEY."
+    ),
+    ("services", "header"): (
+        "Tên header gồm chữ cái không dấu, chữ số và dấu gạch ngang. "
+        "Ví dụ: Authorization hoặc X-Api-Key."
+    ),
+    ("services", "prefix"): (
+        "Tiền tố gồm các ký tự ASCII nhìn thấy được và có thể kết thúc bằng một dấu cách. "
+        'Ví dụ: "Bearer ".'
+    ),
+    ("services", "calls", "path"): (
+        "Đường dẫn bắt đầu bằng dấu /, tính từ địa chỉ của dịch vụ. Đường dẫn gồm chữ cái "
+        "không dấu, chữ số, dấu chấm, dấu gạch ngang, dấu gạch dưới, dấu / và dấu *. "
+        "Ví dụ: /chat/completions hoặc /models/**."
+    ),
 }
 MESSAGES = {
     "missing": "Thiếu trường bắt buộc.",
@@ -194,6 +269,12 @@ CUSTOM_ERRORS = {
     "duplicate_view",
     "range_bound",
     "range_order",
+    "service_url",
+    "service_header",
+    "duplicate_service",
+    "duplicate_call",
+    "key_prefix",
+    "key_reserved",
 }
 JSON_MESSAGES = {
     "Expecting value": "thiếu giá trị",
@@ -420,6 +501,179 @@ def duplicates(entries: list[Any], field: str, kind: str, text: str) -> list[Ini
     ]
 
 
+def blocked_address(address: IPv4Address | IPv6Address) -> bool:
+    if isinstance(address, IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    return (
+        address.is_loopback
+        or address.is_link_local
+        or address.is_multicast
+        or address.is_unspecified
+        or address.is_reserved
+    )
+
+
+def url_error(url: str) -> PydanticCustomError | None:
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        port = 0
+    host = parts.hostname or ""
+    if not host or port == 0:
+        return PydanticCustomError("service_url", "Địa chỉ không hợp lệ.")
+    if "@" in parts.netloc:
+        return PydanticCustomError(
+            "service_url",
+            "Địa chỉ không được chứa tên đăng nhập hay mật khẩu. Khóa được gắn qua trường key.",
+        )
+    if "?" in url or "#" in url:
+        return PydanticCustomError("service_url", "Địa chỉ không được có phần query hay fragment.")
+    try:
+        address = ip_address(host)
+    except ValueError:
+        address = None
+    if address is None and ("." not in host.strip(".") or host.endswith(".localhost")):
+        return PydanticCustomError(
+            "service_url",
+            'Tên máy "{host}" phải là tên miền đầy đủ, ví dụ api.example.com, hoặc địa chỉ IP.',
+            {"host": host},
+        )
+    if address is not None and blocked_address(address):
+        return PydanticCustomError(
+            "service_url",
+            "Lõi không gọi tới địa chỉ {host} vì đây là địa chỉ loopback, link-local, "
+            "multicast hoặc địa chỉ dành riêng.",
+            {"host": host},
+        )
+    return None
+
+
+def key_prefix(app: str) -> str:
+    return app.upper().replace("-", "_") + "_"
+
+
+def key_error(app: str, key: str) -> PydanticCustomError | None:
+    reserved = next((prefix for prefix in RESERVED_KEY_PREFIXES if key.startswith(prefix)), None)
+    if reserved is not None:
+        return PydanticCustomError(
+            "key_reserved",
+            'Tên khóa không được bắt đầu bằng "{prefix}" vì lõi dùng nhóm biến này.',
+            {"prefix": reserved},
+        )
+    prefix = key_prefix(app)
+    if not key.startswith(prefix) or key == prefix:
+        return PydanticCustomError(
+            "key_prefix",
+            'Tên khóa phải bắt đầu bằng "{prefix}" và có thêm phần tên phía sau.',
+            {"prefix": prefix},
+        )
+    return None
+
+
+class ServiceCall(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    method: Method = Field(description="Phương thức HTTP của lời gọi.")
+    path: AccessPath = Field(
+        description=(
+            "Đường dẫn của lời gọi, tính từ địa chỉ của dịch vụ, theo cú pháp glob. "
+            "Dấu * khớp với một cấp, dấu ** khớp với nhiều cấp."
+        )
+    )
+
+
+class ExternalService(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(
+        pattern=NAME_PATTERN,
+        max_length=NAME_LENGTH,
+        description=(
+            "Tên dịch vụ, dùng trong đường dẫn /core/ext/<tên ứng dụng>/<tên dịch vụ>. "
+            "Ví dụ: openrouter."
+        ),
+    )
+    url: str = Field(
+        pattern=URL_PATTERN,
+        max_length=URL_LENGTH,
+        description=(
+            "Địa chỉ gốc của dịch vụ, có thể kèm đường dẫn. Ví dụ: https://api.example.com/v1."
+        ),
+    )
+    key: str = Field(
+        pattern=KEY_PATTERN,
+        max_length=KEY_LENGTH,
+        description=(
+            "Tên biến chứa khóa của dịch vụ trong file .env. Tên bắt đầu bằng tên ứng dụng viết "
+            "hoa, dấu gạch ngang đổi thành dấu gạch dưới. Ví dụ: NGHI_PHEP_API_KEY."
+        ),
+    )
+    header: str = Field(
+        pattern=HEADER_PATTERN,
+        max_length=HEADER_LENGTH,
+        description="Header mang khóa trong lời gọi tới dịch vụ. Ví dụ: Authorization.",
+    )
+    prefix: str = Field(
+        "",
+        pattern=PREFIX_PATTERN,
+        max_length=PREFIX_LENGTH,
+        description='Phần đặt trước khóa trong header. Ví dụ: "Bearer ".',
+    )
+    calls: list[ServiceCall] = Field(
+        min_length=1,
+        max_length=SERVICE_CALLS,
+        description="Các lời gọi mà service core được chuyển tới dịch vụ.",
+    )
+    limit: int = Field(
+        CALLS_PER_MINUTE,
+        strict=True,
+        ge=1,
+        le=MOST_CALLS_PER_MINUTE,
+        description="Số lời gọi tối đa mỗi phút của một người dùng tới dịch vụ.",
+    )
+
+    @field_validator("url")
+    @classmethod
+    def url_points_outside_core(cls, url: str) -> str:
+        error = url_error(url)
+        if error is not None:
+            raise error
+        return url
+
+    @field_validator("header")
+    @classmethod
+    def header_can_carry_key(cls, header: str) -> str:
+        if header.lower() in FORBIDDEN_HEADERS:
+            raise PydanticCustomError(
+                "service_header",
+                'Header "{header}" do service core tự đặt nên không mang khóa được.',
+                {"header": header},
+            )
+        return header
+
+    @field_validator("calls")
+    @classmethod
+    def calls_are_unique(cls, calls: list[ServiceCall]) -> list[ServiceCall]:
+        pairs = [(call.method, call.path) for call in calls]
+        errors = [
+            InitErrorDetails(
+                type=PydanticCustomError(
+                    "duplicate_call",
+                    "Lời gọi {method} {path} được khai báo hai lần.",
+                    {"method": method, "path": path},
+                ),
+                loc=(index, "path"),
+                input=path,
+            )
+            for index, (method, path) in enumerate(pairs)
+            if (method, path) in pairs[:index]
+        ]
+        if errors:
+            raise ValidationError.from_exception_data("calls", errors)
+        return calls
+
+
 FOLDER = TypeAdapter(Folder)
 ROLE_NAME = TypeAdapter(RoleName)
 
@@ -537,6 +791,14 @@ class Manifest(BaseModel):
             "các dòng của tháng đó vào một file Parquet không bị ghi đè."
         ),
     )
+    services: list[ExternalService] = Field(
+        default_factory=list,
+        max_length=SERVICES,
+        description=(
+            "Các dịch vụ bên ngoài mà ứng dụng gọi qua service core. Service core gắn khóa "
+            "trong file .env vào lời gọi, nên khóa không tới trình duyệt."
+        ),
+    )
 
     @field_validator("name")
     @classmethod
@@ -632,6 +894,26 @@ class Manifest(BaseModel):
         if errors:
             raise ValidationError.from_exception_data("snapshots", errors)
         return snapshots
+
+    @field_validator("services")
+    @classmethod
+    def services_use_keys_of_app(
+        cls, services: list[ExternalService], info: ValidationInfo
+    ) -> list[ExternalService]:
+        errors = duplicates(
+            services, "name", "duplicate_service", 'Dịch vụ "{name}" được khai báo hai lần.'
+        )
+        app = info.data.get("name")
+        if app is not None:
+            errors += [
+                InitErrorDetails(type=error, loc=(index, "key"), input=service.key)
+                for index, service in enumerate(services)
+                if (error := key_error(app, service.key)) is not None
+            ]
+        if errors:
+            errors.sort(key=lambda error: error["loc"])
+            raise ValidationError.from_exception_data("services", errors)
+        return services
 
 
 class Problem(NamedTuple):
@@ -829,4 +1111,10 @@ def check_app(folder: Path) -> Checked:
         report = check_processes(folder / processes, app, roles)
         problems += [process_problem(processes, finding) for finding in report.problems]
         warnings += [process_problem(processes, finding) for finding in report.warnings]
+    if manifest is not None:
+        warnings += [
+            Problem(f"services[{index}].url", PLAIN_HTTP)
+            for index, service in enumerate(manifest.services)
+            if service.url.startswith("http://")
+        ]
     return Checked(None if problems else manifest, problems, tuple(warnings))

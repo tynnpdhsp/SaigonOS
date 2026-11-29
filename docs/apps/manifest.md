@@ -37,6 +37,7 @@ Ví dụ bản khai báo của một ứng dụng đặt phòng máy có hai rol
 | `search` | Không | Danh sách bảng cần tìm kiếm toàn văn, tối đa 20 bảng, như ở trang [Tìm kiếm](search.md) |
 | `archive` | Không | Danh sách bảng có dòng cũ được chuyển xuống hồ dữ liệu, tối đa 20 bảng, như ở trang [Lưu trữ và chốt số liệu](archive.md) |
 | `snapshots` | Không | Danh sách view hoặc bảng được chốt số liệu theo tháng, tối đa 20 mục, như ở trang [Lưu trữ và chốt số liệu](archive.md) |
+| `services` | Không | Danh sách dịch vụ bên ngoài mà ứng dụng gọi qua service `core`, tối đa 10 dịch vụ |
 
 Bản khai báo tuân theo các quy tắc sau:
 

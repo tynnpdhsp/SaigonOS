@@ -144,6 +144,67 @@
       "title": "ArchiveTable",
       "type": "object"
     },
+    "ExternalService": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Tên dịch vụ, dùng trong đường dẫn /core/ext/<tên ứng dụng>/<tên dịch vụ>. Ví dụ: openrouter.",
+          "maxLength": 32,
+          "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+          "type": "string"
+        },
+        "url": {
+          "description": "Địa chỉ gốc của dịch vụ, có thể kèm đường dẫn. Ví dụ: https://api.example.com/v1.",
+          "maxLength": 255,
+          "pattern": "^https?://\\S+$",
+          "type": "string"
+        },
+        "key": {
+          "description": "Tên biến chứa khóa của dịch vụ trong file .env. Tên bắt đầu bằng tên ứng dụng viết hoa, dấu gạch ngang đổi thành dấu gạch dưới. Ví dụ: NGHI_PHEP_API_KEY.",
+          "maxLength": 64,
+          "pattern": "^[A-Z][A-Z0-9_]*$",
+          "type": "string"
+        },
+        "header": {
+          "description": "Header mang khóa trong lời gọi tới dịch vụ. Ví dụ: Authorization.",
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9-]+$",
+          "type": "string"
+        },
+        "prefix": {
+          "default": "",
+          "description": "Phần đặt trước khóa trong header. Ví dụ: \"Bearer \".",
+          "maxLength": 32,
+          "pattern": "^(?:[!-~]+ ?)?$",
+          "type": "string"
+        },
+        "calls": {
+          "description": "Các lời gọi mà service core được chuyển tới dịch vụ.",
+          "items": {
+            "$ref": "#/$defs/ServiceCall"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+        },
+        "limit": {
+          "default": 20,
+          "description": "Số lời gọi tối đa mỗi phút của một người dùng tới dịch vụ.",
+          "maximum": 600,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "url",
+        "key",
+        "header",
+        "calls"
+      ],
+      "title": "ExternalService",
+      "type": "object"
+    },
     "NotNullRule": {
       "additionalProperties": false,
       "properties": {
@@ -266,6 +327,34 @@
         "columns"
       ],
       "title": "SearchTable",
+      "type": "object"
+    },
+    "ServiceCall": {
+      "additionalProperties": false,
+      "properties": {
+        "method": {
+          "description": "Phương thức HTTP của lời gọi.",
+          "enum": [
+            "GET",
+            "POST",
+            "PATCH",
+            "PUT",
+            "DELETE"
+          ],
+          "type": "string"
+        },
+        "path": {
+          "description": "Đường dẫn của lời gọi, tính từ địa chỉ của dịch vụ, theo cú pháp glob. Dấu * khớp với một cấp, dấu ** khớp với nhiều cấp.",
+          "maxLength": 200,
+          "pattern": "^/[A-Za-z0-9_.*/-]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "path"
+      ],
+      "title": "ServiceCall",
       "type": "object"
     },
     "Snapshot": {
@@ -500,6 +589,14 @@
         "$ref": "#/$defs/Snapshot"
       },
       "maxItems": 20,
+      "type": "array"
+    },
+    "services": {
+      "description": "Các dịch vụ bên ngoài mà ứng dụng gọi qua service core. Service core gắn khóa trong file .env vào lời gọi, nên khóa không tới trình duyệt.",
+      "items": {
+        "$ref": "#/$defs/ExternalService"
+      },
+      "maxItems": 10,
       "type": "array"
     }
   },
