@@ -168,6 +168,6 @@ docker compose exec keycloak /opt/keycloak/bin/kcadm.sh set-password -r saigonos
 docker compose exec keycloak /opt/keycloak/bin/kcadm.sh add-roles -r saigonos --uusername quantri --rolename admin
 ```
 
-Lệnh thứ hai hỏi mật khẩu của tài khoản `admin`. Lệnh thứ tư hỏi mật khẩu cho tài khoản mới. Sau đó, đăng nhập Admin Console của realm `saigonos` bằng tài khoản mới. Ở lần đăng nhập đầu tiên, Keycloak yêu cầu cài đặt OTP bằng một ứng dụng xác thực, ví dụ FreeOTP hoặc Google Authenticator. Lần đăng nhập này chưa được tính là đăng nhập có OTP. Do đó, sau khi cài đặt OTP, cần đăng xuất rồi đăng nhập lại bằng mật khẩu và mã OTP.
+Lệnh thứ hai hỏi mật khẩu của tài khoản `admin`. Lệnh thứ tư hỏi mật khẩu cho tài khoản mới. Mật khẩu này phải đạt [chính sách mật khẩu](admin/login-security.md) của realm. Sau đó, đăng nhập Admin Console của realm `saigonos` bằng tài khoản mới. Ở lần đăng nhập đầu tiên, Keycloak yêu cầu cài đặt OTP bằng một ứng dụng xác thực, ví dụ FreeOTP hoặc Google Authenticator. Lần đăng nhập này chưa được tính là đăng nhập có OTP. Do đó, sau khi cài đặt OTP, cần đăng xuất rồi đăng nhập lại bằng mật khẩu và mã OTP.
 
 Người biết mật khẩu cũng có thể đăng nhập lần đầu và tự cài đặt OTP cho tài khoản. Do đó, tài khoản mới nên được đăng nhập lần đầu ngay sau khi tạo.

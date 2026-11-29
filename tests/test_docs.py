@@ -565,6 +565,26 @@ def test_docs_of_calling_services_match_core():
     assert "SERVICE_NETWORKS: ${SAIGONOS_SERVICE_NETWORKS:-}" in COMPOSE
 
 
+def test_docs_of_login_security_match_realm_script():
+    script = (STACK / "config" / "keycloak" / "setup-realm.lua").read_text(encoding="utf-8")
+    page = PAGES["docs/admin/login-security.md"]
+    policy = re.search(r"local PASSWORD_POLICY = (.*?)\nlocal ", script, re.S)[1]
+
+    assert "".join(re.findall(r'"([^"]*)"', policy)) == (
+        "length(8) and upperCase(1) and lowerCase(1) and digits(1) "
+        "and specialChars(1) and notUsername and forceExpiredPasswordChange(90)"
+    )
+    assert "failureFactor = { 30, 5 }," in script
+    assert "waitIncrementSeconds = { 60, 900 }," in script
+    assert "maxFailureWaitSeconds = { 900, 900 }," in script
+    assert "local EVENTS_KEPT = 365 * 24 * 3600" in script
+    assert "Tối thiểu 8 ký tự, có chữ hoa, chữ thường, chữ số và ký tự đặc biệt" in page
+    assert "Sau 90 ngày, người dùng phải đặt mật khẩu mới" in page
+    assert "Sau 5 lần sai, tài khoản bị khóa tạm 15 phút" in page
+    assert page.count("Lưu 365 ngày") == 2
+    assert "Sau 30 phút không thao tác" in page
+
+
 def test_docs_example_rules_and_limits_of_services_match_manifest():
     page = PAGES["docs/apps/external-services.md"]
     example = json.loads("{" + re.search(r"```json\n(.*?)```", page, re.S)[1] + "}")

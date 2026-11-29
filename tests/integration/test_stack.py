@@ -48,6 +48,24 @@ WAF_BLOCKED = "Tường lửa ứng dụng web đã chặn lời gọi này vì 
 WAF_TOO_BIG = "Nội dung của lời gọi lớn hơn 1 MB nên tường lửa ứng dụng web không kiểm tra được."
 SQL_INJECTION = "/api/?id=1%27%20OR%201%3D1--"
 ZONE = "Asia/Ho_Chi_Minh"
+YEAR = 365 * 24 * 3600
+SECURITY = {
+    "passwordPolicy": "length(8) and upperCase(1) and lowerCase(1) and digits(1) "
+    "and specialChars(1) and notUsername and forceExpiredPasswordChange(90)",
+    "failureFactor": 5,
+    "waitIncrementSeconds": 900,
+    "maxFailureWaitSeconds": 900,
+    "eventsEnabled": True,
+    "eventsExpiration": YEAR,
+    "adminEventsEnabled": True,
+    "adminEventsDetailsEnabled": True,
+}
+SECURITY_LINES = [
+    "Đã đặt chính sách mật khẩu cho realm saigonos",
+    "Đã đặt khóa tạm 15 phút sau 5 lần đăng nhập sai cho realm saigonos",
+    "Đã bật lưu sự kiện đăng nhập trong 365 ngày cho realm saigonos",
+    "Đã bật lưu sự kiện quản trị trong 365 ngày cho realm saigonos",
+]
 POSTGREST_LOG_TIME = re.compile(r"^\d\d/[A-Z][a-z]{2}/\d{4}:\d\d:\d\d:\d\d \+0700: ", re.MULTILINE)
 ATTACKS = {
     "sql-injection": ("GET", SQL_INJECTION, None),
@@ -503,6 +521,121 @@ def test_realm_service_restores_settings_of_realm_master(stack):
     assert (
         json.loads(stack.call("GET", discovery).body)["issuer"] == f"{stack.keycloak}/realms/master"
     )
+
+
+def policy_of(text):
+    items = [re.fullmatch(r"(\w+)(?:\((.*)\))?", item.strip()) for item in text.split(" and ")]
+    return {item[1]: None if item[2] in (None, "", "undefined") else item[2] for item in items}
+
+
+def realm_security(stack):
+    realm = json.loads(stack.admin("GET", "").body)
+    attributes = realm["attributes"]
+    settings = {key: realm.get(key) for key in SECURITY}
+    settings["passwordPolicy"] = policy_of(settings["passwordPolicy"] or "")
+    return settings, attributes.get("adminEventsExpiration"), attributes.get("saigonos.security")
+
+
+EXPECTED = SECURITY | {"passwordPolicy": policy_of(SECURITY["passwordPolicy"])}
+
+
+def test_realm_saigonos_has_password_lockout_and_event_settings(stack):
+    realm = json.loads(stack.admin("GET", "").body)
+
+    assert realm_security(stack) == (EXPECTED, str(YEAR), "1")
+    assert realm["ssoSessionIdleTimeout"] == 1800
+
+
+@pytest.mark.parametrize(
+    "password",
+    ["Ngan-1a", "khong-co-chu-hoa-1", "KHONG-CO-CHU-THUONG-1", "Khong-Co-Chu-So", "KhongCoKyTu1"],
+    ids=["ngan", "thieu-chu-hoa", "thieu-chu-thuong", "thieu-chu-so", "thieu-ky-tu-dac-biet"],
+)
+def test_password_that_breaks_policy_is_refused(stack, password):
+    name = f"thu-{secrets.token_hex(4)}"
+    user = {
+        "username": name,
+        "enabled": True,
+        "credentials": [{"type": "password", "value": password, "temporary": False}],
+    }
+
+    reply = stack.admin("POST", "/users", user)
+
+    assert reply.status == 400, reply.body
+    assert json.loads(stack.admin("GET", f"/users?username={name}&exact=true").body) == []
+
+
+def test_account_is_locked_after_five_spaced_wrong_passwords(stack):
+    user = stack.new_user()
+    path = f"/attack-detection/brute-force/users/{user.id}"
+
+    def state():
+        return json.loads(stack.admin("GET", path).body)
+
+    first = stack.login(user).status
+    statuses = []
+    for number in range(4):
+        time.sleep(1.5)
+        statuses.append(stack.login(user._replace(password=f"Sai-{number}-mat-khau")).status)
+    time.sleep(2)
+    before = state()
+    statuses.append(stack.login(user._replace(password="Sai-4-mat-khau")).status)
+    wait_for(lambda: state()["disabled"], timeout=15)
+    after = stack.login(user).status
+
+    assert first == 200
+    assert 200 not in statuses
+    assert (before["disabled"], before["numFailures"]) == (False, 4)
+    assert state()["numFailures"] == 5
+    assert after != 200
+
+
+def test_login_of_user_and_new_account_are_kept_as_events(stack):
+    user = stack.new_user()
+    stack.token(user)
+    logins = f"/events?user={user.id}&type=LOGIN"
+    created = f"/admin-events?resourcePath=users/{user.id}&operationTypes=CREATE"
+
+    wait_for(lambda: json.loads(stack.admin("GET", logins).body), timeout=15)
+    [login] = json.loads(stack.admin("GET", logins).body)
+    [event] = json.loads(stack.admin("GET", created).body)
+
+    assert login["clientId"] == "kiem-thu"
+    assert json.loads(event["representation"])["username"] == user.name
+    assert user.password not in json.dumps(event)
+
+
+def test_realm_service_sets_security_once_and_keeps_changes_of_administrator(stack):
+    realm = json.loads(stack.admin("GET", "").body)
+    attributes = realm["attributes"] | {"saigonos.security": "0", "adminEventsExpiration": "0"}
+    older = {
+        "attributes": attributes,
+        "passwordPolicy": "",
+        "failureFactor": 30,
+        "waitIncrementSeconds": 60,
+        "maxFailureWaitSeconds": 900,
+        "eventsEnabled": False,
+        "eventsExpiration": 0,
+        "adminEventsEnabled": False,
+        "adminEventsDetailsEnabled": False,
+    }
+    assert stack.admin("PUT", "", older).status == 204
+    try:
+        first = stack.up()
+        added = stack.logs("realm").splitlines()[-4:]
+        restored = realm_security(stack)
+        assert stack.admin("PUT", "", {"failureFactor": 10, "eventsEnabled": False}).status == 204
+        second = stack.up()
+        kept = realm_security(stack)[0]
+    finally:
+        stack.admin("PUT", "", {"failureFactor": 5, "eventsEnabled": True})
+
+    assert first.returncode == 0, first.stderr
+    assert second.returncode == 0, second.stderr
+    assert added == SECURITY_LINES
+    assert restored == (EXPECTED, str(YEAR), "1")
+    assert kept == EXPECTED | {"failureFactor": 10, "eventsEnabled": False}
+    assert stack.logs("realm").splitlines()[-1] == "Realm saigonos không cần thay đổi"
 
 
 def test_new_signing_key_is_accepted_after_reload(stack):
