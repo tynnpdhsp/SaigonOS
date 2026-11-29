@@ -13,13 +13,19 @@ from fastapi.testclient import TestClient
 
 from saigonos_core.downloads import LIFETIME, attachment
 from saigonos_core.files import (
+    ACCESS,
+    ADD_SHARE,
     CREATE,
     FIND,
     FIND_OWN,
+    FIND_SHARE,
     FINISH_UPLOAD,
+    LIST_SHARES,
     LOCK_PENDING,
     MB,
     NOT_DOWNLOADABLE,
+    REMOVE_SHARE,
+    ROLE_LENGTH,
     SEARCH,
     SEARCH_LENGTH,
     SEARCH_LIMIT,
@@ -32,6 +38,8 @@ from saigonos_core.storage import CLEAN, QUARANTINE, StorageError
 
 PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
 PNG_SIZE = len(PNG)
+RECIPIENT = "3d6f0c52-8a1e-4b7a-9c2d-5e8f1a2b3c4d"
+ROLE = "nghi-phep.quan-ly"
 CALLER = "người gọi"
 SERVICE = "core_service"
 BACKGROUND = "core_service, không có người gọi"
@@ -57,20 +65,22 @@ class FakeConnection:
 
     async def fetchrow(self, query, *arguments):
         self.files.queries.append((self.kind, query))
-        subject = self.caller.claims.get("sub") if self.caller else None
-        return self.files.answer(query, arguments, subject, self.kind)
+        return self.files.answer(query, arguments, self.caller, self.kind)
 
     async def fetch(self, query, *arguments):
         self.files.queries.append((self.kind, query, *arguments))
+        if query == LIST_SHARES:
+            keys = sorted(key for key in self.files.shares if key[0] == arguments[0])
+            return [self.files.share_row(key) for key in keys]
         assert query == SEARCH
-        subject = self.caller.claims.get("sub") if self.caller else None
-        found = [row for row in self.files.rows.values() if row["owner"] == subject]
+        found = [row for row in self.files.rows.values() if self.files.readable(row, self.caller)]
         return [self.files.visible(row) for row in found][: arguments[1]]
 
 
 class FakeFiles:
     def __init__(self):
         self.rows = {}
+        self.shares = {}
         self.queries = []
         self.taken_by_other = False
 
@@ -92,7 +102,35 @@ class FakeFiles:
     async def transaction(self):
         yield FakeConnection(self, None, BACKGROUND)
 
-    def answer(self, query, arguments, subject, kind):
+    def readable(self, row, caller):
+        subject = caller.claims.get("sub") if caller else None
+        roles = caller.realm_roles if caller else frozenset()
+        granted = {("user", subject), *(("role", role) for role in roles)}
+        return row["owner"] == subject or any(
+            file_id == row["id"] and (kind, target) in granted
+            for file_id, kind, target in self.shares
+        )
+
+    def share_row(self, key):
+        return {"kind": key[1], "target": key[2], "created_at": self.shares[key]}
+
+    def answer_share(self, query, key):
+        if query == ADD_SHARE:
+            if key in self.shares:
+                return None
+            self.shares[key] = datetime.now(UTC)
+            return self.share_row(key)
+        if key not in self.shares:
+            return None
+        row = self.share_row(key)
+        if query == REMOVE_SHARE:
+            del self.shares[key]
+        return row
+
+    def answer(self, query, arguments, caller, kind):
+        subject = caller.claims.get("sub") if caller else None
+        if query in {ADD_SHARE, FIND_SHARE, REMOVE_SHARE}:
+            return self.answer_share(query, arguments)
         if query == CREATE:
             name, type, size = arguments
             row = {"id": uuid4(), "owner": subject, "name": name, "type": type, "size": size}
@@ -101,8 +139,13 @@ class FakeFiles:
             self.rows[row["id"]] = row
             return self.visible(row)
         row = self.rows.get(arguments[0])
-        owned_only = kind == CALLER or query in {FIND_OWN, LOCK_PENDING}
+        if query == ACCESS:
+            found = row is not None and self.readable(row, caller)
+            return {"owned": row["owner"] == subject} if found else None
+        owned_only = query in {FIND_OWN, LOCK_PENDING}
         if row is None or (owned_only and row["owner"] != subject):
+            return None
+        if kind == CALLER and not self.readable(row, caller):
             return None
         if query == LOCK_PENDING:
             pending = row["status"] == "pending_upload" and not self.taken_by_other
@@ -166,6 +209,24 @@ def owner(realm):
 @pytest.fixture
 def stranger(realm):
     return {"Authorization": f"Bearer {realm.token(sub='nguoi-khac')}"}
+
+
+@pytest.fixture
+def recipient(realm):
+    return {"Authorization": f"Bearer {realm.token(sub=RECIPIENT)}"}
+
+
+def with_roles(realm, *roles):
+    access = {"roles": ["offline_access", "authenticated", *roles]}
+    return {"Authorization": f"Bearer {realm.token(sub='nguoi-co-role', realm_access=access)}"}
+
+
+def share_with(client, headers, file, kind, target):
+    return client.put(f"/files/{file['id']}/shares/{kind}/{target}", headers=headers)
+
+
+def unshare(client, headers, file, kind, target):
+    return client.delete(f"/files/{file['id']}/shares/{kind}/{target}", headers=headers)
 
 
 def declare(client, headers, name="anh-may-hong.png", type="image/png", size=PNG_SIZE):
@@ -306,6 +367,11 @@ def test_name_that_breaks_a_rule_is_refused(client, files, owner, name, message)
         ("GET", "/files/{id}"),
         ("POST", "/files/{id}/download-url"),
         ("GET", "/files?q=may"),
+        ("GET", "/files/{id}/shares"),
+        ("PUT", f"/files/{{id}}/shares/users/{RECIPIENT}"),
+        ("DELETE", f"/files/{{id}}/shares/users/{RECIPIENT}"),
+        ("PUT", f"/files/{{id}}/shares/roles/{ROLE}"),
+        ("DELETE", f"/files/{{id}}/shares/roles/{ROLE}"),
     ],
 )
 def test_file_calls_need_token_of_logged_in_user(client, files, method, path):
@@ -716,6 +782,143 @@ def test_download_larger_than_memory_buffer_is_sent_whole(client, files, storage
 
     assert reply.content == content
     assert reply.headers["content-length"] == str(len(content))
+
+
+def test_owner_shares_file_with_user_who_then_reads_it_and_gets_link(
+    client, files, storage, owner, recipient
+):
+    file = clean_file(client, files, storage, owner)
+    before = client.get(f"/files/{file['id']}", headers=recipient)
+
+    reply = share_with(client, owner, file, "users", RECIPIENT)
+
+    assert before.status_code == 404
+    assert reply.status_code == 201
+    assert (reply.json()["kind"], reply.json()["target"]) == ("user", RECIPIENT)
+    assert files.queries[-2:] == [(SERVICE, ACCESS), (SERVICE, ADD_SHARE)]
+    assert client.get(f"/files/{file['id']}", headers=recipient).json()["id"] == file["id"]
+    assert link_for(client, recipient, file).status_code == 200
+    assert files.queries[-1] == (CALLER, FIND)
+
+
+def test_sharing_again_keeps_first_share(client, files, owner):
+    file = declared(client, owner)
+    first = share_with(client, owner, file, "users", RECIPIENT)
+
+    again = share_with(client, owner, file, "users", RECIPIENT)
+
+    assert (first.status_code, again.status_code) == (201, 200)
+    assert again.json() == first.json()
+    assert files.queries[-1] == (SERVICE, FIND_SHARE)
+    assert len(files.shares) == 1
+
+
+def test_revoked_user_no_longer_finds_file(client, files, storage, owner, recipient):
+    file = clean_file(client, files, storage, owner)
+    share_with(client, owner, file, "users", RECIPIENT)
+
+    reply = unshare(client, owner, file, "users", RECIPIENT)
+
+    again = unshare(client, owner, file, "users", RECIPIENT)
+    assert reply.status_code == 204
+    assert files.queries[-2:] == [(SERVICE, ACCESS), (SERVICE, REMOVE_SHARE)]
+    assert client.get(f"/files/{file['id']}", headers=recipient).status_code == 404
+    assert link_for(client, recipient, file).status_code == 404
+    assert (again.status_code, again.json()) == (
+        404,
+        {"detail": "File chưa được chia sẻ cho người dùng hoặc role này"},
+    )
+
+
+def test_file_shared_with_role_is_read_only_by_users_with_that_role(
+    client, files, storage, realm, owner
+):
+    file = clean_file(client, files, storage, owner)
+    holder, other = with_roles(realm, ROLE), with_roles(realm, "nghi-phep.nhan-vien")
+
+    reply = share_with(client, owner, file, "roles", ROLE)
+
+    assert reply.status_code == 201
+    assert (reply.json()["kind"], reply.json()["target"]) == ("role", ROLE)
+    assert link_for(client, holder, file).status_code == 200
+    assert link_for(client, other, file).status_code == 404
+    assert unshare(client, owner, file, "roles", ROLE).status_code == 204
+    assert link_for(client, holder, file).status_code == 404
+
+
+def test_only_owner_shares_file_and_sees_its_shares(client, files, owner, recipient, stranger):
+    file = declared(client, owner)
+    share_with(client, owner, file, "users", RECIPIENT)
+    calls = [
+        ("PUT", f"/files/{file['id']}/shares/roles/{ROLE}"),
+        ("DELETE", f"/files/{file['id']}/shares/users/{RECIPIENT}"),
+        ("GET", f"/files/{file['id']}/shares"),
+    ]
+
+    for method, path in calls:
+        shared = client.request(method, path, headers=recipient)
+        hidden = client.request(method, path, headers=stranger)
+        assert (shared.status_code, shared.json()) == (
+            403,
+            {"detail": "Chỉ chủ file mới chia sẻ được file"},
+        )
+        assert (hidden.status_code, hidden.json()) == (404, {"detail": "Không tìm thấy file"})
+    assert len(files.shares) == 1
+
+
+def test_owner_lists_shares_of_file(client, files, owner):
+    file = declared(client, owner)
+    share_with(client, owner, file, "users", RECIPIENT)
+    share_with(client, owner, file, "roles", ROLE)
+
+    reply = client.get(f"/files/{file['id']}/shares", headers=owner)
+
+    assert reply.status_code == 200
+    assert sorted((share["kind"], share["target"]) for share in reply.json()) == [
+        ("role", ROLE),
+        ("user", RECIPIENT),
+    ]
+    assert files.queries[-1] == (SERVICE, LIST_SHARES, UUID(file["id"]))
+
+
+@pytest.mark.parametrize(
+    ("kind", "target"),
+    [
+        ("users", "khong-phai-uuid"),
+        ("roles", "co%20dau%20cach"),
+        ("roles", "-bat-dau-bang-gach"),
+        ("roles", "a" * (ROLE_LENGTH + 1)),
+    ],
+    ids=["user-khong-phai-uuid", "role-co-dau-cach", "role-bat-dau-bang-gach", "role-qua-dai"],
+)
+def test_share_target_must_be_user_id_or_role_name(client, files, owner, kind, target):
+    file = declared(client, owner)
+    count = len(files.queries)
+
+    reply = share_with(client, owner, file, kind, target)
+
+    assert reply.status_code == 422
+    assert len(files.queries) == count
+
+
+def test_search_finds_file_shared_with_caller(client, files, owner, recipient):
+    file = declared(client, owner, name="bao-cao-thang.pdf", type="application/pdf")
+    declared(client, owner, name="ban-nhap.pdf", type="application/pdf")
+    share_with(client, owner, file, "users", RECIPIENT)
+
+    reply = client.get("/files", params={"q": "bao cao"}, headers=recipient)
+
+    assert [found["id"] for found in reply.json()] == [file["id"]]
+
+
+def test_api_document_describes_share_calls(client):
+    paths = client.get("/openapi.json").json()["paths"]
+
+    for target in ("users/{user_id}", "roles/{role}"):
+        share = paths[f"/files/{{file_id}}/shares/{target}"]
+        assert set(share["put"]["responses"]) >= {"200", "201", "401", "403", "404", "422"}
+        assert set(share["delete"]["responses"]) >= {"204", "401", "403", "404", "422"}
+    assert set(paths["/files/{file_id}/shares"]["get"]["responses"]) >= {"200", "401", "403"}
 
 
 def test_api_document_describes_file_calls(client):
