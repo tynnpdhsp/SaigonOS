@@ -5,7 +5,7 @@ import stat
 import pytest
 
 from saigonos import compose
-from saigonos.doctor import Check, service_key_checks
+from saigonos.doctor import NETWORKS_NAME, Check, network_checks, run_checks, service_key_checks
 from saigonos.keys import RESERVED_PREFIXES, allowed, declared_keys
 from saigonos_core.manifest import RESERVED_KEY_PREFIXES, key_error
 
@@ -132,3 +132,49 @@ def test_doctor_tells_whether_core_holds_key_of_each_service(home, cli, docker):
         "file .env đã có khóa NGHI_PHEP_OLLAMA_KEY nhưng service core chưa nhận. "
         "Hãy chạy saigonos up",
     )
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (None, []),
+        ("", []),
+        ("192.168.1.50, 10.0.0.0/24", [(True, "cho gọi tới 192.168.1.50, 10.0.0.0/24")]),
+        ('"192.168.1.0/24"', [(True, "cho gọi tới 192.168.1.0/24")]),
+        (
+            "192.168.1.0/24 khong-phai 10.0.0.0/33",
+            [
+                (
+                    False,
+                    "SAIGONOS_SERVICE_NETWORKS có giá trị không phải dải mạng: "
+                    "khong-phai, 10.0.0.0/33. Service core bỏ qua các giá trị này",
+                )
+            ],
+        ),
+        (
+            "127.0.0.1, 192.168.1.0/24, 169.254.0.0/16",
+            [
+                (
+                    False,
+                    "lõi không gọi tới 127.0.0.1, 169.254.0.0/16 dù có trong "
+                    "SAIGONOS_SERVICE_NETWORKS, vì đây là dải loopback, link-local hoặc multicast",
+                )
+            ],
+        ),
+    ],
+    ids=["khong-dat", "trong", "hop-le", "co-ngoac", "sai", "luon-bi-chan"],
+)
+def test_doctor_checks_local_networks_that_services_may_reach(home, value, expected):
+    if value is not None:
+        set_env(home, SAIGONOS_SERVICE_NETWORKS=value)
+
+    assert network_checks(home) == [Check(NETWORKS_NAME, *check) for check in expected]
+
+
+def test_doctor_lists_network_check_after_service_checks(home, monkeypatch):
+    set_env(home, SAIGONOS_SERVICE_NETWORKS="khong-phai")
+    monkeypatch.setattr("saigonos.doctor.service_checks", lambda home: [])
+    monkeypatch.setattr("saigonos.doctor.gateway_checks", lambda *args: [])
+    monkeypatch.setattr("saigonos.doctor.app_checks", lambda *args: [])
+
+    assert [check.name for check in run_checks(home, "http://localhost:9080")] == [NETWORKS_NAME]

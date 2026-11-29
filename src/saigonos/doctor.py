@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable
 from functools import partial
 from http.client import HTTPConnection, HTTPException, HTTPMessage, HTTPSConnection
+from ipaddress import ip_network
 from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import parse_qs, urlsplit
@@ -44,6 +45,7 @@ TARGETS_URL = "http://127.0.0.1:9090/api/v1/targets?state=active"
 TARGETS_WAIT = 30
 TARGETS_POLL = 2
 MONITORING_NAME = "Giám sát"
+NETWORKS_NAME = "Dải mạng của dịch vụ bên ngoài"
 CADDY_ROOT_CERTIFICATE = "/data/caddy/pki/authorities/local/root.crt"
 TIMEOUT = 5
 STOPPED_STATES = {
@@ -422,6 +424,33 @@ def service_key_checks(home: Path) -> list[Check]:
     return checks
 
 
+def network_checks(home: Path) -> list[Check]:
+    value = parse_env(read_env_lines(home)).get("SAIGONOS_SERVICE_NETWORKS", "")
+    items = value.strip("\"'").replace(",", " ").split()
+    invalid, blocked = [], []
+    for item in items:
+        try:
+            network = ip_network(item, strict=False)
+        except ValueError:
+            invalid.append(item)
+            continue
+        if network.is_loopback or network.is_link_local or network.is_multicast:
+            blocked.append(item)
+    if invalid:
+        detail = (
+            f"SAIGONOS_SERVICE_NETWORKS có giá trị không phải dải mạng: {', '.join(invalid)}. "
+            "Service core bỏ qua các giá trị này"
+        )
+        return [Check(NETWORKS_NAME, False, detail)]
+    if blocked:
+        detail = (
+            f"lõi không gọi tới {', '.join(blocked)} dù có trong SAIGONOS_SERVICE_NETWORKS, "
+            "vì đây là dải loopback, link-local hoặc multicast"
+        )
+        return [Check(NETWORKS_NAME, False, detail)]
+    return [Check(NETWORKS_NAME, True, f"cho gọi tới {', '.join(items)}")] if items else []
+
+
 def run_checks(home: Path, url: str) -> list[Check]:
     services = service_checks(home)
     certificate = None
@@ -432,4 +461,4 @@ def run_checks(home: Path, url: str) -> list[Check]:
     if any(check.name == GRAFANA for check in services):
         gateway.append(monitoring_check(home, url, certificate))
     apps = app_checks(home, url, certificate)
-    return [*services, *gateway, *apps, *service_key_checks(home)]
+    return [*services, *gateway, *apps, *service_key_checks(home), *network_checks(home)]
