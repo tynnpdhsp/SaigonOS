@@ -5,14 +5,14 @@
 
 ## Khai báo dịch vụ
 
-Ví dụ, ứng dụng `nghi-phep` khai một dịch vụ AI trong bản khai báo:
+Ví dụ, ứng dụng mẫu `phong-may` khai một dịch vụ AI trong bản khai báo:
 
 ```json
 "services": [
   {
     "name": "ai",
     "url": "https://ai.example.com/api/v1",
-    "key": "NGHI_PHEP_AI_KEY",
+    "key": "PHONG_MAY_AI_KEY",
     "header": "Authorization",
     "prefix": "Bearer ",
     "calls": [
@@ -42,7 +42,7 @@ Phần khai báo tuân theo các quy tắc sau:
 - `url` không chứa tên đăng nhập, mật khẩu, query hay fragment.
 - Địa chỉ bắt đầu bằng `http://` vẫn hợp lệ, nhưng lệnh kiểm tra in cảnh báo vì khóa được gửi đi mà không được mã hóa. Chỉ nên dùng `http://` trong mạng nội bộ tin cậy.
 - Header mang khóa không được là header mà service `core` tự đặt: `Accept-Encoding`, `Connection`, `Content-Length`, `Content-Type`, `Cookie`, `Host`, `Keep-Alive`, `Proxy-Authorization`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding` và `Upgrade`.
-- Tên khóa gồm chữ hoa không dấu, chữ số và dấu gạch dưới. Tên bắt đầu bằng tên ứng dụng viết hoa, dấu gạch ngang đổi thành dấu gạch dưới, rồi tới một dấu gạch dưới. Ví dụ, ứng dụng `nghi-phep` dùng tên `NGHI_PHEP_AI_KEY`.
+- Tên khóa gồm chữ hoa không dấu, chữ số và dấu gạch dưới. Tên bắt đầu bằng tên ứng dụng viết hoa, dấu gạch ngang đổi thành dấu gạch dưới, rồi tới một dấu gạch dưới. Ví dụ, ứng dụng `phong-may` dùng tên `PHONG_MAY_AI_KEY`.
 - Tên khóa không bắt đầu bằng nhóm biến của lõi: `APISIX_`, `CADDY_`, `CENTRIFUGO_`, `COMPOSE_`, `CORE_`, `GRAFANA_`, `KEYCLOAK_`, `OPERATON_`, `POSTGREST_`, `POSTGRES_`, `SAIGONOS_`, `SEAWEEDFS_`, `SMTP_` và `TELEGRAM_`.
 
 ## Đặt khóa
@@ -50,7 +50,7 @@ Phần khai báo tuân theo các quy tắc sau:
 Quản trị viên thêm khóa vào file `.env` của thư mục làm việc rồi chạy `saigonos up`. Ví dụ:
 
 ```
-NGHI_PHEP_AI_KEY=khoa-do-dich-vu-cap
+PHONG_MAY_AI_KEY=khoa-do-dich-vu-cap
 ```
 
 Lệnh `saigonos up` đọc bản khai báo của các ứng dụng trong thư mục `apps`, rồi ghi các khóa đã khai vào file `app-keys.env` của thư mục làm việc. Service `core` chỉ nhận các khóa trong file này, không nhận các mật khẩu khác của file `.env`. File `app-keys.env` do lệnh `saigonos init` và `saigonos up` tạo ra và chỉ tài khoản cài đặt đọc được. Không sửa tay file này. Để đổi hoặc gỡ khóa, sửa file `.env` rồi chạy lại `saigonos up`.
@@ -58,7 +58,7 @@ Lệnh `saigonos up` đọc bản khai báo của các ứng dụng trong thư m
 Khi chưa có khóa, dịch vụ ở trạng thái tắt và ứng dụng vẫn chạy. Lệnh `saigonos doctor` ghi trạng thái của từng dịch vụ, ví dụ:
 
 ```text
-BÌNH THƯỜNG    Dịch vụ nghi-phep/ai    đang tắt vì file .env chưa có khóa NGHI_PHEP_AI_KEY
+BÌNH THƯỜNG    Dịch vụ phong-may/ai    đang tắt vì file .env chưa có khóa PHONG_MAY_AI_KEY
 ```
 
 Khi file `.env` đã có khóa nhưng service `core` chưa nhận khóa, dòng này báo lỗi và nhắc chạy `saigonos up`.

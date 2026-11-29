@@ -98,14 +98,14 @@ Chủ file chia sẻ quyền đọc file cho một người dùng hoặc cho m�
 | Lời gọi | Việc |
 |---|---|
 | `PUT /core/files/{id}/shares/users/{user_id}` | Chia sẻ cho người dùng có mã `user_id`, là claim `sub` trong access token của người đó |
-| `PUT /core/files/{id}/shares/roles/{role}` | Chia sẻ cho mọi người có realm role `role`, ví dụ `nghi-phep.quan-ly` |
+| `PUT /core/files/{id}/shares/roles/{role}` | Chia sẻ cho mọi người có realm role `role`, ví dụ `phong-may.phu-trach` |
 | `DELETE` hai đường dẫn trên | Thu hồi quyền đọc |
 | `GET /core/files/{id}/shares` | Danh sách người dùng và role được chia sẻ |
 
-Ví dụ, nhân viên chia sẻ file đính kèm của đơn cho người duyệt đơn:
+Ví dụ, giáo viên chia sẻ ảnh máy hỏng đính kèm đơn đặt phòng cho người phụ trách phòng máy:
 
 ```js
-await fetch(`/core/files/${id}/shares/users/${approverId}`, {
+await fetch(`/core/files/${id}/shares/users/${reviewerId}`, {
   method: "PUT",
   headers: { Authorization: `Bearer ${accessToken}` },
 });

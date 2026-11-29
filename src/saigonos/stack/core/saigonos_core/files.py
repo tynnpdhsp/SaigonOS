@@ -169,7 +169,7 @@ RoleName = Annotated[
         pattern=ROLE_PATTERN,
         max_length=ROLE_LENGTH,
         description="Tên realm role",
-        examples=["nghi-phep.quan-ly"],
+        examples=["phong-may.phu-trach"],
     ),
 ]
 
