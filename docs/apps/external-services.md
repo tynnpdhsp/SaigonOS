@@ -5,7 +5,7 @@
 
 ## Khai báo dịch vụ
 
-Ví dụ, ứng dụng mẫu `phong-may` khai một dịch vụ AI trong bản khai báo:
+Ví dụ, để ứng dụng mẫu `phong-may` gọi một dịch vụ AI, bản khai báo có thêm mục sau:
 
 ```json
 "services": [
@@ -62,3 +62,82 @@ BÌNH THƯỜNG    Dịch vụ phong-may/ai    đang tắt vì file .env chưa c
 ```
 
 Khi file `.env` đã có khóa nhưng service `core` chưa nhận khóa, dòng này báo lỗi và nhắc chạy `saigonos up`.
+
+## Gọi dịch vụ
+
+Ứng dụng gọi dịch vụ qua địa chỉ `/core/ext/<tên ứng dụng>/<tên dịch vụ>/<đường dẫn>`, kèm access token của người dùng. Đường dẫn và query string được nối vào `url` của dịch vụ. Ví dụ, lời gọi sau được chuyển tới `https://ai.example.com/api/v1/chat/completions`, rồi hiện từng phần của câu trả lời ngay khi nhận được:
+
+```js
+const reply = await fetch("/core/ext/phong-may/ai/chat/completions", {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${accessToken}`,
+    "Content-Type": "application/json",
+    Accept: "text/event-stream",
+  },
+  body: JSON.stringify({ model, messages, stream: true }),
+});
+const reader = reply.body.getReader();
+const decoder = new TextDecoder();
+for (let part = await reader.read(); !part.done; part = await reader.read()) {
+  show(decoder.decode(part.value, { stream: true }));
+}
+```
+
+Service `core` kiểm tra lời gọi theo thứ tự sau:
+
+1. Access token được cấp cho chính ứng dụng. Nghĩa là client của access token trùng tên ứng dụng.
+2. Ứng dụng đã được cài đặt và có khai dịch vụ.
+3. Người gọi có ít nhất một role của ứng dụng.
+4. Phương thức và đường dẫn khớp một lời gọi trong `calls`. Đường dẫn chỉ gồm chữ cái không dấu, chữ số và các dấu `.`, `_`, `~`, `-`, `/`. Đường dẫn có một cấp là `.` hoặc `..` bị từ chối.
+5. File `.env` đã có khóa của dịch vụ.
+6. Người gọi chưa dùng hết số lời gọi trong một phút theo trường `limit`. Mỗi người dùng được đếm riêng.
+
+Lời gọi chỉ mang tới dịch vụ các header `Accept`, `Accept-Language`, `Content-Type` và `Last-Event-ID` của trình duyệt. Header `Authorization`, cookie và các header khác của trình duyệt không tới dịch vụ. Service `core` tự đặt header `Host`, `User-Agent`, `Content-Length`, `Accept-Encoding` với giá trị `identity`, cùng header mang khóa.
+
+Nội dung trả về được chuyển tới trình duyệt từng phần ngay khi service `core` nhận được, kể cả các dòng chú thích bắt đầu bằng `:` của Server-Sent Events. Mã trả về của dịch vụ được giữ nguyên, trừ mã 401. Mã 401 của dịch vụ cho biết dịch vụ từ chối khóa. Ứng dụng nhận mã 502 thay cho mã này, để không nhầm với access token của người dùng hết hạn. Trình duyệt chỉ nhận các header `Content-Type`, `Content-Length`, `Content-Encoding`, `Content-Language` và `Retry-After` của dịch vụ. Service `core` thêm các header `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` và `Content-Security-Policy: sandbox`. Service không đi theo chuyển hướng của dịch vụ.
+
+Khi trình duyệt ngắt kết nối, service `core` ngắt luôn kết nối tới dịch vụ. Do đó, dịch vụ AI dừng sinh câu trả lời khi người dùng đóng trang.
+
+## Giới hạn và mã lỗi
+
+- Nội dung của lời gọi tối đa 1 MB, bằng giới hạn của [tường lửa ứng dụng web](../admin/waf.md).
+- Service `core` chờ kết nối tới mỗi địa chỉ của dịch vụ tối đa 10 giây.
+- Sau khi gửi lời gọi, service `core` chờ mỗi phần trả về tối đa 240 giây. Do đó, lời gọi trả kết quả từng phần có thể kéo dài hơn 240 giây.
+
+| Mã | Ý nghĩa |
+|---|---|
+| 401 | Thiếu access token hoặc access token không hợp lệ |
+| 403 | Access token không được cấp cho ứng dụng, người gọi không có role của ứng dụng, hoặc lời gọi không được khai báo |
+| 404 | Ứng dụng chưa được cài đặt hoặc không khai báo dịch vụ |
+| 413 | Nội dung của lời gọi lớn hơn 1 MB |
+| 429 | Người gọi đã dùng hết số lời gọi trong một phút. Header `Retry-After` cho biết số giây phải chờ |
+| 502 | Không phân giải được tên máy, địa chỉ của dịch vụ bị chặn, không kết nối được, mất kết nối hoặc dịch vụ từ chối khóa |
+| 503 | File `.env` chưa có khóa của dịch vụ |
+| 504 | Dịch vụ không nhận kết nối hoặc không trả lời kịp |
+
+Lỗi do service `core` trả về có dạng `{"detail": "..."}`. Mã 429 của chính dịch vụ được chuyển nguyên cho ứng dụng, kèm header `Retry-After` nếu có.
+
+## Dịch vụ trong mạng nội bộ
+
+Service `core` chỉ gọi tới địa chỉ IP công khai. Lõi không gọi tới địa chỉ loopback, link-local, multicast, địa chỉ dành riêng và các mạng mà service `core` nối trực tiếp. Quy tắc này áp dụng cả khi tên máy của dịch vụ trỏ tới các địa chỉ đó. Do đó, ứng dụng không gọi được etcd, PostgreSQL hay service khác của lõi.
+
+Để gọi một dịch vụ trong mạng nội bộ, ví dụ máy chạy Ollama ở địa chỉ `192.168.1.50`, quản trị viên khai dải mạng trong file `.env` rồi chạy `saigonos up`:
+
+```
+SAIGONOS_SERVICE_NETWORKS=192.168.1.50/32
+```
+
+Giá trị gồm các dải mạng dạng CIDR, cách nhau bằng dấu phẩy. Lõi vẫn chặn loopback, link-local và mạng của các service lõi, kể cả khi các dải này có trong danh sách. Lệnh `saigonos doctor` báo lỗi khi danh sách có giá trị không phải dải mạng, hoặc có dải mạng mà lõi luôn chặn.
+
+## Lời gọi được ghi lại
+
+Mỗi lời gọi được chuyển đi có một dòng trong bảng `core.external_calls`. Dòng này ghi ứng dụng, dịch vụ, người gọi, phương thức, đường dẫn, số byte gửi đi và nhận về, mã trả về, kết quả và thời điểm. Bảng không lưu khóa, header hay nội dung của lời gọi. Mỗi lần dòng được thêm và cập nhật đều được ghi vào [audit log](../admin/audit-log.md).
+
+| Kết quả | Ý nghĩa |
+|---|---|
+| `completed` | Dịch vụ đã trả lời xong |
+| `disconnected` | Trình duyệt ngắt kết nối trước khi dịch vụ trả lời xong |
+| `failed` | Lời gọi không tới được dịch vụ hoặc bị ngắt giữa chừng |
+
+Lời gọi bị từ chối trước khi chuyển đi, ví dụ mã 403 hay 429, không có dòng trong bảng này. Lệnh `saigonos remove phong-may --purge` xóa các dòng của ứng dụng `phong-may`.

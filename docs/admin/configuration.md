@@ -26,6 +26,7 @@ Một số giá trị không có tùy chọn riêng mà được ghi thẳng và
 - Chế độ của [tường lửa ứng dụng web](waf.md#chế-độ-chỉ-ghi-log).
 - [Múi giờ](#múi-giờ) của hệ thống.
 - Khóa của [dịch vụ bên ngoài](../apps/external-services.md#đặt-khóa) mà ứng dụng dùng.
+- Dải [mạng nội bộ](../apps/external-services.md#dịch-vụ-trong-mạng-nội-bộ) mà dịch vụ bên ngoài được phép nằm trong đó.
 
 Ví dụ, để đổi cổng HTTP thành 8080:
 

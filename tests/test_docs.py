@@ -31,6 +31,17 @@ from saigonos_core.app_gateway import ROUTE_CREATED, route_of
 from saigonos_core.app_keycloak import CLIENT_CREATED, DEFAULT_SCOPES, OWNER, ROLE_CREATED
 from saigonos_core.app_processes import DEPLOYED
 from saigonos_core.deliveries import MAX_ATTEMPTS, POLL, RETRY_DELAYS
+from saigonos_core.external import (
+    BODY_LIMIT,
+    COMPLETED,
+    DISCONNECTED,
+    FAILED,
+    FORWARDED,
+    RESPONSES,
+    RETURNED,
+    SAFE_HEADERS,
+    declared_call,
+)
 from saigonos_core.files import FileInfo
 from saigonos_core.forms import CHECKS, START_FORM, TASK_FORM, submitted
 from saigonos_core.kinds import KINDS
@@ -59,6 +70,7 @@ from saigonos_core.manifest import (
     SearchTable,
 )
 from saigonos_core.notifications import Notification
+from saigonos_core.outbound import CONNECT_TIMEOUT, REPLY_TIMEOUT
 from saigonos_core.processes import rules_of
 from saigonos_core.smtp import NONE, PORTS, STARTTLS, TLS
 from saigonos_core.tasks import Task
@@ -517,6 +529,40 @@ def test_docs_states_limits_of_manifest():
         f"Tên hiển thị dài tối đa {TITLE_LENGTH} ký tự, "
         f"mô tả của role dài tối đa {DESCRIPTION_LENGTH} ký tự."
     ) in PROSE
+
+
+def test_docs_of_calling_services_match_core():
+    page = PAGES["docs/apps/external-services.md"]
+    service = ExternalService.model_validate(
+        json.loads("{" + re.search(r"```json\n(.*?)```", page, re.S)[1] + "}")["services"][0]
+    )
+    url = re.search(r'fetch\("/core/ext/([^/]+)/([^/]+)(/[^"]+)"', page)
+    passed = re.search(r"chỉ mang tới dịch vụ các header (.+?) của trình duyệt", page)[1]
+    returned = re.search(r"Trình duyệt chỉ nhận các header (.+?) của dịch vụ", page)[1]
+    added = re.search(r"Service `core` thêm các header (.+?)\. ", page)[1]
+    codes = re.findall(
+        r"^\| (\d{3}) \|", section("docs/apps/external-services.md", "Giới hạn và mã lỗi"), re.M
+    )
+    recorded = section("docs/apps/external-services.md", "Lời gọi được ghi lại")
+    outcomes = re.findall(r"^\| `([a-z]+)` \|", recorded, re.M)
+    migration = (
+        STACK / "config" / "postgres" / "migrations" / "0031_external_calls.sql"
+    ).read_text(encoding="utf-8")
+
+    assert (url[1], url[2]) == ("phong-may", service.name)
+    assert declared_call(service, "POST", url[3])
+    assert {name.lower() for name in re.findall(r"`([^`]+)`", passed)} == FORWARDED
+    assert {name.lower() for name in re.findall(r"`([^`]+)`", returned)} == RETURNED
+    assert re.findall(r"`([^`]+)`", added) == [
+        f"{name.decode().title()}: {value.decode()}" for name, value in SAFE_HEADERS[:3]
+    ]
+    assert f"Nội dung của lời gọi tối đa {BODY_LIMIT // 1048576} MB" in page
+    assert f"mỗi địa chỉ của dịch vụ tối đa {CONNECT_TIMEOUT} giây" in page
+    assert f"chờ mỗi phần trả về tối đa {REPLY_TIMEOUT} giây" in page
+    assert [int(code) for code in codes] == sorted(set(RESPONSES) - {200})
+    assert outcomes == [COMPLETED, DISCONNECTED, FAILED]
+    assert f"outcome IN ('{COMPLETED}', '{DISCONNECTED}', '{FAILED}')" in migration
+    assert "SERVICE_NETWORKS: ${SAIGONOS_SERVICE_NETWORKS:-}" in COMPOSE
 
 
 def test_docs_example_rules_and_limits_of_services_match_manifest():
