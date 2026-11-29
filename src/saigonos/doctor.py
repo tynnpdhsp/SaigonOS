@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 from saigonos import compose
 from saigonos.apps import AppFolderError, app_folders, read_manifest
 from saigonos.home import APPS_FOLDER, parse_env, read_env_lines
+from saigonos.keys import declared_keys, is_set, loaded_keys
 
 REALM_PATH = "/auth/realms/saigonos"
 TOKEN_PATH = f"{REALM_PATH}/protocol/openid-connect/token"
@@ -401,6 +402,26 @@ def app_checks(home: Path, url: str, certificate: str | None = None) -> list[Che
     return checks
 
 
+def service_key_checks(home: Path) -> list[Check]:
+    env = parse_env(read_env_lines(home))
+    loaded = loaded_keys(home)
+    checks = []
+    for item in declared_keys(home / APPS_FOLDER):
+        name = f"Dịch vụ {item.app}/{item.service}"
+        value = env.get(item.key)
+        if not is_set(value):
+            checks.append(Check(name, True, f"đang tắt vì file .env chưa có khóa {item.key}"))
+        elif loaded.get(item.key) != value:
+            detail = (
+                f"file .env đã có khóa {item.key} nhưng service core chưa nhận. "
+                "Hãy chạy saigonos up"
+            )
+            checks.append(Check(name, False, detail))
+        else:
+            checks.append(Check(name, True, "đang bật"))
+    return checks
+
+
 def run_checks(home: Path, url: str) -> list[Check]:
     services = service_checks(home)
     certificate = None
@@ -410,4 +431,5 @@ def run_checks(home: Path, url: str) -> list[Check]:
     gateway = gateway_checks(url, certificate, waf_mode)
     if any(check.name == GRAFANA for check in services):
         gateway.append(monitoring_check(home, url, certificate))
-    return [*services, *gateway, *app_checks(home, url, certificate)]
+    apps = app_checks(home, url, certificate)
+    return [*services, *gateway, *apps, *service_key_checks(home)]

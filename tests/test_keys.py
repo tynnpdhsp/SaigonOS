@@ -5,6 +5,7 @@ import stat
 import pytest
 
 from saigonos import compose
+from saigonos.doctor import Check, service_key_checks
 from saigonos.keys import RESERVED_PREFIXES, allowed, declared_keys
 from saigonos_core.manifest import RESERVED_KEY_PREFIXES, key_error
 
@@ -106,3 +107,28 @@ def test_broken_manifest_and_service_list_are_skipped(home):
     (home / "apps" / "hong" / "saigonos-app.json").write_text("{", encoding="utf-8")
 
     assert [item.key for item in declared_keys(home / "apps")] == ["DON_TU_AI_KEY"]
+
+
+def test_doctor_tells_whether_core_holds_key_of_each_service(home, cli, docker):
+    add_app(home, "nghi-phep", [service(), service("NGHI_PHEP_OLLAMA_KEY", "ollama")])
+    set_env(home, NGHI_PHEP_AI_KEY="sk-1")
+    cli("up", "--home", home)
+    off = service_key_checks(home)
+    set_env(home, NGHI_PHEP_OLLAMA_KEY="ol-1")
+
+    waiting = service_key_checks(home)
+
+    assert off == [
+        Check("Dịch vụ nghi-phep/ai", True, "đang bật"),
+        Check(
+            "Dịch vụ nghi-phep/ollama",
+            True,
+            "đang tắt vì file .env chưa có khóa NGHI_PHEP_OLLAMA_KEY",
+        ),
+    ]
+    assert waiting[1] == Check(
+        "Dịch vụ nghi-phep/ollama",
+        False,
+        "file .env đã có khóa NGHI_PHEP_OLLAMA_KEY nhưng service core chưa nhận. "
+        "Hãy chạy saigonos up",
+    )
