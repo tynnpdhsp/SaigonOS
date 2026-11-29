@@ -16,6 +16,7 @@ services:
   postgres:
     image: postgres:18.6-alpine
     restart: unless-stopped
+    dns_search: .
     depends_on:
       zoneinfo:
         condition: service_completed_successfully
@@ -47,6 +48,7 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.2
     restart: unless-stopped
+    dns_search: .
     depends_on:
       postgres:
         condition: service_healthy
@@ -85,6 +87,7 @@ services:
   etcd:
     image: quay.io/coreos/etcd:v3.6.16
     restart: unless-stopped
+    dns_search: .
     command:
       - etcd
       - --data-dir=/etcd-data
@@ -105,6 +108,7 @@ services:
   waf:
     image: postgres:18.6-alpine
     restart: "no"
+    dns_search: .
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       CORAZA_VERSION: "0.6.0"
@@ -122,6 +126,7 @@ services:
   apisix:
     image: apache/apisix:3.19.0-ubuntu
     restart: unless-stopped
+    dns_search: .
     depends_on:
       etcd:
         condition: service_healthy
@@ -178,6 +183,7 @@ services:
   opa:
     image: openpolicyagent/opa:1.22.4
     restart: unless-stopped
+    dns_search: .
     depends_on:
       policies:
         condition: service_completed_successfully
@@ -209,6 +215,7 @@ services:
   routes:
     image: apache/apisix:3.19.0-ubuntu
     restart: "no"
+    dns_search: .
     depends_on:
       apisix:
         condition: service_healthy
@@ -227,6 +234,7 @@ services:
   realm:
     image: apache/apisix:3.19.0-ubuntu
     restart: "no"
+    dns_search: .
     depends_on:
       keycloak:
         condition: service_healthy
@@ -247,6 +255,7 @@ services:
   jwks:
     image: postgres:18.6-alpine
     restart: "no"
+    dns_search: .
     depends_on:
       postgres:
         condition: service_healthy
@@ -270,6 +279,7 @@ services:
   migrate:
     image: postgres:18.6-alpine
     restart: "no"
+    dns_search: .
     depends_on:
       postgres:
         condition: service_healthy
@@ -292,6 +302,7 @@ services:
   databases:
     image: postgres:18.6-alpine
     restart: "no"
+    dns_search: .
     depends_on:
       postgres:
         condition: service_healthy
@@ -312,6 +323,7 @@ services:
   postgrest:
     image: postgrest/postgrest:v16.5
     restart: unless-stopped
+    dns_search: .
     depends_on:
       postgres:
         condition: service_healthy
@@ -358,6 +370,7 @@ services:
   seaweedfs:
     image: chrislusf/seaweedfs:4.54
     restart: unless-stopped
+    dns_search: .
     depends_on:
       zoneinfo:
         condition: service_completed_successfully
@@ -398,6 +411,7 @@ services:
   clamav:
     image: clamav/clamav-debian:1.5.4
     restart: unless-stopped
+    dns_search: .
     # clamd là tiến trình chính để container tự chạy lại khi clamd dừng
     command: ["clamd", "--foreground"]
     environment:
@@ -418,6 +432,7 @@ services:
   freshclam:
     image: clamav/clamav-debian:1.5.4
     restart: unless-stopped
+    dns_search: .
     depends_on:
       clamav:
         condition: service_started
@@ -441,6 +456,7 @@ services:
     build: ./core
     pull_policy: build
     restart: unless-stopped
+    dns_search: .
     depends_on:
       postgres:
         condition: service_healthy
@@ -499,6 +515,7 @@ services:
   operaton:
     image: operaton/operaton:2.2.1
     restart: unless-stopped
+    dns_search: .
     depends_on:
       postgres:
         condition: service_healthy
@@ -530,6 +547,7 @@ services:
   processes:
     image: apache/apisix:3.19.0-ubuntu
     restart: "no"
+    dns_search: .
     depends_on:
       operaton:
         condition: service_healthy
@@ -545,6 +563,7 @@ services:
   centrifugo:
     image: centrifugo/centrifugo:v6.10.3
     restart: unless-stopped
+    dns_search: .
     depends_on:
       postgres:
         condition: service_healthy
@@ -605,6 +624,7 @@ services:
     image: wollomatic/socket-proxy:1.13.2
     profiles: ["monitoring"]
     restart: unless-stopped
+    dns_search: .
     depends_on:
       zoneinfo:
         condition: service_completed_successfully
@@ -642,6 +662,7 @@ services:
     pull_policy: build
     profiles: ["monitoring"]
     restart: unless-stopped
+    dns_search: .
     depends_on:
       socket-proxy:
         condition: service_healthy
@@ -665,6 +686,7 @@ services:
     image: prom/prometheus:v3.16.0
     profiles: ["monitoring"]
     restart: unless-stopped
+    dns_search: .
     depends_on:
       apisix:
         condition: service_healthy
@@ -718,6 +740,7 @@ services:
     image: grafana/loki:3.7.10
     profiles: ["monitoring"]
     restart: unless-stopped
+    dns_search: .
     depends_on:
       loki-probe:
         condition: service_completed_successfully
@@ -743,6 +766,7 @@ services:
     image: grafana/alloy:v1.22.0
     profiles: ["monitoring"]
     restart: unless-stopped
+    dns_search: .
     user: "473:473"
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
@@ -776,6 +800,7 @@ services:
     image: grafana/grafana:13.3.1
     profiles: ["monitoring"]
     restart: unless-stopped
+    dns_search: .
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       GF_SERVER_ROOT_URL: ${SAIGONOS_URL:?}/grafana/
@@ -848,6 +873,7 @@ services:
     pull_policy: build
     profiles: ["apps"]
     restart: "no"
+    dns_search: .
     entrypoint: ["python", "-m", "saigonos_core.apps"]
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}

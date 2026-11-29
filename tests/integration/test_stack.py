@@ -201,6 +201,14 @@ def test_postgrest_logs_time_in_time_zone_of_system(stack):
     assert POSTGREST_LOG_TIME.search(stack.logs("postgrest"))
 
 
+@pytest.mark.parametrize("service", ["apisix", "core"])
+def test_service_ignores_search_domain_of_host(stack, service):
+    result = stack.exec(service, "cat", "/etc/resolv.conf")
+
+    assert result.returncode == 0, result.stderr
+    assert not re.search(r"^search\s", result.stdout, re.MULTILINE)
+
+
 @pytest.mark.parametrize("zone", ["Asia/Sai_Gon", "Asia", "../etc/passwd"])
 def test_zoneinfo_refuses_unknown_time_zone(stack, zone):
     result = stack.compose_result("run", "--rm", "-T", "-e", f"TZ={zone}", "zoneinfo")

@@ -178,6 +178,14 @@ def test_apisix_waits_for_coraza_and_reads_it_read_only():
     assert sorted(holders) == ["apisix", "waf"]
 
 
+@pytest.mark.parametrize("name", list(services()))
+def test_service_on_docker_network_ignores_search_domain_of_host(name):
+    lines = services()[name]
+    own_network = not any(line.startswith("network_mode:") for line in lines)
+
+    assert lines.count("dns_search: .") == int(own_network)
+
+
 def test_only_apisix_shares_internal_network_with_opa():
     networks = COMPOSE.split("\nnetworks:\n", 1)[1]
 
