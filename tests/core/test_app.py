@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
 import socket
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from importlib.metadata import version
+from ipaddress import ip_network
 
 import pytest
 from fastapi.testclient import TestClient
@@ -269,7 +271,8 @@ def environment(monkeypatch, settings):
     }
     for name, value in values.items():
         monkeypatch.setenv(name, value)
-    for name in TELEGRAM_VARIABLES + SMTP_VARIABLES:
+    keys = [name for name in os.environ if name.startswith("APP_KEY_")]
+    for name in (*TELEGRAM_VARIABLES, *SMTP_VARIABLES, "SERVICE_NETWORKS", *keys):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -317,6 +320,25 @@ def test_settings_come_from_environment(environment, settings):
         assert worker.site_url == "https://dx-khac.example.com"
         assert (worker.sender, worker.problem) == (None, None)
     assert app.servers == [{"url": settings.public_url}]
+
+
+def test_keys_of_services_and_local_networks_come_from_environment(
+    environment, monkeypatch, caplog
+):
+    monkeypatch.setenv("APP_KEY_PHONG_MAY_AI_KEY", "khoa-cua-dich-vu")
+    monkeypatch.setenv("APP_KEY_PHONG_MAY_TRONG", "")
+    monkeypatch.setenv("SERVICE_NETWORKS", " 192.168.1.0/24, khong-phai 10.0.5.7 ")
+
+    app = create_app(database=FakeDatabase())
+
+    assert app.state.settings.app_keys == {"PHONG_MAY_AI_KEY": "khoa-cua-dich-vu"}
+    assert app.state.outbound.keys == {"PHONG_MAY_AI_KEY": "khoa-cua-dich-vu"}
+    assert app.state.outbound.networks == (ip_network("192.168.1.0/24"), ip_network("10.0.5.7/32"))
+    assert "khoa-cua-dich-vu" not in repr(app.state.settings) + repr(app.state.outbound)
+    assert (
+        "SAIGONOS_SERVICE_NETWORKS có giá trị không phải dải mạng: khong-phai. "
+        "Lõi bỏ qua các giá trị"
+    ) in caplog.text
 
 
 def test_telegram_settings_come_from_environment_without_spaces(environment, monkeypatch):

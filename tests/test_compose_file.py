@@ -119,6 +119,10 @@ def test_only_core_reads_keys_of_external_services():
     assert block("core", "env_file") == ["- ./app-keys.env"]
 
 
+def test_core_reads_local_networks_that_external_services_may_reach():
+    assert "SERVICE_NETWORKS: ${SAIGONOS_SERVICE_NETWORKS:-}" in services()["core"]
+
+
 def test_only_apps_service_gets_admin_secrets_for_installing_apps():
     secrets = ("POSTGRES_PASSWORD", "KEYCLOAK_ADMIN_PASSWORD", "APISIX_ADMIN_KEY")
 

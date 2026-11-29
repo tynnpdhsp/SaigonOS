@@ -28,6 +28,11 @@
   },
   "upstream": {
     "type": "roundrobin",
+    "timeout": {
+      "connect": 60,
+      "send": 60,
+      "read": 300
+    },
     "nodes": {
       "core:8000": 1
     }
