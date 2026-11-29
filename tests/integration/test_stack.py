@@ -209,6 +209,20 @@ def test_service_ignores_search_domain_of_host(stack, service):
     assert not re.search(r"^search\s", result.stdout, re.MULTILINE)
 
 
+def test_apisix_runs_one_worker_per_cpu_up_to_four(stack):
+    cpus = int(stack.exec("apisix", "nproc").stdout)
+    found = stack.exec("apisix", "bash", "-c", "grep -l 'worker process' /proc/[0-9]*/cmdline")
+
+    assert len(found.stdout.split()) == min(cpus, 4), found.stderr
+
+
+def test_keycloak_starts_from_built_image_without_building_again(stack):
+    logs = stack.logs("keycloak")
+
+    assert "Keycloak 26.8.2 on JVM" in logs
+    assert "Updating the server image" not in logs
+
+
 @pytest.mark.parametrize("zone", ["Asia/Sai_Gon", "Asia", "../etc/passwd"])
 def test_zoneinfo_refuses_unknown_time_zone(stack, zone):
     result = stack.compose_result("run", "--rm", "-T", "-e", f"TZ={zone}", "zoneinfo")

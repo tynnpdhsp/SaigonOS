@@ -18,7 +18,10 @@ LOCK_FILE = ROOT / "requirements.txt"
 DEV_LOCK_FILE = ROOT / "requirements-dev.txt"
 CORE_LOCK_FILE = ROOT / "src" / "saigonos" / "stack" / "core" / "requirements.txt"
 STACK_FILE = ROOT / "src" / "saigonos" / "stack" / "compose.yaml"
-DOCKERFILE = ROOT / "src" / "saigonos" / "stack" / "core" / "Dockerfile"
+DOCKERFILES = (
+    ROOT / "src" / "saigonos" / "stack" / "core" / "Dockerfile",
+    ROOT / "src" / "saigonos" / "stack" / "keycloak" / "Dockerfile",
+)
 TABLE_FILE = ROOT / "DEPENDENCIES.md"
 
 ALLOWED_LICENSES = {
@@ -202,8 +205,9 @@ IMAGE_SECTION = """
 ## Phần mềm chạy trong container
 
 Các phần mềm này chạy trong container riêng. Danh sách image được lấy từ file \
-`src/saigonos/stack/compose.yaml` và dòng `FROM` của file `src/saigonos/stack/core/Dockerfile`. \
-Image không ghi địa chỉ máy chủ được tải từ Docker Hub.
+`src/saigonos/stack/compose.yaml` và dòng `FROM` của hai file \
+`src/saigonos/stack/core/Dockerfile`, `src/saigonos/stack/keycloak/Dockerfile`. Image không ghi \
+địa chỉ máy chủ được tải từ Docker Hub.
 
 Cột giấy phép ghi giấy phép của phần mềm chính trong image. Giấy phép được kiểm tra tại mã \
 nguồn của đúng phiên bản đó. Địa chỉ mã nguồn nằm ở cột nguồn. Hệ điều hành nền và các thư viện \
@@ -256,12 +260,16 @@ def footer() -> str:
 
 - File release `saigonos-X.Y.Z.tar.gz` chỉ chứa mã nguồn của SaigonOS.
 - Các thư viện đi kèm sản phẩm được pip tải từ PyPI khi cài đặt.
-- Các image ở trên được Docker tải về khi khởi động lần đầu. Trừ image `python`, SaigonOS dùng \
-nguyên image gốc. Việc cấu hình chỉ thực hiện qua biến môi trường và file cấu hình.
+- Các image ở trên được Docker tải về khi khởi động lần đầu. Trừ image `python` và image của \
+Keycloak, SaigonOS dùng nguyên image gốc. Việc cấu hình chỉ thực hiện qua biến môi trường và file \
+cấu hình.
 - Image `python` là base image của service `core`. Docker Compose build image của service này \
 trên máy cài đặt và dùng pip để cài các thư viện của service `core` từ PyPI. File `Dockerfile` ghi \
 digest của base image. Lock file ghi mã băm của từng thư viện. Do đó, mọi file được tải về khi \
 build đều được đối chiếu mã băm. SaigonOS không phân phối image đã build.
+- Image của Keycloak cũng được Docker Compose build trên máy cài đặt, từ image gốc có digest ghi \
+trong file `Dockerfile`. Bước build chỉ chạy lệnh `kc.sh build` của Keycloak để ghi sẵn các tùy \
+chọn build, nên Keycloak không phải build lại mỗi khi container mới khởi động.
 - Plugin của API Gateway được service `waf` tải từ trang Releases của dự án khi khởi động lần \
 đầu, rồi được đối chiếu mã băm. SaigonOS dùng nguyên file của dự án và không phân phối lại file \
 này.
@@ -442,7 +450,7 @@ def build_table(
     project_file: Path = PROJECT_FILE,
     stack_file: Path = STACK_FILE,
     core_lock_file: Path = CORE_LOCK_FILE,
-    dockerfile: Path = DOCKERFILE,
+    dockerfiles: tuple[Path, ...] = DOCKERFILES,
 ) -> str:
     runtime, core, dev = read_declared(project_file)
     locked = read_lock(lock_file)
@@ -462,7 +470,14 @@ def build_table(
         + CORE_SECTION
         + build_rows(core_locked, core, installed, ALLOWED_LICENSES)
         + IMAGE_SECTION
-        + build_image_rows(sorted({*read_images(stack_file), *read_base_images(dockerfile)}))
+        + build_image_rows(
+            sorted(
+                {
+                    *read_images(stack_file),
+                    *(image for file in dockerfiles for image in read_base_images(file)),
+                }
+            )
+        )
         + PLUGIN_SECTION
         + build_plugin_rows(read_plugins(stack_file))
         + DEV_SECTION
