@@ -211,7 +211,9 @@ def test_service_ignores_search_domain_of_host(stack, service):
 
 def test_apisix_runs_one_worker_per_cpu_up_to_four(stack):
     cpus = int(stack.exec("apisix", "nproc").stdout)
-    found = stack.exec("apisix", "bash", "-c", "grep -l 'worker process' /proc/[0-9]*/cmdline")
+    found = stack.exec(
+        "apisix", "bash", "-c", "grep -l '^nginx: worker process' /proc/[0-9]*/cmdline"
+    )
 
     assert len(found.stdout.split()) == min(cpus, 4), found.stderr
 
