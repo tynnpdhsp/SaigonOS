@@ -497,6 +497,8 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-}
       LAKE_TIMEZONE: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
+    env_file:
+      - ./app-keys.env
     volumes:
       - ./apps:/apps:ro
     networks:

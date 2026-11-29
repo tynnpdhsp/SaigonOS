@@ -36,6 +36,7 @@ OPTIONAL_SERVICES = {
 BYTECODE_FOLDER = "__pycache__"
 PROCESS_FOLDER = Path("config", "operaton", "processes")
 APPS_FOLDER = Path("apps")
+KEY_FILE = Path("app-keys.env")
 WORK_FOLDERS = (PROCESS_FOLDER, APPS_FOLDER)
 SECRET_KEYS = (
     "POSTGRES_PASSWORD",

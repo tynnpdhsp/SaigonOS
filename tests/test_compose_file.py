@@ -112,6 +112,13 @@ def test_apps_service_uses_build_of_core_and_runs_only_when_called():
     assert "- ./apps:/apps:ro" in apps
 
 
+def test_only_core_reads_keys_of_external_services():
+    readers = [name for name, lines in services().items() if "env_file:" in lines]
+
+    assert readers == ["core"]
+    assert block("core", "env_file") == ["- ./app-keys.env"]
+
+
 def test_only_apps_service_gets_admin_secrets_for_installing_apps():
     secrets = ("POSTGRES_PASSWORD", "KEYCLOAK_ADMIN_PASSWORD", "APISIX_ADMIN_KEY")
 
