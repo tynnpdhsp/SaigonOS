@@ -25,6 +25,7 @@ Một số giá trị không có tùy chọn riêng mà được ghi thẳng và
 - Dải mạng được mở [trang quản trị](access-rules.md#trang-quản-trị).
 - Chế độ của [tường lửa ứng dụng web](waf.md#chế-độ-chỉ-ghi-log).
 - [Múi giờ](#múi-giờ) của hệ thống.
+- Khóa của [dịch vụ bên ngoài](../apps/external-services.md#đặt-khóa) mà ứng dụng dùng.
 
 Ví dụ, để đổi cổng HTTP thành 8080:
 

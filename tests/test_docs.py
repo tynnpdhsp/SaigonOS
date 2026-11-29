@@ -36,18 +36,25 @@ from saigonos_core.forms import CHECKS, START_FORM, TASK_FORM, submitted
 from saigonos_core.kinds import KINDS
 from saigonos_core.lake import BUCKET
 from saigonos_core.manifest import (
+    CALLS_PER_MINUTE,
     DESCRIPTION_LENGTH,
+    FORBIDDEN_HEADERS,
     MANIFEST,
+    MOST_CALLS_PER_MINUTE,
     NAME_LENGTH,
     QUALITY_RULES,
+    RESERVED_KEY_PREFIXES,
     RESERVED_NAMES,
     RESERVED_PREFIX,
     ROLE_LENGTH,
     RULE_COLUMNS,
     SEARCH_COLUMNS,
     SEARCH_TABLES,
+    SERVICE_CALLS,
+    SERVICES,
     TABLE_LENGTH,
     TITLE_LENGTH,
+    ExternalService,
     Manifest,
     SearchTable,
 )
@@ -510,6 +517,20 @@ def test_docs_states_limits_of_manifest():
         f"Tên hiển thị dài tối đa {TITLE_LENGTH} ký tự, "
         f"mô tả của role dài tối đa {DESCRIPTION_LENGTH} ký tự."
     ) in PROSE
+
+
+def test_docs_example_rules_and_limits_of_services_match_manifest():
+    page = PAGES["docs/apps/external-services.md"]
+    example = json.loads("{" + re.search(r"```json\n(.*?)```", page, re.S)[1] + "}")
+    headers = re.search(r"service `core` tự đặt: (.+)\.\n", page)[1]
+    prefixes = re.search(r"nhóm biến của lõi: (.+)\.\n", page)[1]
+
+    assert [ExternalService.model_validate(item).name for item in example["services"]] == ["ai"]
+    assert {header.lower() for header in re.findall(r"`([^`]+)`", headers)} == FORBIDDEN_HEADERS
+    assert tuple(re.findall(r"`([^`]+)`", prefixes)) == RESERVED_KEY_PREFIXES
+    assert f"Mỗi ứng dụng khai tối đa {SERVICES} dịch vụ." in page
+    assert f"tối đa {SERVICE_CALLS} lời gọi" in page
+    assert f"từ 1 đến {MOST_CALLS_PER_MINUTE}. Mặc định là {CALLS_PER_MINUTE}" in page
 
 
 def test_docs_example_and_limits_of_search_match_manifest():

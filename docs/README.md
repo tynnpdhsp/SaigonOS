@@ -35,6 +35,7 @@ Repo SaigonOS gồm lõi và một ứng dụng mẫu quản lý việc đặt p
 - [Tìm kiếm](apps/search.md)
 - [Lưu trữ và chốt số liệu](apps/archive.md)
 - [Luật truy cập của ứng dụng](apps/access-rules.md)
+- [Dịch vụ bên ngoài](apps/external-services.md)
 - [Giao diện](apps/ui.md)
 
 ## Tham khảo
