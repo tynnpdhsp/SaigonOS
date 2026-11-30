@@ -114,6 +114,15 @@ local OPERATON_STEPS = {
         config = { [REFERENCE] = "otp" },
     },
 }
+local SECURITY_MARK = "saigonos.security"
+local EVENTS_KEPT = 365 * 24 * 3600
+local PASSWORD_POLICY = "length(8) and upperCase(1) and lowerCase(1) and digits(1) "
+    .. "and specialChars(1) and notUsername and forceExpiredPasswordChange(90)"
+local LOCKOUT = {
+    failureFactor = { 30, 5 },
+    waitIncrementSeconds = { 60, 900 },
+    maxFailureWaitSeconds = { 900, 900 },
+}
 local GROUPS_MAPPER = {
     name = "groups",
     protocol = "openid-connect",
@@ -222,6 +231,52 @@ local function secure_master()
     if changes.attributes then
         log_in()
     end
+end
+
+local function unset(value)
+    return value == nil or value == cjson.null or value == "" or value == 0 or value == "0"
+end
+
+local function secure_realm()
+    local realm = call("GET", REALM)
+    local attributes = realm.attributes or {}
+    if attributes[SECURITY_MARK] == "1" then
+        return false
+    end
+    local changes = {}
+    local messages = {}
+    if unset(realm.passwordPolicy) then
+        changes.passwordPolicy = PASSWORD_POLICY
+        table.insert(messages, "Đã đặt chính sách mật khẩu cho realm " .. REALM)
+    end
+    local lockout = false
+    for key, values in pairs(LOCKOUT) do
+        if realm[key] == nil or realm[key] == values[1] then
+            changes[key] = values[2]
+            lockout = true
+        end
+    end
+    if lockout then
+        table.insert(messages, "Đã đặt khóa tạm 15 phút sau 5 lần đăng nhập sai cho realm " .. REALM)
+    end
+    if not realm.eventsEnabled and unset(realm.eventsExpiration) then
+        changes.eventsEnabled = true
+        changes.eventsExpiration = EVENTS_KEPT
+        table.insert(messages, "Đã bật lưu sự kiện đăng nhập trong 365 ngày cho realm " .. REALM)
+    end
+    if not realm.adminEventsEnabled and unset(attributes.adminEventsExpiration) then
+        changes.adminEventsEnabled = true
+        changes.adminEventsDetailsEnabled = true
+        attributes.adminEventsExpiration = tostring(EVENTS_KEPT)
+        table.insert(messages, "Đã bật lưu sự kiện quản trị trong 365 ngày cho realm " .. REALM)
+    end
+    attributes[SECURITY_MARK] = "1"
+    changes.attributes = attributes
+    call("PUT", REALM, changes)
+    for _, message in ipairs(messages) do
+        print(message)
+    end
+    return #messages > 0
 end
 
 local function add_attribute()
@@ -604,7 +659,8 @@ end
 
 log_in()
 secure_master()
-local changed = add_attribute()
+local changed = secure_realm()
+changed = add_attribute() or changed
 local scope = find_scope(SCOPE)
 changed = add_mapper(scope) or changed
 changed = setup_mapper(scope, AUDIENCE_MAPPER) or changed

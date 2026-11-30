@@ -391,6 +391,86 @@ def test_row_security_shows_file_to_its_owner_only(stack, user, token):
     assert visible_to(stack, stack.new_user().id, file) == ["0"]
 
 
+def share(stack, token, file, target, kind="users", method="PUT"):
+    return core(stack, method, f"/files/{file['id']}/shares/{kind}/{target}", token)
+
+
+def share_audit_of(stack, file):
+    query = (
+        "SELECT operation, actor, coalesce(new_row, old_row) ->> 'kind', "
+        "coalesce(new_row, old_row) ->> 'target' FROM core.audit_log "
+        f"WHERE table_name = 'file_shares' AND coalesce(new_row, old_row) ->> 'file_id' = "
+        f"'{file['id']}' ORDER BY id"
+    )
+    return stack.sql(query)
+
+
+def test_shared_user_downloads_file_until_owner_revokes_share(stack, user, token):
+    reader = stack.new_user()
+    reader_token, outsider = stack.token(reader), stack.token(stack.new_user())
+    content = png()
+    file = uploaded(stack, token, content)
+    assert scanned(stack, file) == "clean"
+
+    before = download_link(stack, reader_token, file)
+    shared = share(stack, token, file, reader.id)
+    sent = open_link(stack, link_of(stack, reader_token, file)["download_url"])
+    hidden = download_link(stack, outsider, file)
+    revoked = share(stack, token, file, reader.id, method="DELETE")
+    after = download_link(stack, reader_token, file)
+
+    assert detail(before) == (404, NOT_FOUND)
+    assert shared.status == 201
+    assert (sent.status, sent.body) == (200, content)
+    assert detail(hidden) == (404, NOT_FOUND)
+    assert revoked.status == 204
+    assert detail(after) == (404, NOT_FOUND)
+    assert share_audit_of(stack, file) == [
+        ["INSERT", user.id, "user", reader.id],
+        ["DELETE", user.id, "user", reader.id],
+    ]
+
+
+def test_file_shared_with_role_is_read_by_users_holding_that_role(stack, token):
+    role = f"thu.doc-{secrets.token_hex(3)}"
+    holder, other = stack.token(stack.new_user(role=role)), stack.token(stack.new_user())
+    file = declared(stack, token, png())
+
+    shared = share(stack, token, file, role, kind="roles")
+
+    assert shared.status == 201
+    assert core(stack, "GET", f"/files/{file['id']}", holder).status == 200
+    assert detail(core(stack, "GET", f"/files/{file['id']}", other)) == (404, NOT_FOUND)
+
+
+def test_only_owner_shares_file_and_lists_its_shares(stack, token):
+    reader = stack.new_user()
+    reader_token, outsider = stack.token(reader), stack.token(stack.new_user())
+    file = declared(stack, token, png())
+    share(stack, token, file, reader.id)
+
+    by_reader = share(stack, reader_token, file, stack.new_user().id)
+    by_outsider = share(stack, outsider, file, reader.id, method="DELETE")
+    listed = core(stack, "GET", f"/files/{file['id']}/shares", token)
+
+    assert detail(by_reader) == (403, {"detail": "Chỉ chủ file mới chia sẻ được file"})
+    assert detail(by_outsider) == (404, NOT_FOUND)
+    assert [[item["kind"], item["target"]] for item in json.loads(listed.body)] == [
+        ["user", reader.id]
+    ]
+
+
+def test_only_core_service_reads_and_writes_shares_table(stack):
+    query = PRIVILEGES.replace("core.files", "core.file_shares")
+    granted = {(role, privilege) for role, privilege, held in stack.sql(query) if held == "t"}
+
+    assert granted == {
+        ("core_service", "DELETE"),
+        ("core_service", "INSERT"),
+        ("core_service", "SELECT"),
+    }
+
+
 def test_only_core_service_writes_files_table(stack):
     granted = {(role, privilege) for role, privilege, held in stack.sql(PRIVILEGES) if held == "t"}
 

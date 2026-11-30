@@ -373,7 +373,7 @@ class Stack:
 
     def new_user(self, unit=None, role=None):
         name = f"thu-{secrets.token_hex(4)}"
-        password = secrets.token_urlsafe(12)
+        password = f"{secrets.token_urlsafe(12)}-Aa1"
         user = {
             "username": name,
             "enabled": True,

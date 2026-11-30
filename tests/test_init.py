@@ -154,8 +154,9 @@ def test_env_defines_exactly_the_variables_required_by_compose(home):
 def test_env_is_private_and_config_is_readable_under_strict_umask(home, strict_umask):
     init("--home", home)
 
-    paths = [path for path in home.rglob("*") if path.name != ".env"]
+    paths = [path for path in home.rglob("*") if path.name not in {".env", "app-keys.env"}]
     assert mode(home / ".env") == 0o600
+    assert mode(home / "app-keys.env") == 0o600
     assert {mode(path) for path in paths if path.is_dir()} == {0o755}
     assert {mode(path) for path in paths if path.is_file()} == {0o644}
 

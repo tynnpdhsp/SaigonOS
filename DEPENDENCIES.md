@@ -40,7 +40,7 @@ Các thư viện này được cài đặt vào image của service `core` khi D
 
 ## Phần mềm chạy trong container
 
-Các phần mềm này chạy trong container riêng. Danh sách image được lấy từ file `src/saigonos/stack/compose.yaml` và dòng `FROM` của file `src/saigonos/stack/core/Dockerfile`. Image không ghi địa chỉ máy chủ được tải từ Docker Hub.
+Các phần mềm này chạy trong container riêng. Danh sách image được lấy từ file `src/saigonos/stack/compose.yaml` và dòng `FROM` của hai file `src/saigonos/stack/core/Dockerfile`, `src/saigonos/stack/keycloak/Dockerfile`. Image không ghi địa chỉ máy chủ được tải từ Docker Hub.
 
 Cột giấy phép ghi giấy phép của phần mềm chính trong image. Giấy phép được kiểm tra tại mã nguồn của đúng phiên bản đó. Địa chỉ mã nguồn nằm ở cột nguồn. Hệ điều hành nền và các thư viện khác trong image giữ giấy phép riêng.
 
@@ -92,8 +92,9 @@ Các công cụ này chỉ dùng khi phát triển và khi chạy CI. Chúng kh�
 
 - File release `saigonos-X.Y.Z.tar.gz` chỉ chứa mã nguồn của SaigonOS.
 - Các thư viện đi kèm sản phẩm được pip tải từ PyPI khi cài đặt.
-- Các image ở trên được Docker tải về khi khởi động lần đầu. Trừ image `python`, SaigonOS dùng nguyên image gốc. Việc cấu hình chỉ thực hiện qua biến môi trường và file cấu hình.
+- Các image ở trên được Docker tải về khi khởi động lần đầu. Trừ image `python` và image của Keycloak, SaigonOS dùng nguyên image gốc. Việc cấu hình chỉ thực hiện qua biến môi trường và file cấu hình.
 - Image `python` là base image của service `core`. Docker Compose build image của service này trên máy cài đặt và dùng pip để cài các thư viện của service `core` từ PyPI. File `Dockerfile` ghi digest của base image. Lock file ghi mã băm của từng thư viện. Do đó, mọi file được tải về khi build đều được đối chiếu mã băm. SaigonOS không phân phối image đã build.
+- Image của Keycloak cũng được Docker Compose build trên máy cài đặt, từ image gốc có digest ghi trong file `Dockerfile`. Bước build chỉ chạy lệnh `kc.sh build` của Keycloak để ghi sẵn các tùy chọn build, nên Keycloak không phải build lại mỗi khi container mới khởi động.
 - Plugin của API Gateway được service `waf` tải từ trang Releases của dự án khi khởi động lần đầu, rồi được đối chiếu mã băm. SaigonOS dùng nguyên file của dự án và không phân phối lại file này.
 - SaigonOS không sao chép và không sửa mã nguồn của dự án khác.
 

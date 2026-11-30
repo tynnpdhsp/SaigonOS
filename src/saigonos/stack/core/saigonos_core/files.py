@@ -8,8 +8,8 @@ from tempfile import SpooledTemporaryFile
 from typing import Annotated, BinaryIO, Literal, NamedTuple
 from uuid import UUID
 
-from asyncpg import Record
-from fastapi import APIRouter, HTTPException, Query, Request
+from asyncpg import Connection, Record
+from fastapi import APIRouter, HTTPException, Path, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
@@ -52,6 +52,30 @@ ORDER BY pg_catalog.ts_rank(
 ) DESC, created_at DESC
 LIMIT $2
 """
+ACCESS = """
+SELECT owner = core.uid() AS owned FROM core.files
+WHERE id = $1 AND (owner = core.uid() OR id = ANY (core.shared_files()))
+FOR NO KEY UPDATE
+"""
+ADD_SHARE = """
+INSERT INTO core.file_shares (file_id, kind, target) VALUES ($1, $2, $3)
+ON CONFLICT DO NOTHING
+RETURNING kind, target, created_at
+"""
+FIND_SHARE = """
+SELECT kind, target, created_at FROM core.file_shares
+WHERE file_id = $1 AND kind = $2 AND target = $3
+"""
+REMOVE_SHARE = """
+DELETE FROM core.file_shares WHERE file_id = $1 AND kind = $2 AND target = $3
+RETURNING kind, target, created_at
+"""
+LIST_SHARES = """
+SELECT kind, target, created_at FROM core.file_shares WHERE file_id = $1
+ORDER BY created_at, kind, target
+"""
+ROLE_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]*$"
+ROLE_LENGTH = 255
 SEARCH_LENGTH = 200
 SEARCH_LIMIT = 100
 DEFAULT_LIMIT = 20
@@ -66,7 +90,13 @@ NOT_DOWNLOADABLE = {
 }
 INVALID_LINK = "Đường dẫn tải về không hợp lệ"
 EXPIRED_LINK = "Đường dẫn tải về đã hết hạn"
+NOT_OWNER = "Chỉ chủ file mới chia sẻ được file"
+SHARE_NOT_FOUND = "File chưa được chia sẻ cho người dùng hoặc role này"
 MISSING = {404: {"model": Message, "description": NOT_FOUND}}
+OWNER_ONLY = {403: {"model": Message, "description": NOT_OWNER}}
+SHARE_MISSING = {
+    404: {"model": Message, "description": f"{NOT_FOUND}, hoặc {SHARE_NOT_FOUND.lower()}"}
+}
 NOT_CLEAN = {409: {"model": Message, "description": "File chưa được quét mã độc hoặc có mã độc"}}
 BINARY = {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}
 CONTENT = {
@@ -120,6 +150,28 @@ class DownloadLink(BaseModel):
         description="Đường dẫn tải file về bằng lệnh GET, mở được mà không cần access token"
     )
     expires_at: datetime = Field(description="Thời điểm đường dẫn hết hạn")
+
+
+class Share(BaseModel):
+    kind: Literal["user", "role"] = Field(
+        description="user: chia sẻ cho một người dùng. role: chia sẻ cho người có realm role"
+    )
+    target: str = Field(description="Mã người dùng trong Keycloak hoặc tên realm role")
+    created_at: datetime = Field(description="Thời điểm chia sẻ")
+
+
+UserId = Annotated[
+    UUID, Path(description="Mã người dùng trong Keycloak, là claim sub trong access token")
+]
+RoleName = Annotated[
+    str,
+    Path(
+        pattern=ROLE_PATTERN,
+        max_length=ROLE_LENGTH,
+        description="Tên realm role",
+        examples=["phong-may.phu-trach"],
+    ),
+]
 
 
 class Received(NamedTuple):
@@ -304,6 +356,109 @@ async def create_download_url(file_id: UUID, request: Request, user: User) -> Do
         download_url=f"{request.app.state.settings.public_url}/files/{file_id}/content?{query}",
         expires_at=datetime.fromtimestamp(expires, UTC),
     )
+
+
+async def check_owner(connection: Connection, file_id: UUID) -> None:
+    row = await connection.fetchrow(ACCESS, file_id)
+    if row is None:
+        raise HTTPException(404, NOT_FOUND)
+    if not row["owned"]:
+        raise HTTPException(403, NOT_OWNER)
+
+
+async def add_share(
+    request: Request, user: User, response: Response, file_id: UUID, kind: str, target: str
+) -> Share:
+    async with request.app.state.database.service_session(user) as connection:
+        await check_owner(connection, file_id)
+        row = await connection.fetchrow(ADD_SHARE, file_id, kind, target)
+        if row is None:
+            response.status_code = 200
+            row = await connection.fetchrow(FIND_SHARE, file_id, kind, target)
+    return Share(**row)
+
+
+async def remove_share(request: Request, user: User, file_id: UUID, kind: str, target: str) -> None:
+    async with request.app.state.database.service_session(user) as connection:
+        await check_owner(connection, file_id)
+        if await connection.fetchrow(REMOVE_SHARE, file_id, kind, target) is None:
+            raise HTTPException(404, SHARE_NOT_FOUND)
+
+
+SHARED = {200: {"model": Share, "description": "File đã được chia sẻ như vậy từ trước"}}
+SHARE_RESPONSES = UNAUTHORIZED | OWNER_ONLY | MISSING | UNAVAILABLE
+UNSHARE_RESPONSES = UNAUTHORIZED | OWNER_ONLY | SHARE_MISSING | UNAVAILABLE
+REVOKED = (
+    "Người được chia sẻ nhận 404 từ lời gọi tiếp theo. "
+    "Đường dẫn tải về đã cấp trước đó vẫn dùng được tới khi hết hạn."
+)
+
+
+@router.get(
+    "/{file_id}/shares",
+    summary="Danh sách người dùng và role được chia sẻ file",
+    description="Chỉ chủ file xem được danh sách này.",
+    responses=SHARE_RESPONSES,
+)
+async def list_shares(file_id: UUID, request: Request, user: User) -> list[Share]:
+    async with request.app.state.database.service_session(user) as connection:
+        await check_owner(connection, file_id)
+        rows = await connection.fetch(LIST_SHARES, file_id)
+    return [Share(**row) for row in rows]
+
+
+@router.put(
+    "/{file_id}/shares/users/{user_id}",
+    status_code=201,
+    summary="Chia sẻ file cho một người dùng",
+    description=(
+        "Người được chia sẻ xem được thông tin của file và xin được đường dẫn tải về. "
+        "Chỉ chủ file chia sẻ được."
+    ),
+    responses=SHARED | SHARE_RESPONSES,
+)
+async def share_with_user(
+    file_id: UUID, user_id: UserId, request: Request, response: Response, user: User
+) -> Share:
+    return await add_share(request, user, response, file_id, "user", str(user_id))
+
+
+@router.delete(
+    "/{file_id}/shares/users/{user_id}",
+    status_code=204,
+    summary="Thu hồi quyền đọc file của một người dùng",
+    description=REVOKED,
+    responses=UNSHARE_RESPONSES,
+)
+async def unshare_with_user(file_id: UUID, user_id: UserId, request: Request, user: User) -> None:
+    await remove_share(request, user, file_id, "user", str(user_id))
+
+
+@router.put(
+    "/{file_id}/shares/roles/{role}",
+    status_code=201,
+    summary="Chia sẻ file cho người có một realm role",
+    description=(
+        "Mọi người dùng có realm role này xem được thông tin của file và xin được đường dẫn "
+        "tải về. Chỉ chủ file chia sẻ được."
+    ),
+    responses=SHARED | SHARE_RESPONSES,
+)
+async def share_with_role(
+    file_id: UUID, role: RoleName, request: Request, response: Response, user: User
+) -> Share:
+    return await add_share(request, user, response, file_id, "role", role)
+
+
+@router.delete(
+    "/{file_id}/shares/roles/{role}",
+    status_code=204,
+    summary="Thu hồi quyền đọc file của một realm role",
+    description=REVOKED,
+    responses=UNSHARE_RESPONSES,
+)
+async def unshare_with_role(file_id: UUID, role: RoleName, request: Request, user: User) -> None:
+    await remove_share(request, user, file_id, "role", role)
 
 
 @router.get(

@@ -221,13 +221,14 @@ def test_read_base_images_returns_images_without_digest(tmp_path):
 @pytest.mark.parametrize("reference", ["python:3.14.10-slim", "python:3.14.10-slim@sha256:abc"])
 def test_base_image_without_digest_is_rejected(tmp_path, reference):
     with pytest.raises(dependencies.DependencyError, match="chưa ghi digest"):
-        dependencies.build_table(dockerfile=write_dockerfile(tmp_path, reference))
+        dependencies.build_table(dockerfiles=(write_dockerfile(tmp_path, reference),))
 
 
-def test_table_lists_base_image_of_core_service():
+@pytest.mark.parametrize("dockerfile", dependencies.DOCKERFILES)
+def test_table_lists_base_image_of_each_dockerfile(dockerfile):
     table = dependencies.build_table()
 
-    [reference] = dependencies.read_base_images(dependencies.DOCKERFILE)
+    [reference] = set(dependencies.read_base_images(dockerfile))
     name, _, tag = reference.rpartition(":")
     image = dependencies.IMAGES[reference]
     assert f"| {name} | {tag} | {image.license} | {image.description} |" in table
@@ -238,7 +239,7 @@ def test_undeclared_base_image_is_rejected(tmp_path):
     dockerfile = write_dockerfile(tmp_path, "python:3.15.2-slim-trixie@sha256:" + "a" * 64)
 
     with pytest.raises(dependencies.DependencyError, match="chưa được khai báo"):
-        dependencies.build_table(dockerfile=dockerfile)
+        dependencies.build_table(dockerfiles=(dockerfile,))
 
 
 @pytest.mark.parametrize("reference", ["demo/new:1.0", "postgres:19.0-alpine"])

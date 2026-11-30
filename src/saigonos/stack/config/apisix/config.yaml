@@ -44,7 +44,7 @@ plugin_attr:
           - denied_by: $sent_http_x_saigonos_denied_by
 
 nginx_config:
-  worker_processes: 4
+  worker_processes: ${{SAIGONOS_APISIX_WORKERS}}
   http:
     client_max_body_size: ${{SAIGONOS_MAX_FILE_SIZE}}m
     real_ip_header: X-Forwarded-For

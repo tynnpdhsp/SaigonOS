@@ -7,6 +7,33 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.3.0] - 2026-11-30
+
+### Thêm
+
+- Chủ file chia sẻ được quyền đọc file cho một người dùng hoặc cho mọi người có một realm role, rồi thu hồi được. Người được chia sẻ xem được thông tin của file, tìm thấy file và xin được đường dẫn tải về. Các lời gọi mới gồm `PUT` và `DELETE` tới `/core/files/{id}/shares/users/{user_id}` hoặc `/core/files/{id}/shares/roles/{role}`, cùng `GET /core/files/{id}/shares`. Chỉ chủ file gọi được các lời gọi này. Mỗi lần chia sẻ và thu hồi được ghi vào audit log, ở bảng `core.file_shares`.
+- Mục `services` trong bản khai báo ứng dụng khai các service bên ngoài mà ứng dụng gọi, ví dụ một API AI. Mỗi service có địa chỉ, tên biến chứa khóa trong file `.env`, header mang khóa, các lời gọi được phép và số lời gọi tối đa mỗi phút của một người dùng. Trang `docs/apps/external-services.md` hướng dẫn khai báo và gọi service.
+- Ứng dụng gọi service bên ngoài qua địa chỉ `/core/ext/<tên ứng dụng>/<tên service>/<đường dẫn>`. Service `core` kiểm tra access token, role của người gọi, lời gọi đã khai và số lời gọi trong một phút, rồi gắn khóa và chuyển lời gọi đi. Khóa không tới trình duyệt. Nội dung trả về tới trình duyệt từng phần ngay khi service `core` nhận được, nên câu trả lời của service AI hiện dần trong lúc được sinh ra. Khi trình duyệt ngắt kết nối, service `core` ngắt luôn kết nối tới service bên ngoài.
+- Lệnh `saigonos init` và `saigonos up` ghi khóa của các service mà ứng dụng đã khai vào file `app-keys.env` của thư mục làm việc. Service `core` chỉ nhận các khóa trong file này, không nhận các mật khẩu khác của file `.env`. Khi chưa có khóa, service bên ngoài ở trạng thái tắt và lời gọi nhận mã 503.
+- Service `core` không gọi tới địa chỉ loopback, link-local, mạng nội bộ và các mạng của lõi. Do đó, ứng dụng không dùng được tính năng này để gọi etcd, PostgreSQL hay service khác của lõi. Dải mạng nội bộ được phép, ví dụ máy chạy Ollama trong LAN, khai ở giá trị `SAIGONOS_SERVICE_NETWORKS` của file `.env`.
+- Bảng `core.external_calls` ghi mỗi lời gọi tới service bên ngoài, gồm ứng dụng, service, người gọi, đường dẫn, số byte, mã trả về và kết quả. Bảng không lưu khóa, header hay nội dung. Mỗi lần dòng được thêm và cập nhật đều được ghi vào audit log. Lệnh `saigonos remove --purge` xóa các dòng của ứng dụng.
+- Lệnh `saigonos doctor` ghi service bên ngoài của từng ứng dụng đang bật hay đang tắt. Lệnh báo lỗi khi `SAIGONOS_SERVICE_NETWORKS` có giá trị không phải dải mạng hoặc có dải mạng mà lõi luôn chặn.
+- Realm `saigonos` có chính sách mật khẩu: tối thiểu 8 ký tự, có chữ hoa, chữ thường, chữ số và ký tự đặc biệt, không trùng tên đăng nhập, phải đổi sau 90 ngày. Mật khẩu không đạt chính sách bị từ chối, kể cả khi quản trị viên đặt bằng Admin Console hay lệnh `kcadm.sh`. Sau 5 lần đăng nhập sai, tài khoản bị khóa tạm 15 phút. Sự kiện đăng nhập và sự kiện quản trị được lưu 365 ngày. Trang `docs/admin/login-security.md` ghi các giá trị này và nơi đổi trong Admin Console.
+
+### Thay đổi
+
+- Lõi đặt chính sách mật khẩu, giới hạn đăng nhập sai và việc lưu sự kiện của realm `saigonos` ở lần chạy `saigonos up` đầu tiên sau khi cập nhật. Thiết lập mà quản trị viên đã đổi trước đó được giữ nguyên. Sau lần này, lõi không đặt lại các thiết lập đó. Mật khẩu đã đặt trước khi cập nhật vẫn dùng được, kể cả khi không đạt chính sách. Người có mật khẩu đặt từ hơn 90 ngày trước phải đổi mật khẩu ở lần đăng nhập tiếp theo.
+- Image của Keycloak được build trên máy cài đặt từ image `quay.io/keycloak/keycloak:26.8.2`, và Keycloak chạy bằng lệnh `start --optimized`. Lần chạy `saigonos up` đầu tiên sau khi cập nhật build image này.
+- APISIX chạy số worker bằng số CPU của máy, tối đa 4. Trước đây APISIX luôn chạy 4 worker.
+- Healthcheck của mọi service chạy liên tục cho phép khởi động trong 600 giây và chờ mỗi lần kiểm tra tối đa 30 giây, bằng mặc định của Docker. Trước đây, các giá trị này là 60 giây và 5 giây, riêng Keycloak, ClamAV và Operaton được khởi động trong 180 giây. Trong thời gian khởi động, healthcheck vẫn chạy mỗi 2 hoặc 3 giây, nên máy nhanh không phải chờ thêm.
+- Route `core` của API Gateway chờ service `core` trả lời tối đa 300 giây, thay cho 60 giây, để lời gọi tới service bên ngoài kéo dài được.
+- Sơ đồ kiến trúc có thêm khối "Service bên ngoài" ở vùng EXTERNAL, với mũi tên "gọi API" đi ra từ Core API. Viền nét đứt của các vùng chuyển động, và đứng yên khi trình duyệt bật giảm chuyển động. Dòng Core API trong bảng Thành phần của README ghi thêm việc gọi API của service bên ngoài.
+
+### Sửa
+
+- Cài mới trên máy chậm, ví dụ máy chủ chỉ có 1 hoặc 2 vCPU, chỉ cần chạy `saigonos up` một lần. Trước đây lệnh này dừng giữa chừng và phải chạy lại. Mỗi worker của APISIX tự biên dịch file WASM của tường lửa ứng dụng web khi khởi động. Mỗi container mới của Keycloak tự build lại server, mất khoảng 4 phút trên máy 2 vCPU chậm. Trong lúc mọi service cùng khởi động, máy quá tải nên healthcheck của cả service nhẹ như Grafana cũng quá thời gian. Lõi nay build sẵn image Keycloak, chạy APISIX theo số CPU và cho mọi service thêm thời gian khởi động, như ở mục Thay đổi.
+- Container không còn dùng search domain của máy chủ. Docker chép search domain trong file `/etc/resolv.conf` của máy chủ vào container. Khi search domain có bản ghi wildcard, bộ phân giải DNS của APISIX ghép `etcd` với search domain đó và kết nối tới một máy ngoài Internet. Khi đó Admin API của APISIX báo `has no healthy etcd endpoint available` và service `routes` thất bại, dù healthcheck của APISIX vẫn báo healthy. Mọi service có mạng nay đặt `dns_search: .` trong file `compose.yaml`.
+
 ## [1.2.0] - 2026-11-28
 
 ### Thay đổi
@@ -394,7 +421,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.2.0...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.3.0
 [1.2.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.2.0
 [1.1.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.1.0
 [1.0.1]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.0.1

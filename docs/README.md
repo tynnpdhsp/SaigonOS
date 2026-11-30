@@ -13,6 +13,7 @@ Repo SaigonOS gồm lõi và một ứng dụng mẫu quản lý việc đặt p
 - [Cấu hình](admin/configuration.md)
 - [Triển khai lên máy chủ](admin/deploy.md)
 - [Luật truy cập](admin/access-rules.md)
+- [Mật khẩu, đăng nhập sai và sự kiện đăng nhập](admin/login-security.md)
 - [Tường lửa ứng dụng web](admin/waf.md)
 - [Giám sát](admin/monitoring.md)
 - [Kiểm tra audit log](admin/audit-log.md)
@@ -35,6 +36,7 @@ Repo SaigonOS gồm lõi và một ứng dụng mẫu quản lý việc đặt p
 - [Tìm kiếm](apps/search.md)
 - [Lưu trữ và chốt số liệu](apps/archive.md)
 - [Luật truy cập của ứng dụng](apps/access-rules.md)
+- [Service bên ngoài](apps/external-services.md)
 - [Giao diện](apps/ui.md)
 
 ## Tham khảo

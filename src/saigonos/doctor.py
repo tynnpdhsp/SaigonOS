@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable
 from functools import partial
 from http.client import HTTPConnection, HTTPException, HTTPMessage, HTTPSConnection
+from ipaddress import ip_network
 from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import parse_qs, urlsplit
@@ -15,6 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 from saigonos import compose
 from saigonos.apps import AppFolderError, app_folders, read_manifest
 from saigonos.home import APPS_FOLDER, parse_env, read_env_lines
+from saigonos.keys import declared_keys, is_set, loaded_keys
 
 REALM_PATH = "/auth/realms/saigonos"
 TOKEN_PATH = f"{REALM_PATH}/protocol/openid-connect/token"
@@ -43,6 +45,7 @@ TARGETS_URL = "http://127.0.0.1:9090/api/v1/targets?state=active"
 TARGETS_WAIT = 30
 TARGETS_POLL = 2
 MONITORING_NAME = "Giám sát"
+NETWORKS_NAME = "Dải mạng của service bên ngoài"
 CADDY_ROOT_CERTIFICATE = "/data/caddy/pki/authorities/local/root.crt"
 TIMEOUT = 5
 STOPPED_STATES = {
@@ -401,6 +404,53 @@ def app_checks(home: Path, url: str, certificate: str | None = None) -> list[Che
     return checks
 
 
+def service_key_checks(home: Path) -> list[Check]:
+    env = parse_env(read_env_lines(home))
+    loaded = loaded_keys(home)
+    checks = []
+    for item in declared_keys(home / APPS_FOLDER):
+        name = f"Service {item.app}/{item.service}"
+        value = env.get(item.key)
+        if not is_set(value):
+            checks.append(Check(name, True, f"đang tắt vì file .env chưa có khóa {item.key}"))
+        elif loaded.get(item.key) != value:
+            detail = (
+                f"file .env đã có khóa {item.key} nhưng service core chưa nhận. "
+                "Hãy chạy saigonos up"
+            )
+            checks.append(Check(name, False, detail))
+        else:
+            checks.append(Check(name, True, "đang bật"))
+    return checks
+
+
+def network_checks(home: Path) -> list[Check]:
+    value = parse_env(read_env_lines(home)).get("SAIGONOS_SERVICE_NETWORKS", "")
+    items = value.strip("\"'").replace(",", " ").split()
+    invalid, blocked = [], []
+    for item in items:
+        try:
+            network = ip_network(item, strict=False)
+        except ValueError:
+            invalid.append(item)
+            continue
+        if network.is_loopback or network.is_link_local or network.is_multicast:
+            blocked.append(item)
+    if invalid:
+        detail = (
+            f"SAIGONOS_SERVICE_NETWORKS có giá trị không phải dải mạng: {', '.join(invalid)}. "
+            "Service core bỏ qua các giá trị này"
+        )
+        return [Check(NETWORKS_NAME, False, detail)]
+    if blocked:
+        detail = (
+            f"lõi không gọi tới {', '.join(blocked)} dù có trong SAIGONOS_SERVICE_NETWORKS, "
+            "vì đây là dải loopback, link-local hoặc multicast"
+        )
+        return [Check(NETWORKS_NAME, False, detail)]
+    return [Check(NETWORKS_NAME, True, f"cho gọi tới {', '.join(items)}")] if items else []
+
+
 def run_checks(home: Path, url: str) -> list[Check]:
     services = service_checks(home)
     certificate = None
@@ -410,4 +460,5 @@ def run_checks(home: Path, url: str) -> list[Check]:
     gateway = gateway_checks(url, certificate, waf_mode)
     if any(check.name == GRAFANA for check in services):
         gateway.append(monitoring_check(home, url, certificate))
-    return [*services, *gateway, *app_checks(home, url, certificate)]
+    apps = app_checks(home, url, certificate)
+    return [*services, *gateway, *apps, *service_key_checks(home), *network_checks(home)]

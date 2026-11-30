@@ -20,7 +20,7 @@ Caddy chỉ chạy khi triển khai lên [máy chủ chưa có reverse proxy](do
 | Dữ liệu phi cấu trúc, quét mã độc | SeaweedFS, ClamAV |
 | Luồng công việc (Workflow) | Operaton |
 | Cập nhật tức thời | Centrifugo |
-| File, việc, thông báo qua Telegram và email | Core API (FastAPI) |
+| File, việc, thông báo qua Telegram và email, gọi API của service bên ngoài | Core API (FastAPI) |
 | Hồ dữ liệu lịch sử | DuckDB, Parquet |
 | Giám sát | Prometheus, Loki, Grafana, Alloy, Exporter, Socket Proxy |
 

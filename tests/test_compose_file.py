@@ -112,6 +112,17 @@ def test_apps_service_uses_build_of_core_and_runs_only_when_called():
     assert "- ./apps:/apps:ro" in apps
 
 
+def test_only_core_reads_keys_of_external_services():
+    readers = [name for name, lines in services().items() if "env_file:" in lines]
+
+    assert readers == ["core"]
+    assert block("core", "env_file") == ["- ./app-keys.env"]
+
+
+def test_core_reads_local_networks_that_external_services_may_reach():
+    assert "SERVICE_NETWORKS: ${SAIGONOS_SERVICE_NETWORKS:-}" in services()["core"]
+
+
 def test_only_apps_service_gets_admin_secrets_for_installing_apps():
     secrets = ("POSTGRES_PASSWORD", "KEYCLOAK_ADMIN_PASSWORD", "APISIX_ADMIN_KEY")
 
@@ -176,6 +187,53 @@ def test_apisix_waits_for_coraza_and_reads_it_read_only():
     assert "- wasm:/usr/local/apisix/wasm:ro" in apisix
     assert "- wasm:/wasm" in services()["waf"]
     assert sorted(holders) == ["apisix", "waf"]
+
+
+@pytest.mark.parametrize("name", list(services()))
+def test_service_on_docker_network_ignores_search_domain_of_host(name):
+    lines = services()[name]
+    own_network = not any(line.startswith("network_mode:") for line in lines)
+
+    assert lines.count("dns_search: .") == int(own_network)
+
+
+def test_services_have_ten_minutes_to_start_and_thirty_seconds_to_answer_each_check():
+    assert {setting(name, "start_period") for name in LONG_RUNNING} == {"600s"}
+    assert {setting(name, "timeout") for name in LONG_RUNNING} == {"30s"}
+    assert {setting(name, "start_interval") for name in LONG_RUNNING} <= {"2s", "3s"}
+
+
+def test_apisix_starts_one_worker_per_cpu_up_to_four():
+    apisix = services()["apisix"]
+    config = (CONFIG / "apisix" / "config.yaml").read_text(encoding="utf-8")
+    script = (CONFIG / "apisix" / "start.sh").read_text(encoding="utf-8").splitlines()
+
+    assert 'entrypoint: ["bash", "/usr/local/apisix/saigonos/start.sh"]' in apisix
+    assert "- ./config/apisix/start.sh:/usr/local/apisix/saigonos/start.sh:ro" in apisix
+    assert "  worker_processes: ${{SAIGONOS_APISIX_WORKERS}}\n" in config
+    assert script[-3:] == [
+        "cpus=$(nproc)",
+        "export SAIGONOS_APISIX_WORKERS=$((cpus < 4 ? cpus : 4))",
+        "exec /docker-entrypoint.sh docker-start",
+    ]
+
+
+def test_keycloak_is_built_once_so_new_container_starts_without_building():
+    keycloak = services()["keycloak"]
+    dockerfile = (files("saigonos") / "stack" / "keycloak" / "Dockerfile").read_text("utf-8")
+    bases = re.findall(r"^FROM (\S+)", dockerfile, re.MULTILINE)
+    options = ("KC_DB=postgres", "KC_HTTP_RELATIVE_PATH=/auth", "KC_HEALTH_ENABLED=true")
+
+    assert "build: ./keycloak" in keycloak
+    assert "pull_policy: build" in keycloak
+    assert 'command: ["start", "--optimized", "--import-realm"]' in keycloak
+    assert len(bases) == 2
+    assert len(set(bases)) == 1
+    assert "RUN /opt/keycloak/bin/kc.sh build\n" in dockerfile
+    assert "COPY --from=build /opt/keycloak/ /opt/keycloak/\n" in dockerfile
+    for option in (*options, "KC_METRICS_ENABLED=true"):
+        assert option in dockerfile
+        assert not any(line.startswith(f"{option.split('=')[0]}:") for line in keycloak)
 
 
 def test_only_apisix_shares_internal_network_with_opa():
@@ -353,7 +411,8 @@ def test_prometheus_keeps_seven_days_and_reads_metrics_of_services():
         "loki:3100",
         "core:9100",
     ]
-    assert 'KC_METRICS_ENABLED: "true"' in services()["keycloak"]
+    keycloak = (files("saigonos") / "stack" / "keycloak" / "Dockerfile").read_text("utf-8")
+    assert "KC_METRICS_ENABLED=true" in keycloak
     assert "PGRST_ADMIN_SERVER_HOST: 0.0.0.0" in services()["postgrest"]
     centrifugo = (CONFIG / "centrifugo" / "config.yaml").read_text(encoding="utf-8")
     assert "prometheus:\n  enabled: true\n" in centrifugo

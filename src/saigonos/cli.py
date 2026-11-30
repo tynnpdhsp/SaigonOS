@@ -46,6 +46,7 @@ from saigonos.home import (
     init_home,
     read_url,
 )
+from saigonos.keys import write_keys
 
 PORT = click.IntRange(1, 65535)
 DEFAULT_PORTS = {"http": 80, "https": 443}
@@ -236,6 +237,7 @@ def init(
             caddy=caddy,
             monitoring=monitoring,
         )
+        write_keys(home)
     except SettingsError as error:
         raise click.UsageError(str(error)) from error
     except OSError as error:
@@ -293,6 +295,13 @@ def up(ctx: click.Context, home: Path) -> None:
 
 
 def start(ctx: click.Context, home: Path) -> None:
+    try:
+        compose.command(home)
+        write_keys(home)
+    except compose.ComposeError as error:
+        raise click.ClickException(str(error)) from error
+    except OSError as error:
+        raise click.ClickException(f"Không ghi được file khóa của ứng dụng: {error}") from error
     remove_disabled_services(home)
     run_compose(ctx, home, "up", "-d", "--wait")
     click.echo(f"Địa chỉ truy cập: {read_url(home)}")

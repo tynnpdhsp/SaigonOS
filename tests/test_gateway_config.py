@@ -7,6 +7,7 @@ import pytest
 
 from saigonos_core.app_gateway import wanted_route
 from saigonos_core.manifest import Manifest
+from saigonos_core.outbound import REPLY_TIMEOUT
 
 APISIX = files("saigonos") / "stack" / "config" / "apisix"
 CONFIG = (APISIX / "config.yaml").read_text(encoding="utf-8")
@@ -179,6 +180,13 @@ def test_metrics_are_exported_inside_docker_networks_only_with_label_of_denial()
     assert "    refresh_interval: 5\n" in attributes
     assert "          - denied_by: $sent_http_x_saigonos_denied_by" in attributes
     assert "9091" not in COMPOSE
+
+
+def test_core_route_waits_longer_than_core_waits_for_external_service():
+    route = json.loads((APISIX / "routes" / "core.json").read_text(encoding="utf-8"))
+
+    assert route["upstream"]["timeout"] == {"connect": 60, "send": 60, "read": 300}
+    assert route["upstream"]["timeout"]["read"] > REPLY_TIMEOUT
 
 
 def test_waf_and_opa_mark_the_requests_they_refuse():

@@ -31,27 +31,46 @@ from saigonos_core.app_gateway import ROUTE_CREATED, route_of
 from saigonos_core.app_keycloak import CLIENT_CREATED, DEFAULT_SCOPES, OWNER, ROLE_CREATED
 from saigonos_core.app_processes import DEPLOYED
 from saigonos_core.deliveries import MAX_ATTEMPTS, POLL, RETRY_DELAYS
+from saigonos_core.external import (
+    BODY_LIMIT,
+    COMPLETED,
+    DISCONNECTED,
+    FAILED,
+    FORWARDED,
+    RESPONSES,
+    RETURNED,
+    SAFE_HEADERS,
+    declared_call,
+)
 from saigonos_core.files import FileInfo
 from saigonos_core.forms import CHECKS, START_FORM, TASK_FORM, submitted
 from saigonos_core.kinds import KINDS
 from saigonos_core.lake import BUCKET
 from saigonos_core.manifest import (
+    CALLS_PER_MINUTE,
     DESCRIPTION_LENGTH,
+    FORBIDDEN_HEADERS,
     MANIFEST,
+    MOST_CALLS_PER_MINUTE,
     NAME_LENGTH,
     QUALITY_RULES,
+    RESERVED_KEY_PREFIXES,
     RESERVED_NAMES,
     RESERVED_PREFIX,
     ROLE_LENGTH,
     RULE_COLUMNS,
     SEARCH_COLUMNS,
     SEARCH_TABLES,
+    SERVICE_CALLS,
+    SERVICES,
     TABLE_LENGTH,
     TITLE_LENGTH,
+    ExternalService,
     Manifest,
     SearchTable,
 )
 from saigonos_core.notifications import Notification
+from saigonos_core.outbound import CONNECT_TIMEOUT, REPLY_TIMEOUT
 from saigonos_core.processes import rules_of
 from saigonos_core.smtp import NONE, PORTS, STARTTLS, TLS
 from saigonos_core.tasks import Task
@@ -385,6 +404,14 @@ def test_docs_page_starts_with_licence_and_title_and_has_no_mdx_syntax_in_prose(
     assert not re.search(r"[<{}]", prose)
 
 
+@pytest.mark.parametrize("name", PAGES)
+def test_docs_page_ends_with_newline_and_starts_each_list_item_on_its_own_line(name):
+    text = PAGES[name]
+
+    assert text.endswith("\n")
+    assert not re.search(r"[.!?:]- ", prose_of(text))
+
+
 def test_docs_states_the_default_values():
     assert f"| `--http-host` | `{DEFAULT_HTTP_HOST}` |" in TEXT
     assert f"| `--http-port` | `{DEFAULT_HTTP_PORT}` |" in TEXT
@@ -510,6 +537,74 @@ def test_docs_states_limits_of_manifest():
         f"Tên hiển thị dài tối đa {TITLE_LENGTH} ký tự, "
         f"mô tả của role dài tối đa {DESCRIPTION_LENGTH} ký tự."
     ) in PROSE
+
+
+def test_docs_of_calling_services_match_core():
+    page = PAGES["docs/apps/external-services.md"]
+    service = ExternalService.model_validate(
+        json.loads("{" + re.search(r"```json\n(.*?)```", page, re.S)[1] + "}")["services"][0]
+    )
+    url = re.search(r'fetch\("/core/ext/([^/]+)/([^/]+)(/[^"]+)"', page)
+    passed = re.search(r"chỉ mang tới service các header (.+?) của trình duyệt", page)[1]
+    returned = re.search(r"Trình duyệt chỉ nhận các header (.+?) của service", page)[1]
+    added = re.search(r"Service `core` thêm các header (.+?)\. ", page)[1]
+    codes = re.findall(
+        r"^\| (\d{3}) \|", section("docs/apps/external-services.md", "Giới hạn và mã lỗi"), re.M
+    )
+    recorded = section("docs/apps/external-services.md", "Lời gọi được ghi lại")
+    outcomes = re.findall(r"^\| `([a-z]+)` \|", recorded, re.M)
+    migration = (
+        STACK / "config" / "postgres" / "migrations" / "0031_external_calls.sql"
+    ).read_text(encoding="utf-8")
+
+    assert (url[1], url[2]) == ("phong-may", service.name)
+    assert declared_call(service, "POST", url[3])
+    assert {name.lower() for name in re.findall(r"`([^`]+)`", passed)} == FORWARDED
+    assert {name.lower() for name in re.findall(r"`([^`]+)`", returned)} == RETURNED
+    assert re.findall(r"`([^`]+)`", added) == [
+        f"{name.decode().title()}: {value.decode()}" for name, value in SAFE_HEADERS[:3]
+    ]
+    assert f"Nội dung của lời gọi tối đa {BODY_LIMIT // 1048576} MB" in page
+    assert f"mỗi địa chỉ của service tối đa {CONNECT_TIMEOUT} giây" in page
+    assert f"chờ mỗi phần trả về tối đa {REPLY_TIMEOUT} giây" in page
+    assert [int(code) for code in codes] == sorted(set(RESPONSES) - {200})
+    assert outcomes == [COMPLETED, DISCONNECTED, FAILED]
+    assert f"outcome IN ('{COMPLETED}', '{DISCONNECTED}', '{FAILED}')" in migration
+    assert "SERVICE_NETWORKS: ${SAIGONOS_SERVICE_NETWORKS:-}" in COMPOSE
+
+
+def test_docs_of_login_security_match_realm_script():
+    script = (STACK / "config" / "keycloak" / "setup-realm.lua").read_text(encoding="utf-8")
+    page = PAGES["docs/admin/login-security.md"]
+    policy = re.search(r"local PASSWORD_POLICY = (.*?)\nlocal ", script, re.S)[1]
+
+    assert "".join(re.findall(r'"([^"]*)"', policy)) == (
+        "length(8) and upperCase(1) and lowerCase(1) and digits(1) "
+        "and specialChars(1) and notUsername and forceExpiredPasswordChange(90)"
+    )
+    assert "failureFactor = { 30, 5 }," in script
+    assert "waitIncrementSeconds = { 60, 900 }," in script
+    assert "maxFailureWaitSeconds = { 900, 900 }," in script
+    assert "local EVENTS_KEPT = 365 * 24 * 3600" in script
+    assert "Tối thiểu 8 ký tự, có chữ hoa, chữ thường, chữ số và ký tự đặc biệt" in page
+    assert "Sau 90 ngày, người dùng phải đặt mật khẩu mới" in page
+    assert "Sau 5 lần sai, tài khoản bị khóa tạm 15 phút" in page
+    assert page.count("Lưu 365 ngày") == 2
+    assert "Sau 30 phút không thao tác" in page
+
+
+def test_docs_example_rules_and_limits_of_services_match_manifest():
+    page = PAGES["docs/apps/external-services.md"]
+    example = json.loads("{" + re.search(r"```json\n(.*?)```", page, re.S)[1] + "}")
+    headers = re.search(r"service `core` tự đặt: (.+)\.\n", page)[1]
+    prefixes = re.search(r"nhóm biến của lõi: (.+)\.\n", page)[1]
+
+    assert [ExternalService.model_validate(item).name for item in example["services"]] == ["ai"]
+    assert {header.lower() for header in re.findall(r"`([^`]+)`", headers)} == FORBIDDEN_HEADERS
+    assert tuple(re.findall(r"`([^`]+)`", prefixes)) == RESERVED_KEY_PREFIXES
+    assert f"Mỗi ứng dụng khai tối đa {SERVICES} service." in page
+    assert f"tối đa {SERVICE_CALLS} lời gọi" in page
+    assert f"từ 1 đến {MOST_CALLS_PER_MINUTE}. Mặc định là {CALLS_PER_MINUTE}" in page
 
 
 def test_docs_example_and_limits_of_search_match_manifest():

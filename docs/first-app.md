@@ -176,7 +176,7 @@ docker compose exec keycloak /opt/keycloak/bin/kcadm.sh set-password -r saigonos
 docker compose exec keycloak /opt/keycloak/bin/kcadm.sh add-roles -r saigonos --uusername giaovien1 --rolename phong-may.giao-vien
 ```
 
-Lệnh thứ hai hỏi mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong file `.env`. Lệnh thứ tư hỏi mật khẩu cho tài khoản mới. Tài khoản cho ba role còn lại được tạo theo cách tương tự.
+Lệnh thứ hai hỏi mật khẩu `KEYCLOAK_ADMIN_PASSWORD` trong file `.env`. Lệnh thứ tư hỏi mật khẩu cho tài khoản mới. Mật khẩu này phải đạt [chính sách mật khẩu](admin/login-security.md) của realm. Tài khoản cho ba role còn lại được tạo theo cách tương tự.
 
 ## Dùng thử
 

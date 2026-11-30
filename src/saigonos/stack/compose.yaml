@@ -16,6 +16,7 @@ services:
   postgres:
     image: postgres:18.6-alpine
     restart: unless-stopped
+    dns_search: .
     depends_on:
       zoneinfo:
         condition: service_completed_successfully
@@ -39,32 +40,30 @@ services:
     healthcheck:
       test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=postgres", "--dbname=saigonos"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8.2
+    build: ./keycloak
+    pull_policy: build
     restart: unless-stopped
+    dns_search: .
     depends_on:
       postgres:
         condition: service_healthy
-    command: ["start", "--import-realm"]
+    command: ["start", "--optimized", "--import-realm"]
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
-      KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
       KC_DB_POOL_MAX_SIZE: "20"
       KC_HTTP_ENABLED: "true"
-      KC_HTTP_RELATIVE_PATH: /auth
       KC_HOSTNAME: ${SAIGONOS_URL:?}/auth
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_PROXY_HEADERS: xforwarded
-      KC_HEALTH_ENABLED: "true"
-      KC_METRICS_ENABLED: "true"
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
       JAVA_OPTS_KC_HEAP: -Xms128m -Xmx512m
@@ -77,14 +76,15 @@ services:
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /auth/health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '^HTTP/1.1 200' <&3"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 180s
+      start_period: 600s
       start_interval: 3s
 
   etcd:
     image: quay.io/coreos/etcd:v3.6.16
     restart: unless-stopped
+    dns_search: .
     command:
       - etcd
       - --data-dir=/etcd-data
@@ -97,14 +97,15 @@ services:
     healthcheck:
       test: ["CMD", "etcdctl", "endpoint", "health"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   waf:
     image: postgres:18.6-alpine
     restart: "no"
+    dns_search: .
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       CORAZA_VERSION: "0.6.0"
@@ -122,6 +123,7 @@ services:
   apisix:
     image: apache/apisix:3.19.0-ubuntu
     restart: unless-stopped
+    dns_search: .
     depends_on:
       etcd:
         condition: service_healthy
@@ -146,16 +148,18 @@ services:
       - policy
     volumes:
       - ./config/apisix/config.yaml:/usr/local/apisix/conf/config.yaml:ro
+      - ./config/apisix/start.sh:/usr/local/apisix/saigonos/start.sh:ro
       - ./config/apisix/saigonos-dns.lua:/usr/local/apisix/saigonos/saigonos-dns.lua:ro
       - ./config/apisix/saigonos-waf.lua:/usr/local/apisix/saigonos/apisix/plugins/saigonos-waf.lua:ro
       - wasm:/usr/local/apisix/wasm:ro
       - zoneinfo:/usr/share/zoneinfo:ro
+    entrypoint: ["bash", "/usr/local/apisix/saigonos/start.sh"]
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/7085 && printf 'GET /status/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '^HTTP/1.1 200' <&3"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   policies:
@@ -178,6 +182,7 @@ services:
   opa:
     image: openpolicyagent/opa:1.22.4
     restart: unless-stopped
+    dns_search: .
     depends_on:
       policies:
         condition: service_completed_successfully
@@ -201,14 +206,15 @@ services:
     healthcheck:
       test: ["CMD", "/opa", "eval", "--fail", "http.send({\"method\": \"GET\", \"url\": \"http://127.0.0.1:8181/health\"}).status_code = 200"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   routes:
     image: apache/apisix:3.19.0-ubuntu
     restart: "no"
+    dns_search: .
     depends_on:
       apisix:
         condition: service_healthy
@@ -227,6 +233,7 @@ services:
   realm:
     image: apache/apisix:3.19.0-ubuntu
     restart: "no"
+    dns_search: .
     depends_on:
       keycloak:
         condition: service_healthy
@@ -247,6 +254,7 @@ services:
   jwks:
     image: postgres:18.6-alpine
     restart: "no"
+    dns_search: .
     depends_on:
       postgres:
         condition: service_healthy
@@ -270,6 +278,7 @@ services:
   migrate:
     image: postgres:18.6-alpine
     restart: "no"
+    dns_search: .
     depends_on:
       postgres:
         condition: service_healthy
@@ -292,6 +301,7 @@ services:
   databases:
     image: postgres:18.6-alpine
     restart: "no"
+    dns_search: .
     depends_on:
       postgres:
         condition: service_healthy
@@ -312,6 +322,7 @@ services:
   postgrest:
     image: postgrest/postgrest:v16.5
     restart: unless-stopped
+    dns_search: .
     depends_on:
       postgres:
         condition: service_healthy
@@ -350,14 +361,15 @@ services:
     healthcheck:
       test: ["CMD", "postgrest", "--ready"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   seaweedfs:
     image: chrislusf/seaweedfs:4.54
     restart: unless-stopped
+    dns_search: .
     depends_on:
       zoneinfo:
         condition: service_completed_successfully
@@ -390,14 +402,15 @@ services:
     healthcheck:
       test: ["CMD", "sh", "/config/healthcheck.sh"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   clamav:
     image: clamav/clamav-debian:1.5.4
     restart: unless-stopped
+    dns_search: .
     # clamd là tiến trình chính để container tự chạy lại khi clamd dừng
     command: ["clamd", "--foreground"]
     environment:
@@ -410,14 +423,15 @@ services:
     healthcheck:
       test: ["CMD", "clamdcheck.sh"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 180s
+      start_period: 600s
       start_interval: 2s
 
   freshclam:
     image: clamav/clamav-debian:1.5.4
     restart: unless-stopped
+    dns_search: .
     depends_on:
       clamav:
         condition: service_started
@@ -432,15 +446,16 @@ services:
     healthcheck:
       test: ["CMD", "pidof", "freshclam"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   core:
     build: ./core
     pull_policy: build
     restart: unless-stopped
+    dns_search: .
     depends_on:
       postgres:
         condition: service_healthy
@@ -482,6 +497,9 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-}
       LAKE_TIMEZONE: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
+      SERVICE_NETWORKS: ${SAIGONOS_SERVICE_NETWORKS:-}
+    env_file:
+      - ./app-keys.env
     volumes:
       - ./apps:/apps:ro
     networks:
@@ -491,14 +509,15 @@ services:
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   operaton:
     image: operaton/operaton:2.2.1
     restart: unless-stopped
+    dns_search: .
     depends_on:
       postgres:
         condition: service_healthy
@@ -522,14 +541,15 @@ services:
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://127.0.0.1:8080/operaton/health"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 180s
+      start_period: 600s
       start_interval: 3s
 
   processes:
     image: apache/apisix:3.19.0-ubuntu
     restart: "no"
+    dns_search: .
     depends_on:
       operaton:
         condition: service_healthy
@@ -545,6 +565,7 @@ services:
   centrifugo:
     image: centrifugo/centrifugo:v6.10.3
     restart: unless-stopped
+    dns_search: .
     depends_on:
       postgres:
         condition: service_healthy
@@ -572,9 +593,9 @@ services:
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/health"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   caddy:
@@ -596,15 +617,16 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:$$CADDY_HTTP_PORT/"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   socket-proxy:
     image: wollomatic/socket-proxy:1.13.2
     profiles: ["monitoring"]
     restart: unless-stopped
+    dns_search: .
     depends_on:
       zoneinfo:
         condition: service_completed_successfully
@@ -632,9 +654,9 @@ services:
     healthcheck:
       test: ["CMD", "/healthcheck"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   exporter:
@@ -642,6 +664,7 @@ services:
     pull_policy: build
     profiles: ["monitoring"]
     restart: unless-stopped
+    dns_search: .
     depends_on:
       socket-proxy:
         condition: service_healthy
@@ -656,15 +679,16 @@ services:
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9100/health', timeout=3)"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   prometheus:
     image: prom/prometheus:v3.16.0
     profiles: ["monitoring"]
     restart: unless-stopped
+    dns_search: .
     depends_on:
       apisix:
         condition: service_healthy
@@ -698,9 +722,9 @@ services:
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   loki-probe:
@@ -718,6 +742,7 @@ services:
     image: grafana/loki:3.7.10
     profiles: ["monitoring"]
     restart: unless-stopped
+    dns_search: .
     depends_on:
       loki-probe:
         condition: service_completed_successfully
@@ -734,15 +759,16 @@ services:
     healthcheck:
       test: ["CMD", "/probe/busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3100/ready"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   alloy:
     image: grafana/alloy:v1.22.0
     profiles: ["monitoring"]
     restart: unless-stopped
+    dns_search: .
     user: "473:473"
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
@@ -767,15 +793,16 @@ services:
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/12345 && printf 'GET /-/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '^HTTP/1.1 200' <&3"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   grafana:
     image: grafana/grafana:13.3.1
     profiles: ["monitoring"]
     restart: unless-stopped
+    dns_search: .
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       GF_SERVER_ROOT_URL: ${SAIGONOS_URL:?}/grafana/
@@ -827,9 +854,9 @@ services:
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/grafana/api/health"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   backup:
@@ -848,6 +875,7 @@ services:
     pull_policy: build
     profiles: ["apps"]
     restart: "no"
+    dns_search: .
     entrypoint: ["python", "-m", "saigonos_core.apps"]
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}

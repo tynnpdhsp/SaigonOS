@@ -23,7 +23,7 @@ const { upload_url } = await declared.json();
 await fetch(upload_url, { method: "PUT", headers, body: file });
 ```
 
-Ngay sau khi nhận nội dung, service `core` [quét mã độc](../admin/malware-scan.md) trong nền. Ứng dụng gọi `GET /core/files/{id}` để biết trạng thái của file. Mỗi file chỉ nhận nội dung một lần. Khi lời gọi gửi nội dung bị từ chối, nội dung có thể được gửi lại. Bảng `core.files` có chính sách Row-Level Security (RLS), nên mỗi người dùng chỉ thấy file của chính mình.
+Ngay sau khi nhận nội dung, service `core` [quét mã độc](../admin/malware-scan.md) trong nền. Ứng dụng gọi `GET /core/files/{id}` để biết trạng thái của file. Mỗi file chỉ nhận nội dung một lần. Khi lời gọi gửi nội dung bị từ chối, nội dung có thể được gửi lại. Bảng `core.files` có chính sách Row-Level Security (RLS), nên mỗi người dùng chỉ thấy file của chính mình và file được [chia sẻ](#chia-sẻ-file) cho mình.
 
 Các trạng thái của file:
 
@@ -90,6 +90,37 @@ Các mã lỗi của hai lời gọi:
 | 403 | Tải về | Đường dẫn không hợp lệ hoặc đã hết hạn |
 | 503 | Tải về | SeaweedFS chưa sẵn sàng |
 | 500 | Tải về | Nội dung trong bucket `clean` không khớp mã băm đã ghi. File không được gửi |
+
+## Chia sẻ file
+
+Chủ file chia sẻ quyền đọc file cho một người dùng hoặc cho mọi người có một realm role. Người được chia sẻ xem được thông tin của file, tìm thấy file và xin được đường dẫn tải về. Họ không gửi được nội dung và không chia sẻ tiếp được.
+
+| Lời gọi | Việc |
+|---|---|
+| `PUT /core/files/{id}/shares/users/{user_id}` | Chia sẻ cho người dùng có mã `user_id`, là claim `sub` trong access token của người đó |
+| `PUT /core/files/{id}/shares/roles/{role}` | Chia sẻ cho mọi người có realm role `role`, ví dụ `phong-may.phu-trach` |
+| `DELETE` hai đường dẫn trên | Thu hồi quyền đọc |
+| `GET /core/files/{id}/shares` | Danh sách người dùng và role được chia sẻ |
+
+Ví dụ, giáo viên chia sẻ ảnh máy hỏng đính kèm đơn đặt phòng cho người phụ trách phòng máy:
+
+```js
+await fetch(`/core/files/${id}/shares/users/${reviewerId}`, {
+  method: "PUT",
+  headers: { Authorization: `Bearer ${accessToken}` },
+});
+```
+
+Lời gọi chia sẻ trả về mã 201 kèm trường `kind` (`user` hoặc `role`), `target` và `created_at`. Khi file đã được chia sẻ như vậy từ trước, lời gọi trả về mã 200 và không thay đổi gì. Thu hồi xong, người được chia sẻ nhận mã 404 từ lời gọi tiếp theo. Đường dẫn tải về đã cấp trước đó vẫn dùng được tới khi hết hạn, tối đa 60 giây. Mỗi lần chia sẻ và thu hồi được ghi vào [audit log](../admin/audit-log.md), ở bảng `core.file_shares`.
+
+Các mã lỗi:
+
+| Mã | Ý nghĩa |
+|---|---|
+| 401 | Thiếu access token hoặc access token không hợp lệ |
+| 403 | Người gọi đọc được file nhưng không phải chủ file |
+| 404 | Không có file với mã này hoặc người gọi không được đọc file. Với lời gọi thu hồi, file chưa được chia sẻ cho người dùng hoặc role này |
+| 422 | Mã người dùng không phải UUID hoặc tên role không hợp lệ |
 
 ## Tìm file
 

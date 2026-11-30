@@ -5,6 +5,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from saigonos.home import KEY_FILE
+
 
 class ComposeError(Exception):
     pass
@@ -18,6 +20,8 @@ def command(home: Path, *args: str) -> list[str]:
     docker = shutil.which("docker")
     if docker is None:
         raise ComposeError("Không tìm thấy lệnh docker. Hãy cài đặt Docker kèm Docker Compose.")
+    if not (home / KEY_FILE).exists():
+        (home / KEY_FILE).touch(mode=0o600)
     return [docker, "compose", *args]
 
 

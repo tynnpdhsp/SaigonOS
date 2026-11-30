@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 import asyncio
+import logging
 import os
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
@@ -12,7 +13,16 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from saigonos_core import __version__, files, notifications, processes, realtime, tasks, ui
+from saigonos_core import (
+    __version__,
+    external,
+    files,
+    notifications,
+    processes,
+    realtime,
+    tasks,
+    ui,
+)
 from saigonos_core.api import UNAUTHORIZED, UNAVAILABLE, User
 from saigonos_core.clamav import ClamAV
 from saigonos_core.database import Database
@@ -21,6 +31,7 @@ from saigonos_core.downloads import DownloadLinks
 from saigonos_core.lake_timer import INTERVAL, LakeTimer
 from saigonos_core.metrics import PORT, Metrics
 from saigonos_core.operaton import Operaton
+from saigonos_core.outbound import Outbound, networks_of
 from saigonos_core.processes import Processes
 from saigonos_core.realtime import SubscriptionTokens
 from saigonos_core.scans import Scans
@@ -47,10 +58,21 @@ SMTP_VARIABLES = (
     "SMTP_FROM",
     "SMTP_FROM_NAME",
 )
+KEY_PREFIX = "APP_KEY_"
+
+logger = logging.getLogger(__name__)
 
 
 def optional(name: str) -> str:
     return os.environ.get(name, "").strip()
+
+
+def app_keys() -> dict[str, str]:
+    return {
+        name.removeprefix(KEY_PREFIX): value
+        for name, value in os.environ.items()
+        if name.startswith(KEY_PREFIX) and value
+    }
 
 
 @dataclass(frozen=True)
@@ -82,6 +104,8 @@ class Settings:
     smtp_from_name: str = ""
     lake_interval: float = 0
     metrics_port: int = 0
+    service_networks: str = ""
+    app_keys: Mapping[str, str] = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -105,6 +129,8 @@ class Settings:
             *map(optional, SMTP_VARIABLES),
             lake_interval=INTERVAL,
             metrics_port=PORT,
+            service_networks=optional("SERVICE_NETWORKS"),
+            app_keys=app_keys(),
         )
 
 
@@ -187,8 +213,15 @@ def create_app(
     steps: Steps | None = None,
     deliveries: Sequence[Deliveries] | None = None,
     scopes: Scopes | None = None,
+    outbound: Outbound | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_environment()
+    networks, invalid = networks_of(settings.service_networks)
+    if invalid:
+        logger.warning(
+            "SAIGONOS_SERVICE_NETWORKS có giá trị không phải dải mạng: %s. Lõi bỏ qua các giá trị",
+            ", ".join(invalid),
+        )
     database = database or Database()
     storage = storage or Storage(
         settings.storage_url, settings.storage_access_key, settings.storage_secret_key
@@ -244,9 +277,11 @@ def create_app(
     app.state.timers = timers
     app.state.metrics = metrics
     app.state.apps_folder = ui.APPS
+    app.state.outbound = outbound or Outbound(settings.app_keys, networks)
     app.add_exception_handler(RequestValidationError, invalid_request)
     app.include_router(router)
     app.include_router(files.router)
+    app.include_router(external.router)
     app.include_router(processes.router)
     app.include_router(tasks.router)
     app.include_router(realtime.router)
