@@ -7,6 +7,18 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.4.0] - 2026-11-30
+
+### Thêm
+
+- Tùy chọn `--default-app` của lệnh `saigonos init` chọn ứng dụng mặc định và ghi tên ứng dụng vào giá trị `SAIGONOS_DEFAULT_APP` của file `.env`. Khi có ứng dụng mặc định, địa chỉ gốc của hệ thống chuyển tới giao diện của ứng dụng đó bằng mã 302, ví dụ tới `/apps/phong-may/`. Trước đây, địa chỉ gốc luôn trả về lỗi 404 của API Gateway. Giá trị rỗng tắt tính năng này.
+- Lệnh `saigonos doctor` có dòng "Địa chỉ gốc" khi đã chọn ứng dụng mặc định. Dòng này báo lỗi khi ứng dụng chưa được cài đặt, không có giao diện, hoặc địa chỉ gốc chưa chuyển tới giao diện của ứng dụng.
+
+### Thay đổi
+
+- API Gateway bật thêm plugin `redirect` của APISIX cho route mới `default-app`. APISIX chỉ đọc danh sách plugin khi khởi động. Do đó, khi cập nhật, làm đủ các bước ở trang `docs/admin/upgrade.md`, gồm cả bước `saigonos down`.
+- Ứng dụng không được đặt tên `default-app`, vì đây là tên route của lõi.
+
 ## [1.3.0] - 2026-11-30
 
 ### Thêm
@@ -421,7 +433,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.3.0...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.0
 [1.3.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.3.0
 [1.2.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.2.0
 [1.1.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.1.0

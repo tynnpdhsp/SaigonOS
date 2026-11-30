@@ -108,6 +108,14 @@ def normalize_host(ctx: click.Context, param: click.Parameter, value: str | None
         ) from None
 
 
+def check_app_name(ctx: click.Context, param: click.Parameter, value: str | None) -> str | None:
+    if value is None or value == "" or NAME.fullmatch(value):
+        return value
+    raise click.BadParameter(
+        "tên ứng dụng chỉ gồm chữ thường không dấu, chữ số và dấu gạch ngang, ví dụ kpi."
+    )
+
+
 @click.group(
     help="Quản trị lõi SaigonOS từ dòng lệnh.",
     context_settings={"help_option_names": ["-h", "--help"]},
@@ -208,6 +216,15 @@ def main() -> None:
         "và chỉ tài khoản quản trị của realm saigonos đăng nhập được. Mặc định tắt."
     ),
 )
+@click.option(
+    "--default-app",
+    callback=check_app_name,
+    metavar="TÊN",
+    help=(
+        "Ứng dụng mặc định. Địa chỉ gốc của hệ thống chuyển tới giao diện của ứng dụng này "
+        "tại /apps/TÊN/. Giá trị rỗng để tắt. Mặc định tắt."
+    ),
+)
 @click.pass_context
 def init(
     ctx: click.Context,
@@ -222,6 +239,7 @@ def init(
     max_file_size: int | None,
     caddy: bool | None,
     monitoring: bool | None,
+    default_app: str | None,
 ) -> None:
     try:
         result = init_home(
@@ -236,6 +254,7 @@ def init(
             max_file_size=max_file_size,
             caddy=caddy,
             monitoring=monitoring,
+            default_app=default_app,
         )
         write_keys(home)
     except SettingsError as error:
@@ -249,6 +268,8 @@ def init(
         click.echo("Caddy: bật")
     if result.monitoring:
         click.echo("Giám sát: bật")
+    if result.default_app:
+        click.echo(f"Ứng dụng mặc định: {result.default_app}")
     if result.new_secrets:
         click.echo(f"Đã tạo {result.new_secrets} mật khẩu ngẫu nhiên trong file .env.")
     else:

@@ -54,6 +54,7 @@ RESERVED_NAMES = frozenset(
         "centrifugo",
         "core",
         "core-service",
+        "default-app",
         "grafana",
         "information-schema",
         "keycloak",

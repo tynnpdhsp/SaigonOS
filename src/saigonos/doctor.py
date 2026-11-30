@@ -14,8 +14,8 @@ from typing import Any, NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
 from saigonos import compose
-from saigonos.apps import AppFolderError, app_folders, read_manifest
-from saigonos.home import APPS_FOLDER, parse_env, read_env_lines
+from saigonos.apps import NAME, AppFolderError, app_folders, read_manifest
+from saigonos.home import APPS_FOLDER, DEFAULT_APP_KEY, parse_env, read_env_lines
 from saigonos.keys import declared_keys, is_set, loaded_keys
 
 REALM_PATH = "/auth/realms/saigonos"
@@ -46,6 +46,7 @@ TARGETS_WAIT = 30
 TARGETS_POLL = 2
 MONITORING_NAME = "Giám sát"
 NETWORKS_NAME = "Dải mạng của service bên ngoài"
+DEFAULT_APP_NAME = "Địa chỉ gốc"
 CADDY_ROOT_CERTIFICATE = "/data/caddy/pki/authorities/local/root.crt"
 TIMEOUT = 5
 STOPPED_STATES = {
@@ -404,6 +405,38 @@ def app_checks(home: Path, url: str, certificate: str | None = None) -> list[Che
     return checks
 
 
+def default_app_state(name: str, status: int, location: str | None) -> tuple[bool, str]:
+    page = f"/apps/{name}/"
+    if status == 302 and location == page:
+        return True, f"chuyển tới giao diện của ứng dụng {name} tại {page}"
+    return False, f"địa chỉ gốc nhận mã {status}, đúng ra là 302 tới {page}. Hãy chạy saigonos up"
+
+
+def default_app_checks(home: Path, url: str, certificate: str | None = None) -> list[Check]:
+    name = parse_env(read_env_lines(home)).get(DEFAULT_APP_KEY, "")
+    if not name:
+        return []
+    if not NAME.fullmatch(name):
+        detail = f"{DEFAULT_APP_KEY} có giá trị không phải tên ứng dụng: {name}"
+        return [Check(DEFAULT_APP_NAME, False, detail)]
+    folders = {folder.name: folder for folder in app_folders(home / APPS_FOLDER)}
+    if name not in folders:
+        return [Check(DEFAULT_APP_NAME, False, f"ứng dụng mặc định {name} chưa được cài đặt")]
+    try:
+        ui = read_manifest(folders[name]).get("ui")
+    except (OSError, ValueError, AppFolderError):
+        detail = f"không đọc được bản khai báo của ứng dụng mặc định {name}"
+        return [Check(DEFAULT_APP_NAME, False, detail)]
+    if not ui:
+        return [Check(DEFAULT_APP_NAME, False, f"ứng dụng mặc định {name} không có giao diện")]
+    try:
+        reply = fetch(f"{url}/", certificate)
+    except (OSError, HTTPException) as error:
+        return [Check(DEFAULT_APP_NAME, False, f"không kết nối được tới {url}: {error}")]
+    state = default_app_state(name, reply.status, reply.headers.get("Location"))
+    return [Check(DEFAULT_APP_NAME, *state)]
+
+
 def service_key_checks(home: Path) -> list[Check]:
     env = parse_env(read_env_lines(home))
     loaded = loaded_keys(home)
@@ -461,4 +494,12 @@ def run_checks(home: Path, url: str) -> list[Check]:
     if any(check.name == GRAFANA for check in services):
         gateway.append(monitoring_check(home, url, certificate))
     apps = app_checks(home, url, certificate)
-    return [*services, *gateway, *apps, *service_key_checks(home), *network_checks(home)]
+    default_app = default_app_checks(home, url, certificate)
+    return [
+        *services,
+        *gateway,
+        *apps,
+        *default_app,
+        *service_key_checks(home),
+        *network_checks(home),
+    ]
