@@ -16,6 +16,7 @@ Cấu hình được đặt bằng các tùy chọn của lệnh `saigonos init`
 | `--max-file-size` | `10` | Dung lượng tối đa của một file tải lên, tính bằng MB, từ 1 đến 100. API Gateway từ chối lời gọi có nội dung lớn hơn |
 | `--caddy`, `--no-caddy` | Tắt | Bật hoặc tắt Caddy, như ở trang [Triển khai lên máy chủ](deploy.md) |
 | `--monitoring`, `--no-monitoring` | Tắt | Bật hoặc tắt [giám sát](monitoring.md) |
+| `--default-app` | Tắt | Tên [ứng dụng mặc định](#ứng-dụng-mặc-định). Địa chỉ gốc của hệ thống chuyển tới giao diện của ứng dụng này |
 
 Bốn cổng quản trị của APISIX, Keycloak, SeaweedFS và Centrifugo chỉ mở trên địa chỉ `127.0.0.1`. Cổng HTTP không được trùng các cổng 7085, 9090, 9091, 9180 và 9443. APISIX dùng các cổng này bên trong container.
 
@@ -45,6 +46,19 @@ saigonos up
 Cách này chỉ nên dùng trong mạng nội bộ đáng tin cậy, vì kết nối HTTP không được mã hóa. API Gateway cũng tin header `X-Forwarded-For` do máy trong mạng nội bộ gửi tới. Do đó, một máy trong mạng nội bộ có thể khai báo địa chỉ IP khác với địa chỉ thật. Keycloak chỉ nhận kết nối HTTP từ địa chỉ IP trong mạng nội bộ. Để phục vụ người dùng qua Internet, làm theo trang [Triển khai lên máy chủ](deploy.md).
 
 Khi đổi địa chỉ truy cập, chạy lại lệnh `saigonos init` với tùy chọn `--url` rồi chạy `saigonos up`. Lệnh `saigonos init` cập nhật cả cấu hình của Centrifugo theo địa chỉ mới. Do đó, sau khi sửa tay dòng `SAIGONOS_URL` của file `.env`, cũng cần chạy lại lệnh `saigonos init`.
+
+## Ứng dụng mặc định
+
+Khi chưa có ứng dụng mặc định, địa chỉ gốc của hệ thống trả về lỗi 404 của API Gateway. Tùy chọn `--default-app` của lệnh `saigonos init` chọn một ứng dụng đã cài đặt và có giao diện. Sau đó, địa chỉ gốc chuyển tới giao diện của ứng dụng này bằng mã 302. Ví dụ, để mở ứng dụng mẫu phòng máy khi người dùng gõ địa chỉ của hệ thống:
+
+```bash
+saigonos init --default-app phong-may
+saigonos up
+```
+
+Sau hai lệnh trên, địa chỉ `https://dx.example.com/` chuyển tới `https://dx.example.com/apps/phong-may/`. Lệnh `saigonos init` ghi tên ứng dụng vào giá trị `SAIGONOS_DEFAULT_APP` của file `.env`. Để tắt, chạy `saigonos init --default-app ""` rồi `saigonos up`.
+
+Lệnh `saigonos doctor` có thêm dòng "Địa chỉ gốc". Dòng này báo lỗi khi ứng dụng mặc định chưa được cài đặt, không có giao diện, hoặc địa chỉ gốc chưa chuyển tới giao diện của ứng dụng.
 
 ## Khởi động và dừng
 
