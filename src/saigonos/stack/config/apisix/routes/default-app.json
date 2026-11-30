@@ -1,0 +1,14 @@
+{
+  "name": "default-app",
+  "desc": "Địa chỉ gốc chuyển tới giao diện của ứng dụng mặc định. Route chỉ có khi SAIGONOS_DEFAULT_APP trong file .env có giá trị",
+  "uri": "/",
+  "labels": {
+    "saigonos.setting": "SAIGONOS_DEFAULT_APP"
+  },
+  "plugins": {
+    "redirect": {
+      "uri": "/apps/${SAIGONOS_DEFAULT_APP}/",
+      "ret_code": 302
+    }
+  }
+}

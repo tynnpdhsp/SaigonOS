@@ -149,7 +149,7 @@ def test_routes_service_fills_issuer_of_system_into_waf_rule():
         'SAIGONOS_WAF_ISSUER = (os.getenv("SAIGONOS_URL") or "") .. "/auth/realms/saigonos"'
         in loader
     )
-    assert '"%${(SAIGONOS_WAF_[A-Z]+)}", values' in loader
+    assert '"%${(SAIGONOS_[A-Z_]+)}", values' in loader
 
 
 def test_coraza_and_plugin_share_one_body_limit():
@@ -206,6 +206,23 @@ def test_grafana_route_follows_monitoring_profile_and_asks_opa_like_admin_pages(
     assert route["enable_websocket"] is True
     assert route["plugins"] == {"opa": operaton["plugins"]["opa"]}
     assert route["upstream"]["nodes"] == {"grafana:3000": 1}
+
+
+def test_root_route_redirects_to_default_app_only_when_env_names_one():
+    route = json.loads((APISIX / "routes" / "default-app.json").read_text(encoding="utf-8"))
+    loader = (APISIX / "load-routes.lua").read_text(encoding="utf-8")
+    routes = COMPOSE.split("\n  routes:\n", 1)[1].split("\n\n", 1)[0]
+
+    assert route["uri"] == "/"
+    assert route["labels"] == {"saigonos.setting": "SAIGONOS_DEFAULT_APP"}
+    assert route["plugins"] == {
+        "redirect": {"uri": "/apps/${SAIGONOS_DEFAULT_APP}/", "ret_code": 302}
+    }
+    assert "upstream" not in route
+    assert "SAIGONOS_DEFAULT_APP: ${SAIGONOS_DEFAULT_APP:-}" in routes
+    assert 'labels["saigonos.setting"]' in loader
+    assert 'reason = setting .. " để trống"' in loader
+    assert "SAIGONOS_DEFAULT_APP = default_app," in loader
 
 
 def test_routes_and_realm_services_know_which_profiles_are_on():

@@ -21,6 +21,7 @@ plugins:
   - proxy-rewrite
   - limit-count
   - response-rewrite
+  - redirect
   - prometheus
 
 stream_plugins: []
