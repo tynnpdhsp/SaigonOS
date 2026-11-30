@@ -289,6 +289,42 @@ def test_max_file_size_is_kept_until_set_again(home):
     assert read_env(home)["SAIGONOS_MAX_FILE_SIZE"] == "100"
 
 
+def test_default_app_is_kept_until_set_again_and_empty_value_turns_it_off(home):
+    first = init("--home", home, "--default-app", "kpi")
+    kept = init("--home", home)
+    env_kept = read_env(home)["SAIGONOS_DEFAULT_APP"]
+    changed = init("--home", home, "--default-app", "phong-may")
+    env_changed = read_env(home)["SAIGONOS_DEFAULT_APP"]
+    off = init("--home", home, "--default-app", "")
+
+    assert first.exit_code == 0, first.output
+    assert "Ứng dụng mặc định: kpi\n" in first.output
+    assert "Ứng dụng mặc định: kpi\n" in kept.output
+    assert (env_kept, env_changed) == ("kpi", "phong-may")
+    assert "Ứng dụng mặc định: phong-may\n" in changed.output
+    assert off.exit_code == 0, off.output
+    assert read_env(home)["SAIGONOS_DEFAULT_APP"] == ""
+    assert "Ứng dụng mặc định" not in off.output
+
+
+def test_default_app_is_not_written_until_asked(home):
+    result = init("--home", home)
+
+    assert result.exit_code == 0
+    assert "SAIGONOS_DEFAULT_APP" not in read_env(home)
+    assert "Ứng dụng mặc định" not in result.output
+
+
+@pytest.mark.parametrize("name", ["KPI", "kpi-", "-kpi", "a--b", "1kpi", "kpi/x", "kpi app"])
+def test_default_app_that_is_not_an_app_name_is_rejected(home, name):
+    result = init("--home", home, "--default-app", name)
+
+    assert result.exit_code == 2
+    assert "Invalid value for '--default-app'" in result.output
+    assert "tên ứng dụng chỉ gồm chữ thường không dấu, chữ số và dấu gạch ngang" in result.output
+    assert not home.exists()
+
+
 @pytest.mark.parametrize("size", ["0", "101", "-1", "abc", "1.5"])
 def test_max_file_size_outside_range_is_rejected(home, size):
     result = init("--home", home, "--max-file-size", size)

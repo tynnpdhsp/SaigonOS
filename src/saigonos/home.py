@@ -19,6 +19,7 @@ LARGEST_FILE_SIZE = 100
 DEFAULT_CADDY_HTTP_PORT = 80
 DEFAULT_HTTPS_PORT = 443
 APISIX_INTERNAL_PORTS = ("7085", "9090", "9091", "9180", "9443")
+DEFAULT_APP_KEY = "SAIGONOS_DEFAULT_APP"
 CADDY_PROFILE = "caddy"
 MONITORING_PROFILE = "monitoring"
 OPTIONAL_SERVICES = {
@@ -70,6 +71,7 @@ class Initialized(NamedTuple):
     new_secrets: int
     caddy: bool
     monitoring: bool
+    default_app: str
 
 
 class SettingsError(Exception):
@@ -222,6 +224,7 @@ def init_home(
     max_file_size: int | None = None,
     caddy: bool | None = None,
     monitoring: bool | None = None,
+    default_app: str | None = None,
 ) -> Initialized:
     lines = read_env_lines(home)
     current = parse_env(lines)
@@ -251,6 +254,8 @@ def init_home(
     missing = [key for key in SECRET_KEYS if not current.get(key)]
     for key in SECRET_KEYS:
         values[key] = new_secret() if key in missing else current[key]
+    if default_app is not None:
+        values[DEFAULT_APP_KEY] = default_app
 
     check_http_port(new_http_port)
     profiles = split_profiles(current.get("COMPOSE_PROFILES", ""))
@@ -294,4 +299,5 @@ def init_home(
         new_secrets=len(missing),
         caddy=CADDY_PROFILE in profiles,
         monitoring=MONITORING_PROFILE in profiles,
+        default_app=values.get(DEFAULT_APP_KEY, current.get(DEFAULT_APP_KEY, "")),
     )
