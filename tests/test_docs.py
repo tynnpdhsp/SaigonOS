@@ -404,6 +404,14 @@ def test_docs_page_starts_with_licence_and_title_and_has_no_mdx_syntax_in_prose(
     assert not re.search(r"[<{}]", prose)
 
 
+@pytest.mark.parametrize("name", PAGES)
+def test_docs_page_ends_with_newline_and_starts_each_list_item_on_its_own_line(name):
+    text = PAGES[name]
+
+    assert text.endswith("\n")
+    assert not re.search(r"[.!?:]- ", prose_of(text))
+
+
 def test_docs_states_the_default_values():
     assert f"| `--http-host` | `{DEFAULT_HTTP_HOST}` |" in TEXT
     assert f"| `--http-port` | `{DEFAULT_HTTP_PORT}` |" in TEXT
