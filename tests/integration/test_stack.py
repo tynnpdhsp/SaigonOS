@@ -971,6 +971,53 @@ def test_invalid_waf_mode_stops_routes_and_keeps_blocking(stack):
     assert restored.returncode == 0, restored.stderr
 
 
+def set_default_app(stack, value):
+    path = stack.home / ".env"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    lines = [line for line in lines if not line.startswith("SAIGONOS_DEFAULT_APP=")]
+    if value is not None:
+        lines.append(f"SAIGONOS_DEFAULT_APP={value}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return stack.compose_result("run", "--rm", "--no-deps", "routes", timeout=180)
+
+
+def test_root_goes_to_default_app_only_while_env_names_one(stack):
+    before = stack.call("GET", f"{stack.url}/")
+    try:
+        switched = set_default_app(stack, "phong-may")
+        wait_for(lambda: stack.call("GET", f"{stack.url}/").status == 302)
+        reply = stack.call("GET", f"{stack.url}/?tu=telegram")
+        head = stack.call("HEAD", f"{stack.url}/")
+        other = stack.call("GET", f"{stack.url}/khac")
+    finally:
+        restored = set_default_app(stack, None)
+        wait_for(lambda: stack.call("GET", f"{stack.url}/").status == 404)
+
+    assert before.status == 404
+    assert switched.returncode == 0, switched.stderr
+    assert "Đã nạp route default-app" in switched.stdout
+    assert (reply.status, reply.headers["Location"]) == (302, "/apps/phong-may/")
+    assert head.status == 302
+    assert other.status == 404
+    assert restored.returncode == 0, restored.stderr
+    assert "Đã gỡ route default-app vì SAIGONOS_DEFAULT_APP để trống" in restored.stdout
+
+
+def test_invalid_default_app_stops_routes_and_keeps_root_closed(stack):
+    try:
+        failed = set_default_app(stack, "Phong-May")
+        reply = stack.call("GET", f"{stack.url}/")
+    finally:
+        restored = set_default_app(stack, None)
+
+    assert failed.returncode != 0
+    assert "Giá trị SAIGONOS_DEFAULT_APP không hợp lệ: 'Phong-May'." in (
+        failed.stdout + failed.stderr
+    )
+    assert reply.status == 404
+    assert restored.returncode == 0, restored.stderr
+
+
 def test_amr_lasts_for_session_after_slow_exchange_and_refresh(stack):
     admin = stack.new_user(role="admin")
     _, otp = console_token(stack, admin)
