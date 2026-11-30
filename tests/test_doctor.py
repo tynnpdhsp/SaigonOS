@@ -12,6 +12,7 @@ from saigonos.doctor import (
     api_state,
     app_state,
     core_state,
+    default_app_state,
     gateway_checks,
     login_state,
     monitoring_state,
@@ -603,6 +604,119 @@ def test_doctor_reports_unreachable_gateway_for_apps(tmp_path, cli, docker, clos
     result = cli("doctor", "--home", home)
 
     assert f"Ứng dụng nghi-phep    không kết nối được tới {closed_url}" in result.output
+
+
+DEFAULT_APP_OK = "chuyển tới giao diện của ứng dụng kpi tại /apps/kpi/"
+NOT_REDIRECTED = "địa chỉ gốc nhận mã {status}, đúng ra là 302 tới /apps/kpi/. Hãy chạy saigonos up"
+
+
+@pytest.mark.parametrize(
+    ("status", "location", "ok", "detail"),
+    [
+        (302, "/apps/kpi/", True, DEFAULT_APP_OK),
+        (404, None, False, NOT_REDIRECTED.format(status=404)),
+        (302, "/apps/khac/", False, NOT_REDIRECTED.format(status=302)),
+        (301, "/apps/kpi/", False, NOT_REDIRECTED.format(status=301)),
+    ],
+    ids=["dung", "chua-co-route", "ung-dung-khac", "ma-khac"],
+)
+def test_default_app_state_needs_302_to_page_of_app(status, location, ok, detail):
+    assert default_app_state("kpi", status, location) == (ok, detail)
+
+
+def test_doctor_checks_that_root_goes_to_default_app(home, cli, docker, gateway):
+    docker.services(SERVICES, HEALTHY)
+    installed(home, "kpi", ui=True)
+    cli("init", "--home", home, "--default-app", "kpi")
+    gateway.routes["/apps/kpi/api/", False] = (401, b'{"code": "SGN03"}')
+    gateway.routes["/apps/kpi/", False] = (200, b"<html>")
+    gateway.routes["/", False] = (302, b"", {"Location": "/apps/kpi/"})
+
+    result = cli("doctor", "--home", home)
+
+    assert result.exit_code == 0, result.output
+    assert re.search(rf"BÌNH THƯỜNG +Địa chỉ gốc +{DEFAULT_APP_OK}\n", result.output)
+
+
+@pytest.mark.parametrize(
+    ("ui", "app", "root", "detail"),
+    [
+        (
+            True,
+            None,
+            (302, b"", {"Location": "/apps/kpi/"}),
+            "ứng dụng mặc định kpi chưa được cài đặt",
+        ),
+        (
+            False,
+            "kpi",
+            (302, b"", {"Location": "/apps/kpi/"}),
+            "ứng dụng mặc định kpi không có giao diện",
+        ),
+        (True, "kpi", (404, b""), NOT_REDIRECTED.format(status=404)),
+    ],
+    ids=["chua-cai-dat", "khong-co-giao-dien", "chua-chay-up"],
+)
+def test_doctor_reports_default_app_that_root_cannot_reach(
+    home, cli, docker, gateway, ui, app, root, detail
+):
+    docker.services(SERVICES, HEALTHY)
+    if app:
+        installed(home, app, ui=ui)
+        gateway.routes[f"/apps/{app}/api/", False] = (200, b"{}")
+        gateway.routes[f"/apps/{app}/", False] = (200, b"<html>")
+    cli("init", "--home", home, "--default-app", "kpi")
+    gateway.routes["/", False] = root
+
+    result = cli("doctor", "--home", home)
+
+    assert result.exit_code == 1
+    assert re.search(rf"LỖI +Địa chỉ gốc +{re.escape(detail)}\n", result.output)
+
+
+def test_doctor_reports_default_app_that_is_not_an_app_name(home, cli, docker, gateway):
+    docker.services(SERVICES, HEALTHY)
+    with (home / ".env").open("a", encoding="utf-8") as env:
+        env.write("SAIGONOS_DEFAULT_APP=KPI\n")
+
+    result = cli("doctor", "--home", home)
+
+    assert result.exit_code == 1
+    assert "SAIGONOS_DEFAULT_APP có giá trị không phải tên ứng dụng: KPI" in result.output
+
+
+def test_doctor_has_no_line_for_root_without_default_app(home, cli, docker, gateway):
+    docker.services(SERVICES, HEALTHY)
+    cli("init", "--home", home, "--default-app", "")
+
+    result = cli("doctor", "--home", home)
+
+    assert result.exit_code == 0, result.output
+    assert "Địa chỉ gốc" not in result.output
+    assert "/" not in gateway.requests
+
+
+def test_doctor_reports_default_app_with_unreadable_manifest(home, cli, docker, gateway):
+    docker.services(SERVICES, HEALTHY)
+    (home / "apps" / "kpi").mkdir(parents=True)
+    (home / "apps" / "kpi" / "saigonos-app.json").write_text("[]", encoding="utf-8")
+    cli("init", "--home", home, "--default-app", "kpi")
+
+    result = cli("doctor", "--home", home)
+
+    assert result.exit_code == 1
+    assert "không đọc được bản khai báo của ứng dụng mặc định kpi" in result.output
+
+
+def test_doctor_reports_unreachable_gateway_for_default_app(tmp_path, cli, docker, closed_url):
+    home = tmp_path / "home"
+    cli("init", "--home", home, "--url", closed_url, "--default-app", "kpi")
+    docker.services(SERVICES, HEALTHY)
+    installed(home, "kpi", ui=True)
+
+    result = cli("doctor", "--home", home)
+
+    assert re.search(rf"Địa chỉ gốc +không kết nối được tới {closed_url}", result.output)
 
 
 @pytest.mark.parametrize(
