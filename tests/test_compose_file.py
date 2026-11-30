@@ -189,9 +189,6 @@ def test_apisix_waits_for_coraza_and_reads_it_read_only():
     assert sorted(holders) == ["apisix", "waf"]
 
 
-HEAVY = ("apisix", "clamav", "keycloak", "operaton")
-
-
 @pytest.mark.parametrize("name", list(services()))
 def test_service_on_docker_network_ignores_search_domain_of_host(name):
     lines = services()[name]
@@ -200,10 +197,9 @@ def test_service_on_docker_network_ignores_search_domain_of_host(name):
     assert lines.count("dns_search: .") == int(own_network)
 
 
-def test_heavy_services_have_ten_minutes_to_start_and_are_checked_every_few_seconds():
-    periods = {name: setting(name, "start_period") for name in LONG_RUNNING}
-
-    assert sorted(name for name, period in periods.items() if period == "600s") == list(HEAVY)
+def test_services_have_ten_minutes_to_start_and_thirty_seconds_to_answer_each_check():
+    assert {setting(name, "start_period") for name in LONG_RUNNING} == {"600s"}
+    assert {setting(name, "timeout") for name in LONG_RUNNING} == {"30s"}
     assert {setting(name, "start_interval") for name in LONG_RUNNING} <= {"2s", "3s"}
 
 

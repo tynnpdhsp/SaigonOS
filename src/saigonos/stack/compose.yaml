@@ -40,9 +40,9 @@ services:
     healthcheck:
       test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=postgres", "--dbname=saigonos"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   keycloak:
@@ -76,7 +76,7 @@ services:
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /auth/health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '^HTTP/1.1 200' <&3"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
       start_period: 600s
       start_interval: 3s
@@ -97,9 +97,9 @@ services:
     healthcheck:
       test: ["CMD", "etcdctl", "endpoint", "health"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   waf:
@@ -157,7 +157,7 @@ services:
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/7085 && printf 'GET /status/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '^HTTP/1.1 200' <&3"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
       start_period: 600s
       start_interval: 2s
@@ -206,9 +206,9 @@ services:
     healthcheck:
       test: ["CMD", "/opa", "eval", "--fail", "http.send({\"method\": \"GET\", \"url\": \"http://127.0.0.1:8181/health\"}).status_code = 200"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   routes:
@@ -361,9 +361,9 @@ services:
     healthcheck:
       test: ["CMD", "postgrest", "--ready"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   seaweedfs:
@@ -402,9 +402,9 @@ services:
     healthcheck:
       test: ["CMD", "sh", "/config/healthcheck.sh"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   clamav:
@@ -423,7 +423,7 @@ services:
     healthcheck:
       test: ["CMD", "clamdcheck.sh"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
       start_period: 600s
       start_interval: 2s
@@ -446,9 +446,9 @@ services:
     healthcheck:
       test: ["CMD", "pidof", "freshclam"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   core:
@@ -509,9 +509,9 @@ services:
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   operaton:
@@ -541,7 +541,7 @@ services:
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://127.0.0.1:8080/operaton/health"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
       start_period: 600s
       start_interval: 3s
@@ -593,9 +593,9 @@ services:
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/health"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   caddy:
@@ -617,9 +617,9 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:$$CADDY_HTTP_PORT/"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   socket-proxy:
@@ -654,9 +654,9 @@ services:
     healthcheck:
       test: ["CMD", "/healthcheck"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   exporter:
@@ -679,9 +679,9 @@ services:
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9100/health', timeout=3)"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   prometheus:
@@ -722,9 +722,9 @@ services:
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   loki-probe:
@@ -759,9 +759,9 @@ services:
     healthcheck:
       test: ["CMD", "/probe/busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3100/ready"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   alloy:
@@ -793,9 +793,9 @@ services:
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/12345 && printf 'GET /-/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '^HTTP/1.1 200' <&3"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   grafana:
@@ -854,9 +854,9 @@ services:
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/grafana/api/health"]
       interval: 30s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 600s
       start_interval: 2s
 
   backup:
