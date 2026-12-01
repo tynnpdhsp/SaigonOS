@@ -7,6 +7,7 @@ Các quy tắc sau áp dụng cho giao diện:
 
 - Địa chỉ không khớp file nào và không có phần mở rộng trả về file `index.html`. Nhờ đó, ứng dụng một trang (single-page application) tự xử lý các địa chỉ như `/apps/phong-may/don/12`. Địa chỉ có phần mở rộng mà không khớp file nào nhận mã 404.
 - File `index.html` không được cache. Các file khác được cache nhưng trình duyệt phải hỏi lại service `core` trước mỗi lần dùng.
+- File HTML, CSS, JavaScript, JSON, SVG và WebAssembly từ 1 KB trở lên được nén gzip khi trình duyệt chấp nhận gzip, kèm header `Vary: Accept-Encoding`. Service `core` giữ bản nén của 64 file dùng gần nhất trong bộ nhớ, nên mỗi phiên bản của file chỉ nén một lần.
 - Mỗi trả lời có các header `Content-Security-Policy`, `X-Content-Type-Options: nosniff` và `Referrer-Policy: same-origin`. Chính sách `Content-Security-Policy` chỉ cho trang tải script, ảnh, font và gọi API từ chính địa chỉ của hệ thống. Script viết trực tiếp trong file HTML không chạy, nên mọi script phải nằm trong file `.js` riêng.
 - File và thư mục có tên bắt đầu bằng dấu chấm, symlink và địa chỉ có `..` không được phục vụ.
 - Ứng dụng chưa cài đặt nhận mã 404, kể cả khi thư mục đã được chép vào thư mục `apps`.
