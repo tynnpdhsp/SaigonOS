@@ -5,7 +5,7 @@
   "accessTokenLifespan": 60,
   "bruteForceProtected": true,
   "internationalizationEnabled": true,
-  "supportedLocales": ["vi", "en"],
+  "supportedLocales": ["vi"],
   "defaultLocale": "vi",
   "roles": {
     "realm": [
