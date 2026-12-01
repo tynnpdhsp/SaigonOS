@@ -7,6 +7,13 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.4.1] - 2026-12-01
+
+### Sửa
+
+- Trang đăng nhập và trang tài khoản của Keycloak luôn hiện tiếng Việt. Trước đây realm `saigonos` hỗ trợ cả tiếng Anh, nên trình duyệt đặt tiếng Anh lên đầu nhận trang tiếng Anh. Realm của bản cài đặt cũ còn hai ngôn ngữ mặc định được đặt chỉ còn tiếng Việt ở lần chạy `saigonos up` đầu tiên. Realm mà quản trị viên đã đổi ngôn ngữ được giữ nguyên.
+- Service `core` nén gzip các file HTML, CSS, JavaScript, JSON, SVG và WebAssembly từ 1 KB trở lên của giao diện ứng dụng khi trình duyệt chấp nhận gzip. Trước đây các file này được gửi nguyên, ví dụ file JavaScript 1,5 MB của một ứng dụng nay còn khoảng 470 KB khi tải về.
+
 ## [1.4.0] - 2026-11-30
 
 ### Thêm
@@ -433,7 +440,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.4.0...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.1
 [1.4.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.0
 [1.3.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.3.0
 [1.2.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.2.0
