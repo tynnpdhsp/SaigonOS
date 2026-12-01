@@ -115,6 +115,9 @@ local OPERATON_STEPS = {
     },
 }
 local SECURITY_MARK = "saigonos.security"
+local LANGUAGE_MARK = "saigonos.language"
+local LANGUAGE = "vi"
+local OLD_LANGUAGES = { LANGUAGE, "en" }
 local EVENTS_KEPT = 365 * 24 * 3600
 local PASSWORD_POLICY = "length(8) and upperCase(1) and lowerCase(1) and digits(1) "
     .. "and specialChars(1) and notUsername and forceExpiredPasswordChange(90)"
@@ -277,6 +280,43 @@ local function secure_realm()
         print(message)
     end
     return #messages > 0
+end
+
+local function same_items(list, wanted)
+    if type(list) ~= "table" or #list ~= #wanted then
+        return false
+    end
+    local seen = {}
+    for _, item in ipairs(list) do
+        seen[item] = true
+    end
+    for _, item in ipairs(wanted) do
+        if not seen[item] then
+            return false
+        end
+    end
+    return true
+end
+
+local function set_language()
+    local realm = call("GET", REALM)
+    local attributes = realm.attributes or {}
+    if attributes[LANGUAGE_MARK] == "1" then
+        return false
+    end
+    local older = realm.internationalizationEnabled == true
+        and realm.defaultLocale == LANGUAGE
+        and same_items(realm.supportedLocales, OLD_LANGUAGES)
+    attributes[LANGUAGE_MARK] = "1"
+    local changes = { attributes = attributes }
+    if older then
+        changes.supportedLocales = { LANGUAGE }
+    end
+    call("PUT", REALM, changes)
+    if older then
+        print("Đã đặt tiếng Việt là ngôn ngữ duy nhất của realm " .. REALM)
+    end
+    return older
 end
 
 local function add_attribute()
@@ -660,6 +700,7 @@ end
 log_in()
 secure_master()
 local changed = secure_realm()
+changed = set_language() or changed
 changed = add_attribute() or changed
 local scope = find_scope(SCOPE)
 changed = add_mapper(scope) or changed

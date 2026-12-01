@@ -11,6 +11,8 @@ Thiết lập mới của realm được thêm vào script [`setup-realm.lua`](h
 
 Chính sách mật khẩu, giới hạn đăng nhập sai và việc lưu sự kiện là ngoại lệ của quy tắc đầu tiên. Script chỉ đặt nhóm thiết lập này một lần, rồi ghi thuộc tính `saigonos.security` với giá trị `1` vào realm. Ở các lần chạy sau, script không kiểm tra nhóm này nữa. Nhờ đó, quản trị viên đổi hay tắt được các thiết lập này, như ở trang [Mật khẩu, đăng nhập sai và sự kiện đăng nhập](../admin/login-security.md).
 
+Ngôn ngữ của realm cũng được đặt một lần như vậy, với thuộc tính `saigonos.language`. Realm tạo bằng phiên bản trước 1.4.1 còn hai ngôn ngữ mặc định `vi` và `en`, nên Keycloak hiện tiếng Anh cho trình duyệt đặt tiếng Anh lên đầu. Script đặt realm này chỉ còn `vi`. Realm mà quản trị viên đã đổi ngôn ngữ trước đó được giữ nguyên.
+
 Mỗi thiết lập mới cần một integration test. Kiểm thử xóa thiết lập khỏi realm, chạy `saigonos up` rồi kiểm tra thiết lập đã được thêm lại. Cách này giả lập một realm được tạo từ phiên bản cũ.
 
 Script cũng cập nhật realm master. Keycloak tự tạo realm này khi khởi động lần đầu, nên mọi thiết lập của realm master đều nằm trong script. Riêng Frontend URL của realm master luôn được đặt theo giá trị `SAIGONOS_KEYCLOAK_PORT` trong file `.env`, kể cả khi quản trị viên đã sửa giá trị này. Sau khi đổi Frontend URL, script đăng nhập lại. Access token cũ mang địa chỉ cũ trong claim `iss` nên bị Keycloak từ chối.

@@ -17,3 +17,9 @@ Lõi đặt các giá trị này ở lần chạy `saigonos up` đầu tiên t�
 Mật khẩu không đạt chính sách bị từ chối, cả khi người dùng tự đổi lẫn khi quản trị viên đặt bằng Admin Console hay lệnh `kcadm.sh`. Đăng nhập sai liên tiếp quá nhanh, cách nhau dưới 1 giây, cũng làm tài khoản bị khóa tạm 1 phút. Để mở khóa sớm, trong Admin Console chọn Users, chọn người dùng rồi tắt Temporarily locked.
 
 Sự kiện đăng nhập ghi các lần đăng nhập, đăng xuất và đăng nhập lỗi của mọi người dùng, cùng các lần đổi mật khẩu hay cài đặt OTP. Sự kiện quản trị ghi mọi thay đổi người dùng, role, client và thiết lập của realm qua Admin Console hay Admin REST API. Mật khẩu không được ghi vào sự kiện. Để xem, trong Admin Console chọn Events, rồi chọn thẻ User events hoặc Admin events.
+
+## Ngôn ngữ
+
+Realm `saigonos` chỉ hỗ trợ tiếng Việt. Do đó, trang đăng nhập và trang tài khoản của Keycloak hiện tiếng Việt với mọi ngôn ngữ của trình duyệt. Realm tạo bằng phiên bản trước 1.4.1 còn hỗ trợ cả tiếng Anh, nên trình duyệt đặt tiếng Anh lên đầu nhận trang tiếng Anh. Lõi đặt realm này chỉ còn tiếng Việt ở lần chạy `saigonos up` đầu tiên từ phiên bản 1.4.1. Realm mà quản trị viên đã đổi ngôn ngữ trước đó được giữ nguyên.
+
+Để thêm ngôn ngữ, trong Admin Console chọn Realm settings, thẻ Localization, rồi thêm vào Supported locales. Sau lần đặt trên, lõi không đổi lại thiết lập này.

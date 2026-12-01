@@ -44,6 +44,7 @@ REFERENCES = {
     "saigonos browser optional otp": "otp",
 }
 ENVIRONMENT = re.compile(r'<script id="environment" type="application/json">(.*?)</script>', re.S)
+HTML_LANGUAGE = re.compile(r'<html[^>]*\slang="([^"]+)"')
 WAF_BLOCKED = "Tường lửa ứng dụng web đã chặn lời gọi này vì có dấu hiệu tấn công."
 WAF_TOO_BIG = "Nội dung của lời gọi lớn hơn 1 MB nên tường lửa ứng dụng web không kiểm tra được."
 SQL_INJECTION = "/api/?id=1%27%20OR%201%3D1--"
@@ -635,6 +636,68 @@ def test_realm_service_sets_security_once_and_keeps_changes_of_administrator(sta
     assert added == SECURITY_LINES
     assert restored == (EXPECTED, str(YEAR), "1")
     assert kept == EXPECTED | {"failureFactor": 10, "eventsEnabled": False}
+    assert stack.logs("realm").splitlines()[-1] == "Realm saigonos không cần thay đổi"
+
+
+def realm_languages(stack):
+    realm = json.loads(stack.admin("GET", "").body)
+    mark = realm.get("attributes", {}).get("saigonos.language")
+    return sorted(realm["supportedLocales"]), realm["defaultLocale"], mark
+
+
+@pytest.mark.parametrize(
+    "language",
+    ["en-US,en;q=0.9", "fr-FR,fr;q=0.9,en;q=0.8", "vi-VN,vi;q=0.9,en;q=0.8"],
+    ids=["tieng-anh", "tieng-phap", "tieng-viet"],
+)
+def test_login_and_account_pages_are_vietnamese_for_any_browser_language(stack, language):
+    account = f"{stack.url}{REALM_PATH}/account/"
+    verifier = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(verifier.encode()).digest()
+    query = urlencode(
+        {
+            "client_id": "account-console",
+            "redirect_uri": account,
+            "response_type": "code",
+            "scope": "openid",
+            "code_challenge": base64.urlsafe_b64encode(digest).rstrip(b"=").decode(),
+            "code_challenge_method": "S256",
+        }
+    )
+    headers = {"Accept-Language": language}
+
+    login = stack.call(
+        "GET", f"{stack.url}{REALM_PATH}/protocol/openid-connect/auth?{query}", headers=headers
+    )
+    page = stack.call("GET", account, headers=headers)
+
+    assert login.status == 200, login.headers.get("Location")
+    assert HTML_LANGUAGE.search(login.body.decode())[1] == "vi"
+    assert page.status == 200
+    assert HTML_LANGUAGE.search(page.body.decode())[1] == "vi"
+    assert json.loads(ENVIRONMENT.search(page.body.decode())[1])["locale"] == "vi"
+
+
+def test_realm_service_sets_vietnamese_once_and_keeps_change_of_administrator(stack):
+    realm = json.loads(stack.admin("GET", "").body)
+    attributes = realm["attributes"] | {"saigonos.language": "0"}
+    older = {"attributes": attributes, "supportedLocales": ["vi", "en"]}
+    assert stack.admin("PUT", "", older).status == 204
+    try:
+        first = stack.up()
+        added = stack.logs("realm").splitlines()[-1]
+        restored = realm_languages(stack)
+        assert stack.admin("PUT", "", {"supportedLocales": ["vi", "en"]}).status == 204
+        second = stack.up()
+        kept = realm_languages(stack)
+    finally:
+        stack.admin("PUT", "", {"supportedLocales": ["vi"]})
+
+    assert first.returncode == 0, first.stderr
+    assert second.returncode == 0, second.stderr
+    assert added == "Đã đặt tiếng Việt là ngôn ngữ duy nhất của realm saigonos"
+    assert restored == (["vi"], "vi", "1")
+    assert kept == (["en", "vi"], "vi", "1")
     assert stack.logs("realm").splitlines()[-1] == "Realm saigonos không cần thay đổi"
 
 

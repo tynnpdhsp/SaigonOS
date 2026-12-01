@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import base64
 import copy
+import gzip
 import json
 import secrets
 import shutil
@@ -156,8 +157,9 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA {schema} TO {schema}_user;
 """
 PAGE = '<!doctype html><title>Ghi chú</title><script src="app.js"></script>\n'
 SCRIPT = "console.log('ghi chú');\n"
+LARGE_SCRIPT = "console.log('ghi chú số', 12);\n" * 200
 UI = {"index.html": PAGE, "app.js": SCRIPT, "css/site.css": "body { margin: 0; }\n"}
-UI |= {".bi-mat": "không phục vụ\n"}
+UI |= {".bi-mat": "không phục vụ\n", "thu-vien.js": LARGE_SCRIPT}
 REFUSED_FILES = {
     "doc-ung-dung-khac": "SELECT * FROM {other}.notes;",
     "doc-audit-log": "SELECT * FROM core.audit_log;",
@@ -1570,6 +1572,22 @@ def test_ui_of_app_is_served_with_security_headers(stack, with_ui):
     assert (deep.status, deep.body.decode()) == (200, PAGE)
     assert (missing.status, hidden.status) == (404, 404)
     assert (bare.status, bare.headers["Location"]) == (308, f"/apps/{with_ui.name}/")
+
+
+def test_large_ui_file_is_gzipped_through_gateway(stack, with_ui):
+    accepted = {"Accept-Encoding": "gzip, deflate, br, zstd"}
+
+    zipped = app_call(stack, "GET", with_ui.name, "thu-vien.js", headers=accepted)
+    plain = app_call(stack, "GET", with_ui.name, "thu-vien.js")
+
+    assert zipped.status == 200
+    assert zipped.headers["Content-Encoding"] == "gzip"
+    assert zipped.headers["Vary"] == "Accept-Encoding"
+    assert len(zipped.body) < len(LARGE_SCRIPT.encode()) // 10
+    assert gzip.decompress(zipped.body).decode() == LARGE_SCRIPT
+    assert plain.status == 200
+    assert plain.headers["Content-Encoding"] is None
+    assert plain.body.decode() == LARGE_SCRIPT
 
 
 @pytest.mark.parametrize(
