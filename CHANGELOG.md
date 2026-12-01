@@ -13,6 +13,7 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 - Trang đăng nhập và trang tài khoản của Keycloak luôn hiện tiếng Việt. Trước đây realm `saigonos` hỗ trợ cả tiếng Anh, nên trình duyệt đặt tiếng Anh lên đầu nhận trang tiếng Anh. Realm của bản cài đặt cũ còn hai ngôn ngữ mặc định được đặt chỉ còn tiếng Việt ở lần chạy `saigonos up` đầu tiên. Realm mà quản trị viên đã đổi ngôn ngữ được giữ nguyên.
 - Service `core` nén gzip các file HTML, CSS, JavaScript, JSON, SVG và WebAssembly từ 1 KB trở lên của giao diện ứng dụng khi trình duyệt chấp nhận gzip. Trước đây các file này được gửi nguyên, ví dụ file JavaScript 1,5 MB của một ứng dụng nay còn khoảng 470 KB khi tải về.
+- Service `waf` thử tải plugin `coraza-proxy-wasm` tối đa 5 lần. Trước đây một lỗi tạm thời của GitHub khi tải file làm lệnh `saigonos up` thất bại.
 
 ## [1.4.0] - 2026-11-30
 

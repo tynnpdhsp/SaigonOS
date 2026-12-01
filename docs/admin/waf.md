@@ -3,7 +3,7 @@
 
 API Gateway chạy tường lửa ứng dụng web (WAF) [Coraza](https://coraza.io/) với bộ luật [OWASP Core Rule Set](https://coreruleset.org/) (CRS) 4.14.0. Tường lửa kiểm tra lời gọi tới `/api`, `/apps` và `/core` trước khi lời gọi được chuyển tới service phía sau. Lời gọi có dấu hiệu tấn công, ví dụ SQL injection, XSS hoặc path traversal, bị chặn ngay tại API Gateway.
 
-Ở lần khởi động đầu tiên, service `waf` tải plugin `coraza-proxy-wasm` 0.6.0 và kiểm tra mã băm SHA-256 của plugin. Khi không tải được hoặc mã băm không khớp, lệnh `saigonos up` báo lỗi ở service `waf`.
+Ở lần khởi động đầu tiên, service `waf` tải plugin `coraza-proxy-wasm` 0.6.0 và kiểm tra mã băm SHA-256 của plugin. Khi tải lỗi, service thử lại tối đa 5 lần trong khoảng 1 phút. Khi vẫn không tải được hoặc mã băm không khớp, lệnh `saigonos up` báo lỗi ở service `waf`.
 
 ## Phạm vi kiểm tra
 
