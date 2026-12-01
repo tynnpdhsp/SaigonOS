@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import gzip
 import os
 from contextlib import asynccontextmanager
 
@@ -6,11 +7,14 @@ import asyncpg
 import pytest
 from fastapi.testclient import TestClient
 
+from saigonos_core import ui as ui_module
 from saigonos_core.main import create_app
 from saigonos_core.ui import FIND, POLICY
 
 INDEX = "<!doctype html><title>Nghỉ phép</title>\n"
 SCRIPT = "console.log('nghỉ phép');\n"
+LARGE = "console.log('đơn nghỉ phép số', 12);\n" * 200
+LARGE_PATH = "/apps/nghi-phep/thu-vien.js"
 MANIFEST = '{"name": "nghi-phep"}'
 
 
@@ -56,6 +60,8 @@ def apps(tmp_path):
     (ui / "con" / "sau").mkdir(parents=True)
     (ui / "index.html").write_text(INDEX, encoding="utf-8")
     (ui / "app.js").write_text(SCRIPT, encoding="utf-8")
+    (ui / "thu-vien.js").write_text(LARGE, encoding="utf-8")
+    (ui / "anh-lon.png").write_bytes(b"\x89PNG" + bytes(4000))
     (ui / "css" / "site.css").write_text("body { margin: 0; }\n")
     (ui / "LOGO.PNG").write_bytes(b"\x89PNG")
     (ui / "du-lieu.bin").write_bytes(b"\x00\x01")
@@ -142,6 +148,90 @@ def test_changed_file_gets_new_tag(client, apps):
 
     assert reply.status_code == 200
     assert reply.headers["ETag"] != first
+
+
+@pytest.mark.parametrize(
+    "accepted",
+    ["gzip", "gzip, deflate, br, zstd", "br;q=1.0, gzip;q=0.8", "*", "identity, *;q=0.5"],
+)
+def test_large_text_file_is_sent_gzipped_when_browser_accepts_it(client, accepted):
+    reply = client.get(LARGE_PATH, headers={"Accept-Encoding": accepted})
+
+    assert (reply.status_code, reply.content) == (200, LARGE.encode())
+    assert reply.headers["Content-Encoding"] == "gzip"
+    assert reply.headers["Vary"] == "Accept-Encoding"
+    assert reply.headers["ETag"].endswith('-gzip"')
+    assert int(reply.headers["Content-Length"]) < len(LARGE.encode()) // 10
+    assert reply.headers["Content-Type"] == "text/javascript; charset=utf-8"
+    assert_secured(reply)
+
+
+@pytest.mark.parametrize("accepted", ["", "identity", "br, zstd", "gzip;q=0", "*;q=0", "gzip;q=x"])
+def test_large_text_file_is_sent_plain_when_gzip_is_not_accepted(client, accepted):
+    reply = client.get(LARGE_PATH, headers={"Accept-Encoding": accepted})
+
+    assert (reply.status_code, reply.content) == (200, LARGE.encode())
+    assert "Content-Encoding" not in reply.headers
+    assert reply.headers["Vary"] == "Accept-Encoding"
+    assert not reply.headers["ETag"].endswith('-gzip"')
+    assert int(reply.headers["Content-Length"]) == len(LARGE.encode())
+
+
+@pytest.mark.parametrize("path", ["app.js", "anh-lon.png"], ids=["file-nho", "anh"])
+def test_small_file_and_image_are_not_gzipped(client, path):
+    reply = client.get(f"/apps/nghi-phep/{path}", headers={"Accept-Encoding": "gzip"})
+
+    assert reply.status_code == 200
+    assert "Content-Encoding" not in reply.headers
+    assert "Vary" not in reply.headers
+
+
+def test_gzipped_and_plain_copies_have_their_own_tags(client):
+    zipped = client.get(LARGE_PATH, headers={"Accept-Encoding": "gzip"})
+    plain = client.get(LARGE_PATH, headers={"Accept-Encoding": "identity"})
+
+    same = client.get(
+        LARGE_PATH, headers={"Accept-Encoding": "gzip", "If-None-Match": zipped.headers["ETag"]}
+    )
+    other = client.get(
+        LARGE_PATH, headers={"Accept-Encoding": "gzip", "If-None-Match": plain.headers["ETag"]}
+    )
+
+    assert zipped.headers["ETag"] != plain.headers["ETag"]
+    assert (same.status_code, same.content) == (304, b"")
+    assert same.headers["Vary"] == "Accept-Encoding"
+    assert other.status_code == 200
+    assert other.headers["Content-Encoding"] == "gzip"
+
+
+def test_file_is_compressed_once_until_it_changes(client, apps, monkeypatch):
+    sizes = []
+    compress = gzip.compress
+
+    def counted(data, **options):
+        sizes.append(len(data))
+        return compress(data, **options)
+
+    ui_module.PACKED.clear()
+    monkeypatch.setattr(gzip, "compress", counted)
+    replies = [client.get(LARGE_PATH, headers={"Accept-Encoding": "gzip"}) for _ in range(3)]
+    newer = LARGE + "// bản mới\n"
+    (apps / "nghi-phep" / "web" / "dist" / "thu-vien.js").write_text(newer, encoding="utf-8")
+    changed = client.get(LARGE_PATH, headers={"Accept-Encoding": "gzip"})
+
+    assert [reply.content for reply in replies] == [LARGE.encode()] * 3
+    assert changed.content == newer.encode()
+    assert sizes == [len(LARGE.encode()), len(newer.encode())]
+
+
+def test_cache_keeps_only_the_latest_files(client, apps):
+    ui_module.PACKED.clear()
+    folder = apps / "nghi-phep" / "web" / "dist"
+    for number in range(ui_module.PACKED_FILES + 5):
+        (folder / f"goi-{number}.js").write_text(LARGE + f"// {number}\n", encoding="utf-8")
+        client.get(f"/apps/nghi-phep/goi-{number}.js", headers={"Accept-Encoding": "gzip"})
+
+    assert len(ui_module.PACKED) == ui_module.PACKED_FILES
 
 
 @pytest.mark.parametrize("path", ["don/12", "don/", "css", "con/sau/"])
