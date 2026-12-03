@@ -14,15 +14,28 @@ from saigonos_core.manifest import Manifest
 from saigonos_core.operaton import USER, message_of
 
 TIMEOUT = 30
+DELETE_TIMEOUT = 300
 SOURCE = "app:{name}"
 DEPLOYED = "Đã triển khai file {file}: quy trình {key}, phiên bản {version}."
 SUSPENDED = "Đã tạm dừng quy trình {key} trên Operaton."
 ACTIVATED = "Đã chạy lại quy trình {key} trên Operaton."
+DELETING = (
+    "Đang xóa {count} bản triển khai của ứng dụng trên Operaton. "
+    "Ứng dụng có nhiều quy trình thì việc này có thể mất vài phút."
+)
 DELETED = "Đã xóa {count} bản triển khai của ứng dụng trên Operaton."
+STILL_DELETING = (
+    "Operaton chưa xóa xong bản triển khai {name} sau {seconds} giây và có thể vẫn đang xóa. "
+    "Route, client, role và dữ liệu của ứng dụng chưa bị xóa. Hãy chạy lại lệnh sau vài phút."
+)
 REFUSED = (
     "Operaton từ chối tài khoản core. Hãy kiểm tra giá trị CORE_OPERATON_PASSWORD "
     "trong file .env. Sau mỗi lần đăng nhập sai, Operaton tạm khóa tài khoản này."
 )
+
+
+class OperatonTimeout(ApplyError):
+    pass
 
 
 class Operaton:
@@ -35,18 +48,24 @@ class Operaton:
         self.timeout = timeout
 
     def call(
-        self, method: str, path: str, body: bytes | None = None, content_type: str | None = None
+        self,
+        method: str,
+        path: str,
+        body: bytes | None = None,
+        content_type: str | None = None,
+        timeout: float | None = None,
     ) -> tuple[int, Any]:
         headers = {"Accept": "application/json", "Authorization": self.authorization}
         if content_type is not None:
             headers["Content-Type"] = content_type
-        connection = HTTPConnection(self.host, self.port, timeout=self.timeout)
+        connection = HTTPConnection(self.host, self.port, timeout=timeout or self.timeout)
         try:
             connection.request(method, f"{self.base}{path}", body, headers)
             response = connection.getresponse()
             content = response.read()
         except (OSError, HTTPException) as error:
-            raise ApplyError(
+            kind = OperatonTimeout if isinstance(error, TimeoutError) else ApplyError
+            raise kind(
                 f"Không kết nối được REST API của Operaton: {error}. "
                 "Hãy khởi động hệ thống bằng lệnh saigonos up rồi chạy lại."
             ) from error
@@ -153,13 +172,30 @@ def activate_processes(operaton: Operaton, app: str, say: Callable[[str], None])
     return set_suspended(operaton, app, False, say)
 
 
-def delete_processes(operaton: Operaton, app: str, say: Callable[[str], None]) -> bool:
+def delete_deployment(
+    operaton: Operaton, app: str, deployment: dict[str, Any], timeout: float
+) -> None:
+    path = f"/deployment/{quote(deployment['id'], safe='')}?cascade=true"
+    try:
+        status, data = operaton.call("DELETE", path, timeout=timeout)
+    except OperatonTimeout:
+        if any(item["id"] == deployment["id"] for item in listed(operaton, "/deployment", app)):
+            raise ApplyError(
+                STILL_DELETING.format(name=deployment["name"], seconds=f"{timeout:g}")
+            ) from None
+        return
+    if status not in (204, 404):
+        raise failure(f"Operaton không xóa được bản triển khai {deployment['name']}", data)
+
+
+def delete_processes(
+    operaton: Operaton, app: str, say: Callable[[str], None], timeout: float = DELETE_TIMEOUT
+) -> bool:
     deployments = listed(operaton, "/deployment", app)
+    if not deployments:
+        return False
+    say(DELETING.format(count=len(deployments)))
     for deployment in deployments:
-        path = f"/deployment/{quote(deployment['id'], safe='')}?cascade=true"
-        status, data = operaton.call("DELETE", path)
-        if status not in (204, 404):
-            raise failure(f"Operaton không xóa được bản triển khai {deployment['name']}", data)
-    if deployments:
-        say(DELETED.format(count=len(deployments)))
-    return bool(deployments)
+        delete_deployment(operaton, app, deployment, timeout)
+    say(DELETED.format(count=len(deployments)))
+    return True
