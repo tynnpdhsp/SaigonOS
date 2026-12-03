@@ -64,3 +64,5 @@ Hồ dữ liệu có 6 file. Mã băm của mọi file khớp với phả hệ.
 ## Hẹn giờ
 
 Service `core` chạy việc lưu trữ và chốt số liệu một phút sau khi khởi động, rồi mỗi giờ một lần. Lệnh `saigonos lake run` chạy ngay hai việc này. Khi hẹn giờ đang chạy, lệnh chờ lần chạy đó xong rồi mới chạy. Lệnh kết thúc với mã thoát 1 khi dữ liệu không đạt luật chất lượng hoặc khi có lỗi. Các metrics của hồ được trình bày ở trang [Giám sát](monitoring.md#metrics).
+
+Lệnh `saigonos doctor` kiểm tra thư viện DuckDB có chạy được trong service `core` hay không, ở dòng "Hồ dữ liệu". Trên CPU x86-64 không có tập lệnh AVX2, thư viện này dừng ngay khi nạp, nên mọi việc của hồ đều không chạy.
