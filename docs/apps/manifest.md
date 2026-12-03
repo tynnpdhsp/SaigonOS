@@ -132,7 +132,7 @@ docker compose run --rm apps apply phong-may
 saigonos remove phong-may
 ```
 
-Lệnh gỡ route, client và giao diện của ứng dụng, tạm dừng các quy trình của ứng dụng, rồi xóa bản chép trong thư mục `apps`. Schema, dữ liệu, các role và việc gán role cho người dùng được giữ lại. Khi cài đặt lại, ứng dụng dùng tiếp dữ liệu cũ, các file SQL đã chạy không chạy lại và các quy trình đã tạm dừng được chạy lại.
+Lệnh tạm dừng các quy trình của ứng dụng, gỡ route, client và giao diện của ứng dụng, rồi xóa bản chép trong thư mục `apps`. Schema, dữ liệu, các role và việc gán role cho người dùng được giữ lại. Khi cài đặt lại, ứng dụng dùng tiếp dữ liệu cũ, các file SQL đã chạy không chạy lại và các quy trình đã tạm dừng được chạy lại.
 
 Để xóa hẳn ứng dụng cùng schema, dữ liệu, role, thông báo, hàng đợi gửi tin, các lời gọi tới service bên ngoài đã ghi, các bản triển khai và lịch sử quy trình trên Operaton, thêm tùy chọn `--purge`:
 
@@ -141,6 +141,8 @@ saigonos remove phong-may --purge
 ```
 
 Lệnh hỏi lại và chỉ xóa khi người dùng gõ đúng tên ứng dụng. Tùy chọn `--yes` bỏ qua câu hỏi này. Audit log của các bảng của ứng dụng được giữ lại.
+
+Lệnh xóa các bản triển khai trên Operaton trước rồi mới xóa các phần khác. Ứng dụng có nhiều quy trình đang chạy thì Operaton có thể mất vài phút để xóa. Lệnh chờ tối đa 5 phút cho mỗi bản triển khai. Nếu Operaton chưa xóa xong, lệnh dừng và báo lỗi, route, client, role và dữ liệu của ứng dụng vẫn còn nguyên. Khi đó, chạy lại lệnh sau vài phút.
 
 Khi gỡ bằng Docker Compose, bản chép trong thư mục `apps` được xóa bằng tay:
 
