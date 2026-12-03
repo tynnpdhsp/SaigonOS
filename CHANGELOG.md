@@ -7,6 +7,19 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.4.2] - 2026-12-04
+
+### Thêm
+
+- Trang `docs/roadmap.md` ghi các việc dự kiến làm sau.
+
+### Sửa
+
+- Lệnh `saigonos remove --purge` xóa các bản triển khai của ứng dụng trên Operaton trước, rồi mới gỡ route, client, role và dữ liệu. Lệnh chờ Operaton tối đa 5 phút cho mỗi bản triển khai. Khi hết thời gian, lệnh kiểm tra lại và làm tiếp nếu Operaton đã xóa xong. Trước đây lệnh chỉ chờ 30 giây và gỡ route, client, role trước. Khi ứng dụng có nhiều quy trình đang chạy, lệnh dừng giữa chừng, giao diện của ứng dụng không vào được còn schema vẫn còn, tới khi chạy lại lệnh. Lệnh `saigonos remove` không có `--purge` cũng tạm dừng quy trình trước rồi mới gỡ các phần khác.
+- API Gateway đóng kết nối nhàn rỗi tới các service phía sau sau 20 giây, còn service `core` giữ kết nối nhàn rỗi 75 giây. Trước đây API Gateway giữ kết nối 60 giây còn service `core` đóng sau 5 giây, nên thỉnh thoảng API Gateway gửi lời gọi vào kết nối vừa bị đóng và trả về lỗi 502. Centrifugo, PostgREST và Operaton đóng kết nối nhàn rỗi sau 30 đến 60 giây, nên cũng có thể gặp lỗi này.
+- Lệnh `saigonos doctor` có thêm dòng "Hồ dữ liệu". Dòng này báo lỗi khi thư viện DuckDB không chạy được trong service `core`, ví dụ trên CPU x86-64 không có tập lệnh AVX2. Trước đây lệnh vẫn báo bình thường dù việc của hồ dữ liệu dừng ngay mỗi lần chạy. Trang cài đặt ghi thêm yêu cầu CPU có AVX2.
+- Service `core` trả về mã 503 kèm header `Retry-After: 5` khi chưa mở được kết nối tới cơ sở dữ liệu hay service phía sau, ví dụ lúc máy chủ quá tải. Trước đây lời gọi nhận mã 500, nên ứng dụng không biết có nên gọi lại hay không.
+
 ## [1.4.1] - 2026-12-01
 
 ### Sửa
@@ -441,7 +454,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.4.1...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.4.2...HEAD
+[1.4.2]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.2
 [1.4.1]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.1
 [1.4.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.0
 [1.3.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.3.0
