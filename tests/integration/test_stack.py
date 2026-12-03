@@ -237,6 +237,108 @@ def test_apisix_runs_one_worker_per_cpu_up_to_four(stack):
     assert len(found.stdout.split()) == min(cpus, 4), found.stderr
 
 
+IDLE_PATHS = {
+    "core": "/health",
+    "postgrest": "/",
+    "operaton": "/operaton/engine-rest/version",
+    "keycloak": "/auth/realms/saigonos/.well-known/openid-configuration",
+    "centrifugo": "/health",
+    "grafana": "/api/health",
+}
+IDLE_PROBE = """
+import json, socket, sys, threading
+
+targets, wait = json.loads(sys.argv[1]), float(sys.argv[2])
+found = {}
+
+
+def reply(sock):
+    data = b""
+    while b"\\r\\n\\r\\n" not in data:
+        chunk = sock.recv(65536)
+        if not chunk:
+            return False
+        data += chunk
+    head, _, body = data.partition(b"\\r\\n\\r\\n")
+    fields = dict(
+        line.split(":", 1) for line in head.decode("latin-1").lower().split("\\r\\n")[1:]
+    )
+    if "content-length" in fields:
+        left = int(fields["content-length"]) - len(body)
+        while left > 0:
+            chunk = sock.recv(65536)
+            if not chunk:
+                return False
+            left -= len(chunk)
+    else:
+        while not body.endswith(b"0\\r\\n\\r\\n"):
+            chunk = sock.recv(65536)
+            if not chunk:
+                return False
+            body += chunk
+    return True
+
+
+def probe(node, path):
+    host, port = node.split(":")
+    with socket.create_connection((host, int(port)), timeout=10) as sock:
+        request = f"GET {path} HTTP/1.1\\r\\nHost: {host}\\r\\nConnection: keep-alive\\r\\n\\r\\n"
+        sock.sendall(request.encode())
+        if not reply(sock):
+            found[node] = "closed before reply"
+            return
+        sock.settimeout(wait)
+        try:
+            found[node] = "closed" if not sock.recv(1) else "data"
+        except TimeoutError:
+            found[node] = "open"
+
+
+threads = [threading.Thread(target=probe, args=item) for item in targets.items()]
+for thread in threads:
+    thread.start()
+for thread in threads:
+    thread.join()
+print(json.dumps(found))
+"""
+
+
+def test_every_upstream_keeps_idle_connection_longer_than_gateway(stack):
+    routes = (stack.home / "config" / "apisix" / "routes").glob("*.json")
+    nodes = {
+        node
+        for path in routes
+        for node in json.loads(path.read_text(encoding="utf-8"))
+        .get("upstream", {})
+        .get("nodes", {})
+    }
+    running = set(stack.compose("ps", "--services", "--status", "running").split())
+    targets = {
+        node: IDLE_PATHS[node.split(":")[0]] for node in nodes if node.split(":")[0] in running
+    }
+    config = stack.exec("apisix", "cat", "/usr/local/apisix/conf/nginx.conf").stdout
+    idle = re.search(r"upstream apisix_backend \{[^}]*?keepalive_timeout (\d+)s;", config)
+    image = stack.inspect(stack.container("core"), "{{.Config.Image}}")
+    network = f"container:{stack.container('apisix')}"
+
+    assert idle is not None and int(idle[1]) == 20
+    assert {"core:8000", "postgrest:3000", "operaton:8080", "centrifugo:8000"} <= set(targets)
+    result = stack.run_docker(
+        "run",
+        "--rm",
+        "--network",
+        network,
+        "--entrypoint",
+        "python",
+        image,
+        "-c",
+        IDLE_PROBE,
+        json.dumps(targets),
+        str(int(idle[1]) + 5),
+    )
+    assert json.loads(result.stdout) == dict.fromkeys(targets, "open")
+
+
 def test_keycloak_starts_from_built_image_without_building_again(stack):
     logs = stack.logs("keycloak")
 
