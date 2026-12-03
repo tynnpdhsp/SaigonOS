@@ -43,6 +43,7 @@ Repo SaigonOS gồm lõi và một ứng dụng mẫu quản lý việc đặt p
 
 - [Lệnh saigonos](reference/cli.md)
 - [Tài liệu API](reference/api.md)
+- [Lộ trình](roadmap.md)
 
 ## Phát triển lõi
 
