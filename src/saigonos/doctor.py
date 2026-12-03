@@ -47,6 +47,10 @@ TARGETS_POLL = 2
 MONITORING_NAME = "Giám sát"
 NETWORKS_NAME = "Dải mạng của service bên ngoài"
 DEFAULT_APP_NAME = "Địa chỉ gốc"
+LAKE_NAME = "Hồ dữ liệu"
+LAKE_PROBE = ("exec", "-T", "core", "python", "-c", "import duckdb")
+ILLEGAL_INSTRUCTION = 132
+CPU_INFO = Path("/proc/cpuinfo")
 CADDY_ROOT_CERTIFICATE = "/data/caddy/pki/authorities/local/root.crt"
 TIMEOUT = 5
 STOPPED_STATES = {
@@ -437,6 +441,29 @@ def default_app_checks(home: Path, url: str, certificate: str | None = None) -> 
     return [Check(DEFAULT_APP_NAME, *state)]
 
 
+def has_avx2(cpu_info: Path = CPU_INFO) -> bool | None:
+    try:
+        lines = cpu_info.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    flags = [line.split(":", 1)[1].split() for line in lines if line.startswith("flags")]
+    return any("avx2" in found for found in flags) if flags else None
+
+
+def lake_state(code: int, avx2: bool | None) -> tuple[bool, str]:
+    if code == 0:
+        return True, "thư viện DuckDB chạy được trong service core"
+    if code == ILLEGAL_INSTRUCTION and avx2 is False:
+        return False, "việc của hồ dữ liệu không chạy được vì CPU của máy không có tập lệnh AVX2"
+    return False, (f"việc của hồ dữ liệu không chạy được, thư viện DuckDB dừng với mã thoát {code}")
+
+
+def lake_checks(home: Path, services: list[Check]) -> list[Check]:
+    if not any(check.name == "core" and check.ok for check in services):
+        return []
+    return [Check(LAKE_NAME, *lake_state(compose.exit_code(home, *LAKE_PROBE), has_avx2()))]
+
+
 def service_key_checks(home: Path) -> list[Check]:
     env = parse_env(read_env_lines(home))
     loaded = loaded_keys(home)
@@ -493,11 +520,13 @@ def run_checks(home: Path, url: str) -> list[Check]:
     gateway = gateway_checks(url, certificate, waf_mode)
     if any(check.name == GRAFANA for check in services):
         gateway.append(monitoring_check(home, url, certificate))
+    lake = lake_checks(home, services)
     apps = app_checks(home, url, certificate)
     default_app = default_app_checks(home, url, certificate)
     return [
         *services,
         *gateway,
+        *lake,
         *apps,
         *default_app,
         *service_key_checks(home),

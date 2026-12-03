@@ -14,6 +14,8 @@ from saigonos.doctor import (
     core_state,
     default_app_state,
     gateway_checks,
+    has_avx2,
+    lake_state,
     login_state,
     monitoring_state,
     operaton_state,
@@ -895,4 +897,75 @@ def test_doctor_skips_monitoring_when_grafana_is_not_in_compose(home, cli, docke
     result = cli("doctor", "--home", home)
 
     assert "Giám sát" not in result.output
+    assert not any(" exec " in call for call in docker.calls)
+
+
+CORE_SERVICE = {"core": {"restart": "unless-stopped"}}
+LAKE_PROBE = "compose exec -T core python -c import duckdb"
+LAKE_OK = "thư viện DuckDB chạy được trong service core"
+NO_AVX2 = "việc của hồ dữ liệu không chạy được vì CPU của máy không có tập lệnh AVX2"
+
+
+@pytest.mark.parametrize(
+    ("code", "avx2", "ok", "detail"),
+    [
+        (0, True, True, LAKE_OK),
+        (0, None, True, LAKE_OK),
+        (132, False, False, NO_AVX2),
+        (
+            132,
+            True,
+            False,
+            "việc của hồ dữ liệu không chạy được, thư viện DuckDB dừng với mã thoát 132",
+        ),
+        (
+            1,
+            False,
+            False,
+            "việc của hồ dữ liệu không chạy được, thư viện DuckDB dừng với mã thoát 1",
+        ),
+    ],
+    ids=["chay-duoc", "khong-doc-duoc-cpu", "thieu-avx2", "loi-khac-co-avx2", "loi-khac"],
+)
+def test_lake_state_names_missing_avx2_only_when_cpu_lacks_it(code, avx2, ok, detail):
+    assert lake_state(code, avx2) == (ok, detail)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("processor\t: 0\nflags\t\t: fpu sse4_2 avx avx2 bmi2\n", True),
+        ("processor\t: 0\nflags\t\t: fpu sse4_2 avx\nflags\t\t: fpu sse4_2 avx\n", False),
+        ("processor\t: 0\nFeatures\t: fp asimd aes\n", None),
+    ],
+    ids=["co-avx2", "khong-co-avx2", "cpu-arm"],
+)
+def test_has_avx2_reads_flags_of_cpu(tmp_path, text, expected):
+    cpu_info = tmp_path / "cpuinfo"
+    cpu_info.write_text(text, encoding="utf-8")
+
+    assert has_avx2(cpu_info) is expected
+    assert has_avx2(tmp_path / "khong-co") is None
+
+
+def test_doctor_checks_lake_inside_running_core(home, cli, docker, gateway, monkeypatch):
+    running = {"Service": "core", "State": "running", "Health": "healthy", "ExitCode": 0}
+    docker.services(SERVICES | CORE_SERVICE, [*HEALTHY, running])
+    docker.reply("exec", code=132)
+    monkeypatch.setattr(doctor, "has_avx2", lambda: False)
+
+    result = cli("doctor", "--home", home)
+
+    assert result.exit_code == 1
+    assert f"LỖI            Hồ dữ liệu    {NO_AVX2}\n" in result.output
+    assert f"{home.resolve()}: {LAKE_PROBE}" in docker.calls
+
+
+def test_doctor_skips_lake_while_core_is_not_running(home, cli, docker, gateway):
+    stopped = {"Service": "core", "State": "exited", "Health": "", "ExitCode": 1}
+    docker.services(SERVICES | CORE_SERVICE, [*HEALTHY, stopped])
+
+    result = cli("doctor", "--home", home)
+
+    assert "Hồ dữ liệu" not in result.output
     assert not any(" exec " in call for call in docker.calls)

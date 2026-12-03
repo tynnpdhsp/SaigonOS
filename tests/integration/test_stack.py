@@ -199,6 +199,8 @@ def test_doctor_reports_working_stack(stack):
     assert "Hệ thống hoạt động bình thường." in result.stdout
     assert re.search(r"^BÌNH THƯỜNG +opa +đang chạy$", result.stdout, re.MULTILINE)
     assert re.search(r"^BÌNH THƯỜNG +policies +đã chạy xong$", result.stdout, re.MULTILINE)
+    lake = r"^BÌNH THƯỜNG +Hồ dữ liệu +thư viện DuckDB chạy được trong service core$"
+    assert re.search(lake, result.stdout, re.MULTILINE)
 
 
 def test_postgres_uses_time_zone_of_system(stack):
