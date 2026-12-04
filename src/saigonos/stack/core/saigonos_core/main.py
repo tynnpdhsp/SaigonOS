@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from typing import Any
 
+import asyncpg
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -59,6 +60,14 @@ SMTP_VARIABLES = (
     "SMTP_FROM_NAME",
 )
 KEY_PREFIX = "APP_KEY_"
+BUSY = "Hệ thống đang bận hoặc chưa sẵn sàng. Hãy thử lại sau ít giây."
+RETRY_AFTER = "5"
+OUT_OF_REACH = (
+    OSError,
+    asyncpg.PostgresConnectionError,
+    asyncpg.TooManyConnectionsError,
+    asyncpg.CannotConnectNowError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -152,6 +161,11 @@ async def invalid_request(request: Request, error: RequestValidationError) -> JS
         {name: value for name, value in item.items() if name != "input"} for item in error.errors()
     ]
     return JSONResponse({"detail": jsonable_encoder(errors)}, status_code=422)
+
+
+async def out_of_reach(request: Request, error: Exception) -> JSONResponse:
+    logger.warning("Lời gọi %s %s chưa chạy được: %r", request.method, request.url.path, error)
+    return JSONResponse({"detail": BUSY}, status_code=503, headers={"Retry-After": RETRY_AFTER})
 
 
 @router.get("/health", summary="Trạng thái của service", responses=UNAVAILABLE)
@@ -279,6 +293,8 @@ def create_app(
     app.state.apps_folder = ui.APPS
     app.state.outbound = outbound or Outbound(settings.app_keys, networks)
     app.add_exception_handler(RequestValidationError, invalid_request)
+    for kind in OUT_OF_REACH:
+        app.add_exception_handler(kind, out_of_reach)
     app.include_router(router)
     app.include_router(files.router)
     app.include_router(external.router)

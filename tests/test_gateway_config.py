@@ -189,6 +189,17 @@ def test_core_route_waits_longer_than_core_waits_for_external_service():
     assert route["upstream"]["timeout"]["read"] > REPLY_TIMEOUT
 
 
+def test_gateway_closes_idle_upstream_connections_before_core_does():
+    gateway = re.search(r"\n    upstream:\n      keepalive_timeout: (\d+)s\n", CONFIG)
+    dockerfile = (files("saigonos") / "stack" / "core" / "Dockerfile").read_text(encoding="utf-8")
+    command = json.loads(dockerfile.split("\nCMD ", 1)[1])
+    core = int(command[command.index("--timeout-keep-alive") + 1])
+
+    assert gateway is not None
+    assert int(gateway[1]) == 20
+    assert core > int(gateway[1])
+
+
 def test_waf_and_opa_mark_the_requests_they_refuse():
     policies = files("saigonos") / "stack" / "config" / "opa"
 

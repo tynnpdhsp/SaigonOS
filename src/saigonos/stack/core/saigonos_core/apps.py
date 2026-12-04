@@ -255,10 +255,10 @@ def remove(name: str, purge: bool, yes: bool) -> int:
         if purge and not yes and not confirmed(name):
             return 1
         check_operaton(services.operaton)
-        changed = remove_gateway(services.apisix, name, print)
-        changed = remove_keycloak(services.keycloak, name, purge, print) or changed
         processes = delete_processes if purge else suspend_processes
-        changed = processes(services.operaton, name, print) or changed
+        changed = processes(services.operaton, name, print)
+        changed = remove_gateway(services.apisix, name, print) or changed
+        changed = remove_keycloak(services.keycloak, name, purge, print) or changed
         changed = asyncio.run(remove_database(name, purge, print)) or changed
     except ApplyError as error:
         print(error)

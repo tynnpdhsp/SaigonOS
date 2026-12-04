@@ -22,6 +22,8 @@ Service `core` cung cấp các API mà PostgREST không đảm nhận, ví dụ 
 
 Service `core` tự kiểm tra lại chữ ký, issuer, thời hạn, loại token và realm role `authenticated` của access token. Service chỉ nhận access token, không nhận ID token. Mỗi truy vấn chạy với role và nội dung access token của người gọi, giống PostgREST. Do đó, chính sách Row-Level Security (RLS) của các bảng áp dụng như nhau ở cả hai nơi.
 
+Khi chưa mở được kết nối tới cơ sở dữ liệu hay một service phía sau, ví dụ lúc máy chủ quá tải, service `core` trả về mã 503 kèm header `Retry-After: 5`. Ứng dụng nên chờ số giây trong header này rồi gọi lại.
+
 ## Mã lỗi
 
 Lỗi riêng của lõi có dạng lỗi của PostgREST, với mã bắt đầu bằng `SGN`:

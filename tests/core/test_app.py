@@ -6,6 +6,7 @@ from dataclasses import replace
 from importlib.metadata import version
 from ipaddress import ip_network
 
+import asyncpg
 import pytest
 from fastapi.testclient import TestClient
 
@@ -13,7 +14,7 @@ import saigonos_core
 from saigonos_core.clamav import ClamAV
 from saigonos_core.deliveries import EMAIL, TELEGRAM
 from saigonos_core.downloads import DownloadLinks
-from saigonos_core.main import ME, create_app
+from saigonos_core.main import BUSY, ME, create_app
 from saigonos_core.realtime import SubscriptionTokens
 from saigonos_core.storage import Storage
 
@@ -32,6 +33,7 @@ class FakeConnection:
 class FakeDatabase:
     def __init__(self):
         self.up = True
+        self.refused = None
         self.state = "chưa mở"
         self.callers = []
         self.queries = []
@@ -48,6 +50,8 @@ class FakeDatabase:
 
     @asynccontextmanager
     async def session(self, caller):
+        if self.refused is not None:
+            raise self.refused
         self.callers.append(caller)
         yield FakeConnection(self)
 
@@ -116,6 +120,45 @@ def test_health_follows_database(client, database):
     assert (healthy.status_code, healthy.json()) == (200, {"status": "ok"})
     assert broken.status_code == 503
     assert broken.json() == {"detail": "Không kết nối được cơ sở dữ liệu"}
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        TimeoutError(),
+        ConnectionRefusedError(111, "Connection refused"),
+        socket.gaierror(-2, "Name or service not known"),
+        asyncpg.TooManyConnectionsError("sorry, too many clients already"),
+        asyncpg.CannotConnectNowError("the database system is starting up"),
+        asyncpg.ConnectionDoesNotExistError("connection was closed in the middle of operation"),
+    ],
+    ids=[
+        "het-gio",
+        "bi-tu-choi",
+        "khong-thay-may",
+        "qua-so-ket-noi",
+        "dang-khoi-dong",
+        "mat-ket-noi",
+    ],
+)
+def test_database_out_of_reach_gives_503_with_time_to_retry(client, database, realm, error):
+    database.refused = error
+
+    reply = client.get("/me", headers=bearer(realm.token()))
+
+    assert reply.status_code == 503
+    assert reply.headers["Retry-After"] == "5"
+    assert reply.json() == {"detail": BUSY}
+
+
+def test_other_database_errors_still_give_500(settings, database, scans, steps, deliveries, realm):
+    database.refused = asyncpg.InsufficientPrivilegeError("permission denied for table x")
+    app = create_app(settings, database, scans=scans, steps=steps, deliveries=deliveries)
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        reply = client.get("/me", headers=bearer(realm.token()))
+
+    assert reply.status_code == 500
 
 
 def test_me_returns_what_database_sees_for_caller(client, database, realm):

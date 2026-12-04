@@ -29,6 +29,12 @@ def run(home: Path, *args: str) -> int:
     return subprocess.run(command(home, *args), cwd=home, check=False).returncode
 
 
+def exit_code(home: Path, *args: str) -> int:
+    return subprocess.run(
+        command(home, *args), cwd=home, check=False, capture_output=True
+    ).returncode
+
+
 def to_file(home: Path, target: Path, *args: str) -> None:
     with target.open("wb") as output:
         result = subprocess.run(

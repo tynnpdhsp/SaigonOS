@@ -447,9 +447,9 @@ def test_remove_takes_app_out_of_every_service_and_keeps_data(removal, capsys):
     assert apps.main(["remove", "don-tu"]) == 0
     assert removal.events == [
         "check operaton",
+        ("suspend", "don-tu"),
         ("gateway", "don-tu"),
         ("keycloak", "don-tu", False),
-        ("suspend", "don-tu"),
         ("database", "don-tu", False),
     ]
     assert capsys.readouterr().out == (
@@ -477,9 +477,9 @@ def test_purge_with_yes_deletes_everything(removal, capsys):
     assert apps.main(["remove", "don-tu", "--purge", "--yes"]) == 0
     assert removal.events == [
         "check operaton",
+        ("delete", "don-tu"),
         ("gateway", "don-tu"),
         ("keycloak", "don-tu", True),
-        ("delete", "don-tu"),
         ("database", "don-tu", True),
     ]
     assert capsys.readouterr().out.splitlines()[-1] == "Đã xóa hẳn ứng dụng don-tu."
@@ -528,6 +528,21 @@ def test_remove_reports_error_of_service(removal, capsys, monkeypatch):
 
     assert apps.main(["remove", "don-tu"]) == 1
     assert capsys.readouterr().out == "Operaton từ chối tài khoản core.\n"
+
+
+@pytest.mark.parametrize("purge", [False, True], ids=["go", "xoa-han"])
+def test_error_on_operaton_keeps_route_client_role_and_data(removal, capsys, monkeypatch, purge):
+    def unfinished(operaton, app, say):
+        removal.events.append(("operaton", app))
+        raise ApplyError("Operaton chưa xóa xong bản triển khai duyet.bpmn.")
+
+    monkeypatch.setattr(apps, "delete_processes" if purge else "suspend_processes", unfinished)
+
+    code = apps.main(["remove", "don-tu", *(["--purge", "--yes"] if purge else [])])
+
+    assert code == 1
+    assert removal.events == ["check operaton", ("operaton", "don-tu")]
+    assert capsys.readouterr().out == "Operaton chưa xóa xong bản triển khai duyet.bpmn.\n"
 
 
 @pytest.mark.parametrize("name", ["Don-Tu", "../x"], ids=["chu-hoa", "duong-dan"])

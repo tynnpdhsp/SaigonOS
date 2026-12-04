@@ -2159,7 +2159,10 @@ def test_removed_app_pauses_its_processes_until_it_is_installed_again(stack, tmp
     again = plug(stack, app)
 
     assert removed.returncode == 0, removed.stdout + removed.stderr
-    assert f"Đã tạm dừng quy trình {key} trên Operaton.\n" in removed.stdout
+    lines = removed.stdout.splitlines()
+    assert lines.index(f"Đã tạm dừng quy trình {key} trên Operaton.") < lines.index(
+        f"Đã gỡ route app-{name}."
+    )
     assert paused is True
     assert again.returncode == 0, again.stdout + again.stderr
     assert f"Đã chạy lại quy trình {key} trên Operaton.\n" in again.stdout
@@ -2193,6 +2196,10 @@ def test_purge_leaves_nothing_of_app(stack, tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"Đã xóa realm role {name}.nguoi-gui.\n" in result.stdout
     assert printed_last(result.stdout, f"Đã xóa hẳn ứng dụng {name}.\n")
+    lines = result.stdout.splitlines()
+    assert lines.index("Đã xóa 1 bản triển khai của ứng dụng trên Operaton.") < lines.index(
+        f"Đã gỡ route app-{name}."
+    )
     assert stack.sql(
         f"SELECT (SELECT count(*) FROM pg_namespace WHERE nspname = '{schema}'), "
         f"(SELECT count(*) FROM pg_roles WHERE rolname IN ('{schema}', '{schema}_user')), "

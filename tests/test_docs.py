@@ -12,7 +12,7 @@ import pytest
 from fastapi import HTTPException
 
 from saigonos.cli import main
-from saigonos.doctor import PROBES, WAF_NAME
+from saigonos.doctor import LAKE_NAME, PROBES, WAF_NAME
 from saigonos.home import (
     APISIX_INTERNAL_PORTS,
     DEFAULT_ADMIN_PORT,
@@ -178,7 +178,7 @@ def test_docs_options_exist_in_cli():
 
 def test_docs_shows_real_output_of_doctor(tmp_path, cli, docker, gateway):
     rows = [re.split(r" {2,}", row, maxsplit=2) for row in DOCTOR_SAMPLE.splitlines()[:-1]]
-    probes = [*(name for name, _ in PROBES), WAF_NAME]
+    probes = [*(name for name, _ in PROBES), WAF_NAME, LAKE_NAME]
     finished = {name: detail == "đã chạy xong" for _, name, detail in rows if name not in probes}
     docker.services(
         {name: {"restart": "no" if done else "unless-stopped"} for name, done in finished.items()},

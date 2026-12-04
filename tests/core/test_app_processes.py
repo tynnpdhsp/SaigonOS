@@ -2,6 +2,7 @@
 import base64
 import json
 import socket
+import time
 from email.parser import BytesParser
 from email.policy import default
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,8 +15,10 @@ from saigonos_core.app_database import ApplyError
 from saigonos_core.app_processes import (
     ACTIVATED,
     DELETED,
+    DELETING,
     DEPLOYED,
     REFUSED,
+    STILL_DELETING,
     SUSPENDED,
     Operaton,
     activate_processes,
@@ -40,7 +43,7 @@ CREATED = "/operaton/engine-rest/deployment/create"
 
 @pytest.fixture
 def server():
-    state = SimpleNamespace(requests=[], replies=[])
+    state = SimpleNamespace(requests=[], replies=[], delay={})
 
     class Handler(BaseHTTPRequestHandler):
         def answer(self):
@@ -48,11 +51,15 @@ def server():
             body = self.rfile.read(length)
             state.requests.append((self.command, self.path, self.headers, body))
             status, data = state.replies.pop(0) if state.replies else (200, {"version": "2.2.1"})
+            time.sleep(state.delay.get(self.command, 0))
             content = data if isinstance(data, bytes) else json.dumps(data).encode()
-            self.send_response(status)
-            self.send_header("Content-Length", str(len(content)))
-            self.end_headers()
-            self.wfile.write(content)
+            try:
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(content)))
+                self.end_headers()
+                self.wfile.write(content)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
 
         do_GET = do_POST = do_PUT = do_DELETE = answer
 
@@ -286,7 +293,7 @@ def test_delete_removes_deployments_of_app_with_cascade(server):
     changed = delete_processes(engine(server), "nghi-phep", said.append)
 
     assert changed is True
-    assert said == [DELETED.format(count=2)]
+    assert said == [DELETING.format(count=2), DELETED.format(count=2)]
     assert [(method, path) for method, path, *_ in server.requests[1:]] == [
         ("DELETE", "/operaton/engine-rest/deployment/trien-khai-1?cascade=true"),
         ("DELETE", "/operaton/engine-rest/deployment/trien-khai-2?cascade=true"),
@@ -328,3 +335,67 @@ def test_refused_deletion_stops_purge(server):
     assert str(error.value) == (
         "Operaton không xóa được bản triển khai duyet.bpmn: ENGINE-03028 Error."
     )
+
+
+DEPLOYMENT = {"id": "trien-khai-1", "name": "duyet.bpmn", "tenantId": "nghi-phep"}
+LISTED = "/operaton/engine-rest/deployment?tenantIdIn=nghi-phep"
+
+
+def test_deletion_waits_longer_than_other_calls(server):
+    server.replies += [(200, [DEPLOYMENT]), (204, b"")]
+    server.delay["DELETE"] = 0.6
+    said = []
+
+    changed = delete_processes(
+        Operaton(server.url, "x", timeout=0.2), "nghi-phep", said.append, timeout=3
+    )
+
+    assert changed is True
+    assert said == [DELETING.format(count=1), DELETED.format(count=1)]
+
+
+def test_deletion_finished_by_operaton_after_timeout_counts_as_done(server):
+    server.replies += [(200, [DEPLOYMENT]), (204, b""), (200, [])]
+    server.delay["DELETE"] = 1
+    said = []
+
+    changed = delete_processes(engine(server), "nghi-phep", said.append, timeout=0.2)
+
+    assert changed is True
+    assert said == [DELETING.format(count=1), DELETED.format(count=1)]
+    assert [(method, path) for method, path, *_ in server.requests] == [
+        ("GET", LISTED),
+        ("DELETE", "/operaton/engine-rest/deployment/trien-khai-1?cascade=true"),
+        ("GET", LISTED),
+    ]
+
+
+def test_deployment_still_listed_after_timeout_stops_purge(server):
+    server.replies += [(200, [DEPLOYMENT]), (204, b""), (200, [DEPLOYMENT])]
+    server.delay["DELETE"] = 1
+    said = []
+
+    with pytest.raises(ApplyError) as error:
+        delete_processes(engine(server), "nghi-phep", said.append, timeout=0.2)
+
+    assert str(error.value) == STILL_DELETING.format(name="duyet.bpmn", seconds="0.2")
+    assert said == [DELETING.format(count=1)]
+
+
+def test_other_errors_during_deletion_are_not_checked_again(server, monkeypatch):
+    server.replies.append((200, [DEPLOYMENT]))
+    operaton = engine(server)
+    calls = operaton.call
+
+    def refused(method, path, *details, **options):
+        if method == "DELETE":
+            raise ApplyError("Không kết nối được REST API của Operaton: refused.")
+        return calls(method, path, *details, **options)
+
+    monkeypatch.setattr(operaton, "call", refused)
+
+    with pytest.raises(ApplyError) as error:
+        delete_processes(operaton, "nghi-phep", print, timeout=0.2)
+
+    assert str(error.value) == "Không kết nối được REST API của Operaton: refused."
+    assert len(server.requests) == 1

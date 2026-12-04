@@ -9,6 +9,7 @@ Trang này trình bày cách cài đặt SaigonOS trên một máy Linux và cá
 - Python 3.11 trở lên. Ubuntu 22.04 chỉ có Python 3.10, nên cần cài Miniforge như bước 1.
 - Docker Engine 25.0 trở lên, Docker Compose 2.20.2 trở lên và Docker Buildx. Tài khoản cài đặt chạy được lệnh `docker` mà không cần `sudo`.
 - Git và kết nối Internet.
+- CPU x86-64 có tập lệnh AVX2, vì thư viện DuckDB của [hồ dữ liệu](admin/data-lake.md) cần tập lệnh này. Lệnh `grep -c avx2 /proc/cpuinfo` in ra số lớn hơn 0 khi CPU có AVX2. Trên CPU không có AVX2, các phần khác vẫn chạy, chỉ hồ dữ liệu không chạy và lệnh `saigonos doctor` báo lỗi ở dòng "Hồ dữ liệu".
 - 4 GB RAM, hoặc 5 GB khi bật giám sát. Máy có 2 GB RAM cần thêm ít nhất 2 GB swap.
 - 6 GB dung lượng ổ cứng còn trống, chưa tính các file được tải lên. Khi bật giám sát, cần thêm khoảng 5,6 GB.
 
@@ -113,6 +114,7 @@ BÌNH THƯỜNG    Core API      service core trả lời, access token không h
 BÌNH THƯỜNG    Operaton      Operaton chuyển tới trang đăng nhập, REST của Operaton bị chặn
 BÌNH THƯỜNG    Centrifugo    Centrifugo nhận kết nối WebSocket, API của Centrifugo bị chặn
 BÌNH THƯỜNG    Tường lửa     API Gateway chặn lời gọi có dấu hiệu tấn công
+BÌNH THƯỜNG    Hồ dữ liệu    thư viện DuckDB chạy được trong service core
 Hệ thống hoạt động bình thường.
 ```
 
