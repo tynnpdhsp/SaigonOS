@@ -118,6 +118,9 @@ local SECURITY_MARK = "saigonos.security"
 local LANGUAGE_MARK = "saigonos.language"
 local LANGUAGE = "vi"
 local OLD_LANGUAGES = { LANGUAGE, "en" }
+local THEME_MARK = "saigonos.theme"
+local THEME = "saigonos"
+local THEME_SETTINGS = { "loginTheme", "accountTheme", "adminTheme" }
 local EVENTS_KEPT = 365 * 24 * 3600
 local PASSWORD_POLICY = "length(8) and upperCase(1) and lowerCase(1) and digits(1) "
     .. "and specialChars(1) and notUsername and forceExpiredPasswordChange(90)"
@@ -317,6 +320,28 @@ local function set_language()
         print("Đã đặt tiếng Việt là ngôn ngữ duy nhất của realm " .. REALM)
     end
     return older
+end
+
+local function set_theme()
+    local realm = call("GET", REALM)
+    local attributes = realm.attributes or {}
+    if attributes[THEME_MARK] == "1" then
+        return false
+    end
+    attributes[THEME_MARK] = "1"
+    local changes = { attributes = attributes }
+    local changed = false
+    for _, setting in ipairs(THEME_SETTINGS) do
+        if unset(realm[setting]) then
+            changes[setting] = THEME
+            changed = true
+        end
+    end
+    call("PUT", REALM, changes)
+    if changed then
+        print("Đã đặt theme " .. THEME .. " có font tiếng Việt cho realm " .. REALM)
+    end
+    return changed
 end
 
 local function add_attribute()
@@ -701,6 +726,7 @@ log_in()
 secure_master()
 local changed = secure_realm()
 changed = set_language() or changed
+changed = set_theme() or changed
 changed = add_attribute() or changed
 local scope = find_scope(SCOPE)
 changed = add_mapper(scope) or changed

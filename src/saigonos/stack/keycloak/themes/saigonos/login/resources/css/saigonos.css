@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+@import url("../../../common/saigonos/css/saigonos.css");
+
+#kc-page-title {
+  font-size: var(--pf-v5-global--FontSize--2xl);
+  text-wrap: balance;
+}

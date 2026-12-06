@@ -227,13 +227,45 @@ def test_keycloak_is_built_once_so_new_container_starts_without_building():
     assert "build: ./keycloak" in keycloak
     assert "pull_policy: build" in keycloak
     assert 'command: ["start", "--optimized", "--import-realm"]' in keycloak
-    assert len(bases) == 2
-    assert len(set(bases)) == 1
+    keycloak_bases = [base for base in bases if base.startswith("quay.io/keycloak/keycloak:")]
+    assert len(keycloak_bases) == 2
+    assert len(set(keycloak_bases)) == 1
     assert "RUN /opt/keycloak/bin/kc.sh build\n" in dockerfile
     assert "COPY --from=build /opt/keycloak/ /opt/keycloak/\n" in dockerfile
     for option in (*options, "KC_METRICS_ENABLED=true"):
         assert option in dockerfile
         assert not any(line.startswith(f"{option.split('=')[0]}:") for line in keycloak)
+
+
+def test_keycloak_theme_only_changes_font_downloaded_with_pinned_hash():
+    stack = files("saigonos") / "stack"
+    dockerfile = (stack / "keycloak" / "Dockerfile").read_text("utf-8")
+    core = (stack / "core" / "Dockerfile").read_text("utf-8")
+    themes = stack / "keycloak" / "themes" / "saigonos"
+    shared = (themes / "common" / "resources" / "css" / "saigonos.css").read_text("utf-8")
+    realm = json.loads((stack / "config" / "keycloak" / "realm.json").read_text("utf-8"))
+    target = "/opt/keycloak/themes/saigonos/common/resources/fonts/be-vietnam-pro/"
+
+    assert re.search(r"^ARG BE_VIETNAM_PRO_VERSION=\d+\.\d+\.\d+$", dockerfile, re.MULTILINE)
+    assert re.search(r"^ARG BE_VIETNAM_PRO_SHA256=[0-9a-f]{64}$", dockerfile, re.MULTILINE)
+    assert "sha256sum -c -" in dockerfile
+    assert f"COPY --from=font /font/ {target}\n" in dockerfile
+    assert re.findall(r"^FROM (\S+) AS font$", dockerfile, re.MULTILINE) == re.findall(
+        r"^FROM (\S+)$", core, re.MULTILINE
+    )
+    assert '"Be Vietnam Pro"' in shared
+    for kind, parent in (
+        ("login", "keycloak.v2"),
+        ("account", "keycloak.v3"),
+        ("admin", "keycloak.v2"),
+    ):
+        properties = (themes / kind / "theme.properties").read_text("utf-8")
+        css = (themes / kind / "resources" / "css" / "saigonos.css").read_text("utf-8")
+        assert f"parent={parent}\n" in properties
+        assert "css/saigonos.css" in properties
+        assert '@import url("../../../common/saigonos/css/saigonos.css");' in css
+    assert {realm[key] for key in ("loginTheme", "accountTheme", "adminTheme")} == {"saigonos"}
+    assert (realm["supportedLocales"], realm["defaultLocale"]) == (["vi"], "vi")
 
 
 def test_only_apisix_shares_internal_network_with_opa():

@@ -7,6 +7,9 @@
   "internationalizationEnabled": true,
   "supportedLocales": ["vi"],
   "defaultLocale": "vi",
+  "loginTheme": "saigonos",
+  "accountTheme": "saigonos",
+  "adminTheme": "saigonos",
   "roles": {
     "realm": [
       {

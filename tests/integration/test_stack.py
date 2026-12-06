@@ -6,7 +6,7 @@ import json
 import re
 import secrets
 import time
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
 import pytest
 
@@ -45,6 +45,7 @@ REFERENCES = {
 }
 ENVIRONMENT = re.compile(r'<script id="environment" type="application/json">(.*?)</script>', re.S)
 HTML_LANGUAGE = re.compile(r'<html[^>]*\slang="([^"]+)"')
+THEME_SETTINGS = ("loginTheme", "accountTheme", "adminTheme")
 WAF_BLOCKED = "Tường lửa ứng dụng web đã chặn lời gọi này vì có dấu hiệu tấn công."
 WAF_TOO_BIG = "Nội dung của lời gọi lớn hơn 1 MB nên tường lửa ứng dụng web không kiểm tra được."
 SQL_INJECTION = "/api/?id=1%27%20OR%201%3D1--"
@@ -749,6 +750,24 @@ def realm_languages(stack):
     return sorted(realm["supportedLocales"]), realm["defaultLocale"], mark
 
 
+def login_page(stack, headers):
+    verifier = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(verifier.encode()).digest()
+    query = urlencode(
+        {
+            "client_id": "account-console",
+            "redirect_uri": f"{stack.url}{REALM_PATH}/account/",
+            "response_type": "code",
+            "scope": "openid",
+            "code_challenge": base64.urlsafe_b64encode(digest).rstrip(b"=").decode(),
+            "code_challenge_method": "S256",
+        }
+    )
+    return stack.call(
+        "GET", f"{stack.url}{REALM_PATH}/protocol/openid-connect/auth?{query}", headers=headers
+    )
+
+
 @pytest.mark.parametrize(
     "language",
     ["en-US,en;q=0.9", "fr-FR,fr;q=0.9,en;q=0.8", "vi-VN,vi;q=0.9,en;q=0.8"],
@@ -756,23 +775,9 @@ def realm_languages(stack):
 )
 def test_login_and_account_pages_are_vietnamese_for_any_browser_language(stack, language):
     account = f"{stack.url}{REALM_PATH}/account/"
-    verifier = secrets.token_urlsafe(32)
-    digest = hashlib.sha256(verifier.encode()).digest()
-    query = urlencode(
-        {
-            "client_id": "account-console",
-            "redirect_uri": account,
-            "response_type": "code",
-            "scope": "openid",
-            "code_challenge": base64.urlsafe_b64encode(digest).rstrip(b"=").decode(),
-            "code_challenge_method": "S256",
-        }
-    )
     headers = {"Accept-Language": language}
 
-    login = stack.call(
-        "GET", f"{stack.url}{REALM_PATH}/protocol/openid-connect/auth?{query}", headers=headers
-    )
+    login = login_page(stack, headers)
     page = stack.call("GET", account, headers=headers)
 
     assert login.status == 200, login.headers.get("Location")
@@ -802,6 +807,52 @@ def test_realm_service_sets_vietnamese_once_and_keeps_change_of_administrator(st
     assert added == "Đã đặt tiếng Việt là ngôn ngữ duy nhất của realm saigonos"
     assert restored == (["vi"], "vi", "1")
     assert kept == (["en", "vi"], "vi", "1")
+    assert stack.logs("realm").splitlines()[-1] == "Realm saigonos không cần thay đổi"
+
+
+def test_login_page_loads_vietnamese_font_of_saigonos_theme(stack):
+    login = login_page(stack, {})
+    stylesheet = re.search(r'href="([^"]*/login/saigonos/css/saigonos\.css)"', login.body.decode())
+    page_css = urljoin(stack.url, stylesheet[1])
+    shared_css = urljoin(page_css, "../../../common/saigonos/css/saigonos.css")
+    font_css = urljoin(shared_css, "../fonts/be-vietnam-pro/400.css")
+    font = urljoin(font_css, "files/be-vietnam-pro-vietnamese-400-normal.woff2")
+
+    replies = {url: stack.call("GET", url) for url in (page_css, shared_css, font_css, font)}
+
+    assert login.status == 200
+    assert {url: reply.status for url, reply in replies.items()} == dict.fromkeys(replies, 200)
+    assert '"Be Vietnam Pro"' in replies[shared_css].body.decode()
+    assert "U+1EA0-1EF9" in replies[font_css].body.decode()
+    assert replies[font].body[:4] == b"wOF2"
+
+
+def realm_themes(stack):
+    realm = json.loads(stack.admin("GET", "").body)
+    mark = realm.get("attributes", {}).get("saigonos.theme")
+    return [realm.get(setting) for setting in THEME_SETTINGS], mark
+
+
+def test_realm_service_sets_theme_once_and_keeps_change_of_administrator(stack):
+    realm = json.loads(stack.admin("GET", "").body)
+    attributes = realm["attributes"] | {"saigonos.theme": "0"}
+    older = {"attributes": attributes} | dict.fromkeys(THEME_SETTINGS, "")
+    assert stack.admin("PUT", "", older).status == 204
+    try:
+        first = stack.up()
+        added = stack.logs("realm").splitlines()[-1]
+        restored = realm_themes(stack)
+        assert stack.admin("PUT", "", {"loginTheme": "keycloak.v2"}).status == 204
+        second = stack.up()
+        kept = realm_themes(stack)
+    finally:
+        stack.admin("PUT", "", dict.fromkeys(THEME_SETTINGS, "saigonos"))
+
+    assert first.returncode == 0, first.stderr
+    assert second.returncode == 0, second.stderr
+    assert added == "Đã đặt theme saigonos có font tiếng Việt cho realm saigonos"
+    assert restored == (["saigonos", "saigonos", "saigonos"], "1")
+    assert kept == (["keycloak.v2", "saigonos", "saigonos"], "1")
     assert stack.logs("realm").splitlines()[-1] == "Realm saigonos không cần thay đổi"
 
 

@@ -18,9 +18,10 @@ LOCK_FILE = ROOT / "requirements.txt"
 DEV_LOCK_FILE = ROOT / "requirements-dev.txt"
 CORE_LOCK_FILE = ROOT / "src" / "saigonos" / "stack" / "core" / "requirements.txt"
 STACK_FILE = ROOT / "src" / "saigonos" / "stack" / "compose.yaml"
+KEYCLOAK_DOCKERFILE = ROOT / "src" / "saigonos" / "stack" / "keycloak" / "Dockerfile"
 DOCKERFILES = (
     ROOT / "src" / "saigonos" / "stack" / "core" / "Dockerfile",
-    ROOT / "src" / "saigonos" / "stack" / "keycloak" / "Dockerfile",
+    KEYCLOAK_DOCKERFILE,
 )
 TABLE_FILE = ROOT / "DEPENDENCIES.md"
 
@@ -42,6 +43,7 @@ IMAGE_LICENSES = {
     "PostgreSQL",
     "Python-2.0.1",
 }
+FONT_LICENSES = {"OFL-1.1"}
 VERIFIED_LICENSES = {
     "duckdb": "MIT",
     "h11": "MIT",
@@ -140,7 +142,7 @@ IMAGES = {
     ),
     "python:3.14.10-slim-trixie": Image(
         "Python-2.0.1",
-        "Làm base image của service `core`",
+        "Làm base image của service `core` và tải font khi build image của Keycloak",
         "https://github.com/python/cpython/tree/v3.14.10",
     ),
     "postgrest/postgrest:v16.5": Image(
@@ -171,6 +173,14 @@ PLUGINS = {
         "Chặn tấn công web ở API Gateway. File .wasm gồm Coraza 3.3.3 và bộ luật OWASP CRS "
         "4.14.0, cả hai theo giấy phép Apache-2.0",
         "https://github.com/corazawaf/coraza-proxy-wasm/tree/0.6.0",
+    ),
+}
+FONTS = {
+    "be-vietnam-pro:5.3.0": Image(
+        "OFL-1.1",
+        "Font tiếng Việt của trang đăng nhập, trang tài khoản và Admin Console của Keycloak, "
+        "lấy từ gói npm `@fontsource/be-vietnam-pro`",
+        "https://www.npmjs.com/package/@fontsource/be-vietnam-pro/v/5.3.0",
     ),
 }
 SPDX_TAG = "SPDX-License-Identifier"
@@ -227,6 +237,17 @@ APISIX. Phiên bản và hai mã băm được ghi trong service `waf` của fil
 | Plugin | Phiên bản | Giấy phép | Mô tả | Nguồn |
 |---|---|---|---|---|
 """
+FONT_SECTION = """
+## Font của các trang Keycloak
+
+Font này không nằm trong repo và file release. Khi build image của Keycloak, stage `font` của file \
+`src/saigonos/stack/keycloak/Dockerfile` tải gói npm của font, kiểm tra mã băm SHA-256 của gói, \
+rồi chép các file woff2 vào theme `saigonos`. Phiên bản và mã băm được ghi trong file Dockerfile \
+này. Font Be Vietnam Pro do dự án https://github.com/bettergui/BeVietnamPro thiết kế.
+
+| Font | Phiên bản | Giấy phép | Mô tả | Nguồn |
+|---|---|---|---|---|
+"""
 DEV_SECTION = """
 ## Công cụ phát triển
 
@@ -268,11 +289,15 @@ trên máy cài đặt và dùng pip để cài các thư viện của service `
 digest của base image. Lock file ghi mã băm của từng thư viện. Do đó, mọi file được tải về khi \
 build đều được đối chiếu mã băm. SaigonOS không phân phối image đã build.
 - Image của Keycloak cũng được Docker Compose build trên máy cài đặt, từ image gốc có digest ghi \
-trong file `Dockerfile`. Bước build chỉ chạy lệnh `kc.sh build` của Keycloak để ghi sẵn các tùy \
-chọn build, nên Keycloak không phải build lại mỗi khi container mới khởi động.
+trong file `Dockerfile`. Bước build chạy lệnh `kc.sh build` của Keycloak để ghi sẵn các tùy chọn \
+build, nên Keycloak không phải build lại mỗi khi container mới khởi động. Sau đó bước build thêm \
+theme `saigonos` và font. Theme gồm các file của SaigonOS, kế thừa theme gốc của Keycloak và chỉ \
+đổi font. SaigonOS không sửa file nào của Keycloak.
 - Plugin của API Gateway được service `waf` tải từ trang Releases của dự án khi khởi động lần \
 đầu, rồi được đối chiếu mã băm. SaigonOS dùng nguyên file của dự án và không phân phối lại file \
 này.
+- Font của các trang Keycloak được tải từ npm khi build image của Keycloak, rồi được đối chiếu mã \
+băm. SaigonOS dùng nguyên file của gói và không phân phối lại font.
 - SaigonOS không sao chép và không sửa mã nguồn của dự án khác.
 
 ## Quy tắc về giấy phép
@@ -282,14 +307,15 @@ này.
 {vietnamese_list(ALLOWED_LICENSES)}.
 - Phần mềm chạy trong container và plugin của API Gateway chỉ được dùng các giấy phép \
 {vietnamese_list(IMAGE_LICENSES)}. Các giấy phép này đều được OSI công nhận.
+- Font chỉ được dùng giấy phép {vietnamese_list(FONT_LICENSES)}. Giấy phép này được OSI công nhận.
 - Phần mềm theo giấy phép GPL-2.0-only và AGPL-3.0-only chỉ được chạy trong container riêng từ \
 image gốc. SaigonOS không sửa mã nguồn của các phần mềm này, chỉ trao đổi với chúng qua kết nối \
 mạng và không phân phối lại image. Do đó, các giấy phép này không ảnh hưởng đến giấy phép \
 Apache-2.0 của SaigonOS. Mã nguồn của đúng phiên bản đang dùng nằm ở cột nguồn.
 - Công cụ phát triển được dùng thêm {vietnamese_list(DEV_ONLY_LICENSES)}. Các công cụ này không \
 được phân phối cùng SaigonOS nên không ảnh hưởng đến giấy phép Apache-2.0 của dự án.
-- Lệnh `make lint` báo lỗi khi gặp giấy phép khác, gặp image hoặc plugin chưa được khai báo hoặc \
-gặp base image chưa ghi digest.
+- Lệnh `make lint` báo lỗi khi gặp giấy phép khác, gặp image, plugin hoặc font chưa được khai báo \
+hoặc gặp base image chưa ghi digest.
 """
 
 
@@ -416,32 +442,56 @@ def read_plugins(stack_file: Path) -> list[str]:
     return [f"coraza-proxy-wasm:{version}" for version in versions]
 
 
-def build_plugin_rows(references: list[str]) -> str:
+def read_fonts(dockerfile: Path) -> list[str]:
+    text = dockerfile.read_text(encoding="utf-8")
+    versions = re.findall(r"^ARG[ \t]+BE_VIETNAM_PRO_VERSION=(\S+)[ \t]*$", text, re.MULTILINE)
+    return [f"be-vietnam-pro:{version}" for version in versions]
+
+
+def build_download_rows(
+    references: list[str],
+    declared: dict[str, Image],
+    kind: str,
+    table: str,
+    origin: str,
+    licenses: set[str],
+) -> str:
     rows = []
     for reference in references:
         name, _, version = reference.rpartition(":")
-        if reference not in PLUGINS:
+        if reference not in declared:
             raise DependencyError(
-                f"Plugin {name} {version} chưa được khai báo. Hãy kiểm tra giấy phép của đúng "
-                "phiên bản này rồi thêm vào PLUGINS trong scripts/dependencies.py."
+                f"{kind} {name} {version} chưa được khai báo. Hãy kiểm tra giấy phép của đúng "
+                f"phiên bản này rồi thêm vào {table} trong scripts/dependencies.py."
             )
-        plugin = PLUGINS[reference]
-        if version not in plugin.source:
+        item = declared[reference]
+        if version not in item.source:
             raise DependencyError(
-                f"Nguồn của plugin {name} không dẫn tới mã nguồn của phiên bản {version}."
+                f"Nguồn của {kind.lower()} {name} không dẫn tới mã nguồn của phiên bản {version}."
             )
-        license_expression = resolve_license(reference, plugin.license, IMAGE_LICENSES)
+        license_expression = resolve_license(reference, item.license, licenses)
         rows.append(
-            f"| {name} | {version} | {license_expression} | {plugin.description} "
-            f"| {plugin.source} |\n"
+            f"| {name} | {version} | {license_expression} | {item.description} | {item.source} |\n"
         )
-    unused = sorted(PLUGINS.keys() - set(references))
+    unused = sorted(declared.keys() - set(references))
     if unused:
         raise DependencyError(
-            f"{', '.join(unused)} không còn trong compose.yaml. "
-            "Hãy xóa khỏi PLUGINS trong scripts/dependencies.py."
+            f"{', '.join(unused)} không còn trong {origin}. "
+            f"Hãy xóa khỏi {table} trong scripts/dependencies.py."
         )
     return "".join(rows)
+
+
+def build_plugin_rows(references: list[str]) -> str:
+    return build_download_rows(
+        references, PLUGINS, "Plugin", "PLUGINS", "compose.yaml", IMAGE_LICENSES
+    )
+
+
+def build_font_rows(references: list[str]) -> str:
+    return build_download_rows(
+        references, FONTS, "Font", "FONTS", "Dockerfile của Keycloak", FONT_LICENSES
+    )
 
 
 def build_table(
@@ -451,6 +501,7 @@ def build_table(
     stack_file: Path = STACK_FILE,
     core_lock_file: Path = CORE_LOCK_FILE,
     dockerfiles: tuple[Path, ...] = DOCKERFILES,
+    font_file: Path = KEYCLOAK_DOCKERFILE,
 ) -> str:
     runtime, core, dev = read_declared(project_file)
     locked = read_lock(lock_file)
@@ -480,6 +531,8 @@ def build_table(
         )
         + PLUGIN_SECTION
         + build_plugin_rows(read_plugins(stack_file))
+        + FONT_SECTION
+        + build_font_rows(read_fonts(font_file))
         + DEV_SECTION
         + build_rows(dev_pins, dev, installed, ALLOWED_LICENSES | DEV_ONLY_LICENSES)
         + footer()
