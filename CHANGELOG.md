@@ -12,6 +12,7 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 ### Sửa
 
 - Client do lệnh cài đặt tạo cho ứng dụng không còn mô tả. Trước đây client mang một câu nhắc dành cho quản trị viên. Trang tài khoản của Keycloak hiện câu này cho người dùng ở mục Ứng dụng. Client của bản cài đặt cũ được xóa mô tả ở lần chạy `saigonos up` đầu tiên.
+- Trang đăng nhập, trang tài khoản và Admin Console của realm `saigonos` dùng theme `saigonos` với font Be Vietnam Pro, theo giấy phép OFL-1.1. Trước đây font Red Hat của Keycloak thiếu các chữ như ả, ậ, ứ, ộ, nên trình duyệt vẽ các chữ này bằng font khác và chữ tiếng Việt bị lệch nét. Theme kế thừa theme gốc của Keycloak và chỉ đổi font. Riêng tiêu đề của trang đăng nhập nhỏ hơn một cỡ để nằm gọn trên một dòng. Font được tải từ npm khi build image của Keycloak và được đối chiếu mã băm. Realm của bản cài đặt cũ được đặt theme này ở lần chạy `saigonos up` đầu tiên, trừ trang mà quản trị viên đã chọn theme khác.
 
 ## [1.4.2] - 2026-12-04
 
