@@ -60,7 +60,7 @@ Cột giấy phép ghi giấy phép của phần mềm chính trong image. Giấ
 | postgres | 18.6-alpine | PostgreSQL | Lưu dữ liệu của Keycloak và của các ứng dụng | https://github.com/postgres/postgres/tree/REL_18_6 |
 | postgrest/postgrest | v16.5 | MIT | Tạo REST API từ cơ sở dữ liệu PostgreSQL | https://github.com/PostgREST/postgrest/tree/v16.5 |
 | prom/prometheus | v3.16.0 | Apache-2.0 | Thu và lưu metrics của các service khi giám sát được bật | https://github.com/prometheus/prometheus/tree/v3.16.0 |
-| python | 3.14.10-slim-trixie | Python-2.0.1 | Làm base image của service `core` | https://github.com/python/cpython/tree/v3.14.10 |
+| python | 3.14.10-slim-trixie | Python-2.0.1 | Làm base image của service `core` và tải font khi build image của Keycloak | https://github.com/python/cpython/tree/v3.14.10 |
 | quay.io/coreos/etcd | v3.6.16 | Apache-2.0 | Lưu cấu hình của APISIX | https://github.com/etcd-io/etcd/tree/v3.6.16 |
 | quay.io/keycloak/keycloak | 26.8.2 | Apache-2.0 | Quản lý định danh và đăng nhập một lần | https://github.com/keycloak/keycloak/tree/26.8.2 |
 | wollomatic/socket-proxy | 1.13.2 | MIT AND Apache-2.0 | Cho Alloy và exporter chỉ đọc Docker API khi giám sát được bật | https://github.com/wollomatic/socket-proxy/tree/1.13.2 |
@@ -72,6 +72,14 @@ Plugin này không nằm trong image nào. Service `waf` tải file zip của pl
 | Plugin | Phiên bản | Giấy phép | Mô tả | Nguồn |
 |---|---|---|---|---|
 | coraza-proxy-wasm | 0.6.0 | Apache-2.0 | Chặn tấn công web ở API Gateway. File .wasm gồm Coraza 3.3.3 và bộ luật OWASP CRS 4.14.0, cả hai theo giấy phép Apache-2.0 | https://github.com/corazawaf/coraza-proxy-wasm/tree/0.6.0 |
+
+## Font của các trang Keycloak
+
+Font này không nằm trong repo và file release. Khi build image của Keycloak, stage `font` của file `src/saigonos/stack/keycloak/Dockerfile` tải gói npm của font, kiểm tra mã băm SHA-256 của gói, rồi chép các file woff2 vào theme `saigonos`. Phiên bản và mã băm được ghi trong file Dockerfile này. Font Be Vietnam Pro do dự án https://github.com/bettergui/BeVietnamPro thiết kế.
+
+| Font | Phiên bản | Giấy phép | Mô tả | Nguồn |
+|---|---|---|---|---|
+| be-vietnam-pro | 5.3.0 | OFL-1.1 | Font tiếng Việt của trang đăng nhập, trang tài khoản và Admin Console của Keycloak, lấy từ gói npm `@fontsource/be-vietnam-pro` | https://www.npmjs.com/package/@fontsource/be-vietnam-pro/v/5.3.0 |
 
 ## Công cụ phát triển
 
@@ -94,8 +102,9 @@ Các công cụ này chỉ dùng khi phát triển và khi chạy CI. Chúng kh�
 - Các thư viện đi kèm sản phẩm được pip tải từ PyPI khi cài đặt.
 - Các image ở trên được Docker tải về khi khởi động lần đầu. Trừ image `python` và image của Keycloak, SaigonOS dùng nguyên image gốc. Việc cấu hình chỉ thực hiện qua biến môi trường và file cấu hình.
 - Image `python` là base image của service `core`. Docker Compose build image của service này trên máy cài đặt và dùng pip để cài các thư viện của service `core` từ PyPI. File `Dockerfile` ghi digest của base image. Lock file ghi mã băm của từng thư viện. Do đó, mọi file được tải về khi build đều được đối chiếu mã băm. SaigonOS không phân phối image đã build.
-- Image của Keycloak cũng được Docker Compose build trên máy cài đặt, từ image gốc có digest ghi trong file `Dockerfile`. Bước build chỉ chạy lệnh `kc.sh build` của Keycloak để ghi sẵn các tùy chọn build, nên Keycloak không phải build lại mỗi khi container mới khởi động.
+- Image của Keycloak cũng được Docker Compose build trên máy cài đặt, từ image gốc có digest ghi trong file `Dockerfile`. Bước build chạy lệnh `kc.sh build` của Keycloak để ghi sẵn các tùy chọn build, nên Keycloak không phải build lại mỗi khi container mới khởi động. Sau đó bước build thêm theme `saigonos` và font. Theme gồm các file của SaigonOS, kế thừa theme gốc của Keycloak và chỉ đổi font. SaigonOS không sửa file nào của Keycloak.
 - Plugin của API Gateway được service `waf` tải từ trang Releases của dự án khi khởi động lần đầu, rồi được đối chiếu mã băm. SaigonOS dùng nguyên file của dự án và không phân phối lại file này.
+- Font của các trang Keycloak được tải từ npm khi build image của Keycloak, rồi được đối chiếu mã băm. SaigonOS dùng nguyên file của gói và không phân phối lại font.
 - SaigonOS không sao chép và không sửa mã nguồn của dự án khác.
 
 ## Quy tắc về giấy phép
@@ -103,6 +112,7 @@ Các công cụ này chỉ dùng khi phát triển và khi chạy CI. Chúng kh�
 - Mỗi thư viện và phần mềm giữ nguyên giấy phép gốc.
 - Thư viện đi kèm sản phẩm và thư viện của service `core` chỉ được dùng các giấy phép Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT, MIT-0 và PSF-2.0.
 - Phần mềm chạy trong container và plugin của API Gateway chỉ được dùng các giấy phép AGPL-3.0-only, Apache-2.0, GPL-2.0-only, MIT, PostgreSQL và Python-2.0.1. Các giấy phép này đều được OSI công nhận.
+- Font chỉ được dùng giấy phép OFL-1.1. Giấy phép này được OSI công nhận.
 - Phần mềm theo giấy phép GPL-2.0-only và AGPL-3.0-only chỉ được chạy trong container riêng từ image gốc. SaigonOS không sửa mã nguồn của các phần mềm này, chỉ trao đổi với chúng qua kết nối mạng và không phân phối lại image. Do đó, các giấy phép này không ảnh hưởng đến giấy phép Apache-2.0 của SaigonOS. Mã nguồn của đúng phiên bản đang dùng nằm ở cột nguồn.
 - Công cụ phát triển được dùng thêm CC-BY-SA-4.0, CC0-1.0 và GPL-3.0-or-later. Các công cụ này không được phân phối cùng SaigonOS nên không ảnh hưởng đến giấy phép Apache-2.0 của dự án.
-- Lệnh `make lint` báo lỗi khi gặp giấy phép khác, gặp image hoặc plugin chưa được khai báo hoặc gặp base image chưa ghi digest.
+- Lệnh `make lint` báo lỗi khi gặp giấy phép khác, gặp image, plugin hoặc font chưa được khai báo hoặc gặp base image chưa ghi digest.

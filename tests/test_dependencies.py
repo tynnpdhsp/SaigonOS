@@ -124,6 +124,7 @@ def test_footer_states_allowed_licenses():
     assert "CC-BY-SA-4.0, CC0-1.0 và GPL-3.0-or-later" in table
     assert "AGPL-3.0-only, Apache-2.0, GPL-2.0-only, MIT, PostgreSQL và Python-2.0.1" in table
     assert "GPL-2.0-only và AGPL-3.0-only chỉ được chạy trong container riêng" in table
+    assert "Font chỉ được dùng giấy phép OFL-1.1" in table
 
 
 @pytest.mark.parametrize("license_id", ["GPL-2.0-only", "AGPL-3.0-only"])
@@ -225,14 +226,14 @@ def test_base_image_without_digest_is_rejected(tmp_path, reference):
 
 
 @pytest.mark.parametrize("dockerfile", dependencies.DOCKERFILES)
-def test_table_lists_base_image_of_each_dockerfile(dockerfile):
+def test_table_lists_base_images_of_each_dockerfile(dockerfile):
     table = dependencies.build_table()
 
-    [reference] = set(dependencies.read_base_images(dockerfile))
-    name, _, tag = reference.rpartition(":")
-    image = dependencies.IMAGES[reference]
-    assert f"| {name} | {tag} | {image.license} | {image.description} |" in table
-    assert reference not in dependencies.read_images(dependencies.STACK_FILE)
+    for reference in set(dependencies.read_base_images(dockerfile)):
+        name, _, tag = reference.rpartition(":")
+        image = dependencies.IMAGES[reference]
+        assert f"| {name} | {tag} | {image.license} | {image.description} |" in table
+        assert reference not in dependencies.read_images(dependencies.STACK_FILE)
 
 
 def test_undeclared_base_image_is_rejected(tmp_path):
@@ -349,3 +350,45 @@ def test_plugin_license_outside_allowed_list_is_rejected(monkeypatch):
 
     with pytest.raises(dependencies.DependencyError, match="ngoài danh sách cho phép"):
         dependencies.build_plugin_rows(["demo:0.6.0"])
+
+
+def test_table_lists_font_fetched_when_building_keycloak():
+    table = dependencies.build_table()
+
+    [reference] = dependencies.read_fonts(dependencies.KEYCLOAK_DOCKERFILE)
+    font = dependencies.FONTS[reference]
+    name, _, version = reference.rpartition(":")
+    assert f"| {name} | {version} | {font.license} | {font.description} |" in table
+    assert table.index(dependencies.PLUGIN_SECTION) < table.index(dependencies.FONT_SECTION)
+    assert table.index(dependencies.FONT_SECTION) < table.index(dependencies.DEV_SECTION)
+
+
+def test_undeclared_font_version_is_rejected(tmp_path):
+    dockerfile = tmp_path / "Dockerfile"
+    dockerfile.write_text("FROM demo AS font\nARG BE_VIETNAM_PRO_VERSION=5.4.0\n", encoding="utf-8")
+
+    with pytest.raises(dependencies.DependencyError, match=r"be-vietnam-pro 5\.4\.0 chưa được"):
+        dependencies.build_font_rows(dependencies.read_fonts(dockerfile))
+
+
+def test_declared_font_missing_from_dockerfile_is_rejected():
+    with pytest.raises(
+        dependencies.DependencyError, match="không còn trong Dockerfile của Keycloak"
+    ):
+        dependencies.build_font_rows([])
+
+
+def test_font_source_of_another_version_is_rejected(monkeypatch):
+    font = dependencies.Image("OFL-1.1", "Mô tả", "https://example.org/demo/v/5.2.0")
+    monkeypatch.setattr(dependencies, "FONTS", {"demo:5.3.0": font})
+
+    with pytest.raises(dependencies.DependencyError, match="không dẫn tới mã nguồn"):
+        dependencies.build_font_rows(["demo:5.3.0"])
+
+
+def test_font_license_outside_allowed_list_is_rejected(monkeypatch):
+    font = dependencies.Image("Apache-2.0", "Mô tả", "https://example.org/demo/v/5.3.0")
+    monkeypatch.setattr(dependencies, "FONTS", {"demo:5.3.0": font})
+
+    with pytest.raises(dependencies.DependencyError, match="ngoài danh sách cho phép"):
+        dependencies.build_font_rows(["demo:5.3.0"])

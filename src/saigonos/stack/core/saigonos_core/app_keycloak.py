@@ -13,10 +13,6 @@ OWNER = "saigonos.app"
 SIGNED_IN = "authenticated"
 DEFAULT_SCOPES = ("acr", "basic", "email", "profile", "roles", "web-origins")
 TIMEOUT = 30
-DESCRIPTION = (
-    "Do lệnh apply của SaigonOS tạo theo bản khai báo của ứng dụng. "
-    "Mọi thay đổi trên client này bị đặt lại khi cài đặt lại ứng dụng."
-)
 ROLE_CREATED = "Đã tạo realm role {role}."
 ROLE_UPDATED = "Đã cập nhật realm role {role}."
 CLIENT_CREATED = "Đã tạo client {client}."
@@ -185,7 +181,7 @@ def wanted_client(manifest: Manifest, site_url: str) -> dict[str, Any]:
     return {
         "clientId": manifest.name,
         "name": manifest.title,
-        "description": DESCRIPTION,
+        "description": "",
         "enabled": True,
         "protocol": "openid-connect",
         "publicClient": True,
