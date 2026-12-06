@@ -23,3 +23,9 @@ Sự kiện đăng nhập ghi các lần đăng nhập, đăng xuất và đăng
 Realm `saigonos` chỉ hỗ trợ tiếng Việt. Do đó, trang đăng nhập và trang tài khoản của Keycloak hiện tiếng Việt với mọi ngôn ngữ của trình duyệt. Realm tạo bằng phiên bản trước 1.4.1 còn hỗ trợ cả tiếng Anh, nên trình duyệt đặt tiếng Anh lên đầu nhận trang tiếng Anh. Lõi đặt realm này chỉ còn tiếng Việt ở lần chạy `saigonos up` đầu tiên từ phiên bản 1.4.1. Realm mà quản trị viên đã đổi ngôn ngữ trước đó được giữ nguyên.
 
 Để thêm ngôn ngữ, trong Admin Console chọn Realm settings, thẻ Localization, rồi thêm vào Supported locales. Sau lần đặt trên, lõi không đổi lại thiết lập này.
+
+## Font
+
+Trang đăng nhập, trang tài khoản và Admin Console của realm `saigonos` dùng theme `saigonos`. Theme này kế thừa theme gốc của Keycloak và chỉ đổi font sang Be Vietnam Pro, một font có đủ chữ tiếng Việt theo giấy phép OFL-1.1. Font Red Hat của theme gốc thiếu các chữ như ả, ậ, ứ, ộ, nên trình duyệt phải vẽ các chữ này bằng một font khác. Font được tải từ npm khi build image của Keycloak, như ghi trong [DEPENDENCIES.md](https://github.com/tynnpdhsp/SaigonOS/blob/main/DEPENDENCIES.md). Admin Console của realm `master` vẫn dùng theme gốc.
+
+Realm tạo bằng phiên bản trước 1.4.3 được đặt theme này ở lần chạy `saigonos up` đầu tiên từ phiên bản 1.4.3. Trang mà quản trị viên đã chọn theme khác được giữ nguyên. Để đổi theme, trong Admin Console chọn Realm settings, thẻ Themes. Sau lần đặt trên, lõi không đổi lại thiết lập này.
