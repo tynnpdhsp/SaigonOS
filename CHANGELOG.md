@@ -7,6 +7,12 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.4.3] - 2026-12-06
+
+### Sửa
+
+- Client do lệnh cài đặt tạo cho ứng dụng không còn mô tả. Trước đây client mang một câu nhắc dành cho quản trị viên. Trang tài khoản của Keycloak hiện câu này cho người dùng ở mục Ứng dụng. Client của bản cài đặt cũ được xóa mô tả ở lần chạy `saigonos up` đầu tiên.
+
 ## [1.4.2] - 2026-12-04
 
 ### Thêm
@@ -454,7 +460,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.4.2...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.4.3...HEAD
+[1.4.3]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.3
 [1.4.2]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.2
 [1.4.1]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.1
 [1.4.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.0
