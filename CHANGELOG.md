@@ -7,6 +7,17 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.4.4] - 2026-12-06
+
+### Thay đổi
+
+- Ứng dụng mẫu `phong-may` có giao diện mới. Menu bên trái có nền sáng và thu gọn được thành một cột icon. Thanh trên có menu tài khoản để mở trang tài khoản và mật khẩu hoặc đăng xuất. Mỗi trang có một dòng mô tả dưới tiêu đề. Bảng ghi thông tin phụ ở dòng thứ hai của ô, ví dụ thứ và ngày nằm dưới giờ học. Bộ lọc nằm ở đầu khung danh sách. Giao diện vẫn chỉ gồm HTML, CSS và JavaScript, không cần build.
+
+### Sửa
+
+- Ứng dụng mẫu `phong-may` lấy access token mới mỗi khi mở trang. Trước đây trang dùng lại token đã lưu trong tab, nên role vừa được gán chỉ có hiệu lực khi mở tab mới hoặc đăng nhập lại.
+- Ứng dụng mẫu `phong-may` ghi và hiện họ trước tên, ví dụ "Nguyễn Hoàng Nam". Trước đây ứng dụng dùng claim `name` của Keycloak nên tên đứng trước họ. Hàm `cap_nhat_nguoi_dung` được thay trong file mới `database/0005_ho_ten.sql`. Đơn đã gửi trước khi cập nhật vẫn giữ tên như cũ.
+
 ## [1.4.3] - 2026-12-06
 
 ### Sửa
@@ -461,7 +472,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.4.3...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.4.4...HEAD
+[1.4.4]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.4
 [1.4.3]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.3
 [1.4.2]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.2
 [1.4.1]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.1
