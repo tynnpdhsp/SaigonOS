@@ -1688,9 +1688,13 @@ function fatal(error) {
   );
 }
 
+function fullName(claims) {
+  const parts = [claims.family_name, claims.given_name].map((part) => part?.trim()).filter(Boolean);
+  return parts.join(" ") || claims.name || claims.preferred_username || "";
+}
+
 function showAccount() {
-  document.getElementById("account-name").textContent =
-    session.claims.name || session.claims.preferred_username || "";
+  document.getElementById("account-name").textContent = fullName(session.claims);
   document.getElementById("account-roles").textContent = [...state.roles].map((role) => ROLE_NAMES[role]).join(", ");
   document.getElementById("bell").hidden = !hasAny(ROLE.teacher, ROLE.manager, ROLE.staff);
   document.getElementById("account").hidden = false;
