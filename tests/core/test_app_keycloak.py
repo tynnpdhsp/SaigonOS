@@ -16,7 +16,6 @@ from saigonos_core.app_keycloak import (
     CLIENT_REMOVED,
     CLIENT_UPDATED,
     DEFAULT_SCOPES,
-    DESCRIPTION,
     OWNER,
     ROLE_CREATED,
     ROLE_REMOVED,
@@ -329,7 +328,7 @@ def test_first_apply_creates_roles_and_public_client(keycloak):
         key: client[key] for key in ("name", "description", "rootUrl", "baseUrl", "adminUrl")
     } == {
         "name": "Nghỉ phép",
-        "description": DESCRIPTION,
+        "description": "",
         "rootUrl": SITE,
         "baseUrl": "/apps/nghi-phep/",
         "adminUrl": "",
@@ -404,6 +403,9 @@ EDITS = {
     "them-web-origin": by_hand(webOrigins=["*"]),
     "dat-admin-url": by_hand(adminUrl="https://evil.example.com"),
     "doi-ten": by_hand(name="Tên khác", description=None),
+    "mo-ta-cua-ban-cu": by_hand(
+        description="Do lệnh apply của SaigonOS tạo theo bản khai báo của ứng dụng."
+    ),
     "pkce-plain": by_hand(attributes={"pkce.code.challenge.method": "plain"}),
     "bat-device-grant": by_hand(attributes={"oauth2.device.authorization.grant.enabled": "true"}),
     "doi-luong-dang-nhap": by_hand(authenticationFlowBindingOverrides={"browser": "flow-1"}),
