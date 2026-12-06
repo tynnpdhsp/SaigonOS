@@ -277,10 +277,7 @@ function restore() {
   return true;
 }
 
-async function accessToken() {
-  if (Date.now() < session.expires - REFRESH_MARGIN) {
-    return session.token;
-  }
+function renew() {
   refreshing ??= exchange({
     grant_type: "refresh_token",
     client_id: APP,
@@ -288,7 +285,14 @@ async function accessToken() {
   }).finally(() => {
     refreshing = null;
   });
-  if (!(await refreshing)) {
+  return refreshing;
+}
+
+async function accessToken() {
+  if (Date.now() < session.expires - REFRESH_MARGIN) {
+    return session.token;
+  }
+  if (!(await renew())) {
     sessionStorage.removeItem("tokens");
     await login();
     throw new Error("Phiên đăng nhập đã hết hạn. Đang mở trang đăng nhập.");
@@ -1743,7 +1747,8 @@ async function start() {
     }
     if (params.has("code")) {
       await finishLogin(params);
-    } else if (!restore()) {
+    } else if (!restore() || !(await renew())) {
+      sessionStorage.removeItem("tokens");
       await login();
       return;
     }
