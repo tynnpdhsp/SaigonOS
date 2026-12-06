@@ -106,6 +106,7 @@ Lệnh thực hiện các bước sau:
 Đã chạy file 0002_nguoi_dung.sql.
 Đã chạy file 0003_don.sql.
 Đã chạy file 0004_quy_trinh.sql.
+Đã chạy file 0005_ho_ten.sql.
 Đã tạo realm role phong-may.giao-vien.
 Đã tạo realm role phong-may.phu-trach.
 Đã tạo realm role phong-may.chuyen-vien.

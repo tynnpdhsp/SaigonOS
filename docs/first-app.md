@@ -31,7 +31,8 @@ examples/phong-may/
 │   ├── 0001_phong.sql
 │   ├── 0002_nguoi_dung.sql
 │   ├── 0003_don.sql
-│   └── 0004_quy_trinh.sql
+│   ├── 0004_quy_trinh.sql
+│   └── 0005_ho_ten.sql
 ├── processes/
 │   └── dat-phong.bpmn
 └── ui/
@@ -98,7 +99,7 @@ Luật thứ nhất chỉ cho người có role của ứng dụng gọi API. Lu
 
 ## File SQL
 
-Bốn file trong thư mục `database` chạy theo thứ tự tên khi cài đặt, trong schema `phong_may`:
+Năm file trong thư mục `database` chạy theo thứ tự tên khi cài đặt, trong schema `phong_may`:
 
 | File | Nội dung |
 |---|---|
@@ -106,6 +107,7 @@ Bốn file trong thư mục `database` chạy theo thứ tự tên khi cài đ�
 | `database/0002_nguoi_dung.sql` | Bảng `nguoi_dung`, hàm `cap_nhat_nguoi_dung` ghi tên và role của người đang đăng nhập, hàm `bao_vai` gửi thông báo cho mọi người có một role |
 | `database/0003_don.sql` | Bảng `don` chứa các đơn đặt phòng, view `lich` gồm các đơn đã duyệt và hàm `kiem_tra_don` kiểm tra một đơn trước khi gửi |
 | `database/0004_quy_trinh.sql` | Bốn hàm của các bước máy làm: `ghi_don`, `nhac_duyet`, `ghi_ket_qua` và `ghi_san_sang` |
+| `database/0005_ho_ten.sql` | Thay hàm `cap_nhat_nguoi_dung` để ghi họ trước tên, theo claim `family_name` và `given_name`. File đã chạy thì không được sửa, nên thay đổi này nằm trong một file mới |
 
 Bảng `don` dùng Row-Level Security (RLS) của PostgreSQL, tức các chính sách quyết định mỗi người thấy được những dòng nào của bảng. Giáo viên chỉ thấy đơn của mình. Phụ trách phòng thấy mọi đơn. Chuyên viên chỉ thấy đơn đã duyệt. Role `phong_may_user` chỉ có quyền đọc bảng này. Do đó, đơn chỉ được ghi và đổi trạng thái qua các bước máy làm của quy trình. Ràng buộc `khong_trung_lich` trong file `database/0003_don.sql` chặn hai đơn đã duyệt trùng giờ ở cùng một phòng, kể cả khi hai phụ trách phòng duyệt cùng lúc:
 

@@ -187,7 +187,7 @@ def test_sample_app_is_installed_into_running_system_within_30_seconds(sample):
 
 def test_install_creates_every_part_of_sample_app(stack, sample):
     for line in (
-        "Đã chạy file 0004_quy_trinh.sql.",
+        "Đã chạy file 0005_ho_ten.sql.",
         f"Đã tạo realm role {STUDENT}.",
         "Đã tạo client phong-may.",
         "Đã tạo route app-phong-may.",
@@ -216,7 +216,7 @@ def test_approved_booking_is_prepared_and_shown_on_schedule(stack, sample):
     row = booked(stack, sample.teacher, variables)
     assert (row["trang_thai"], row["ten_nguoi_gui"], row["nguoi_gui"]) == (
         "cho_duyet",
-        "Người Thử",
+        "Thử Người",
         sample.teacher.id,
     )
     due = instant(row["han_duyet"]) - datetime.now(UTC)

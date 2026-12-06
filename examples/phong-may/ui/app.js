@@ -21,10 +21,10 @@ const ROLE_NAMES = {
   [ROLE.student]: "Học sinh, sinh viên",
 };
 const STATUS = {
-  cho_duyet: ["Chờ duyệt", "status-waiting"],
-  da_duyet: ["Đã duyệt", "status-approved"],
-  san_sang: ["Sẵn sàng", "status-ready"],
-  tu_choi: ["Từ chối", "status-rejected"],
+  cho_duyet: ["Chờ duyệt", "tag-gold"],
+  da_duyet: ["Đã duyệt", "tag-blue"],
+  san_sang: ["Sẵn sàng", "tag-green"],
+  tu_choi: ["Từ chối", "tag-red"],
 };
 const PURPOSE = { day_hoc: "Dạy học", thi: "Thi, kiểm tra" };
 const DECISIONS = { dong_y: "Đồng ý", tu_choi: "Từ chối" };
@@ -45,7 +45,7 @@ const ICONS = {
   calendar:
     '<rect x="3" y="5" width="18" height="16"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/><rect x="7" y="13" width="3" height="3"/>',
   bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>',
+  plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
 };
 const numberFormat = new Intl.NumberFormat("vi-VN");
 const K = new Uint32Array([
@@ -277,10 +277,7 @@ function restore() {
   return true;
 }
 
-async function accessToken() {
-  if (Date.now() < session.expires - REFRESH_MARGIN) {
-    return session.token;
-  }
+function renew() {
   refreshing ??= exchange({
     grant_type: "refresh_token",
     client_id: APP,
@@ -288,7 +285,14 @@ async function accessToken() {
   }).finally(() => {
     refreshing = null;
   });
-  if (!(await refreshing)) {
+  return refreshing;
+}
+
+async function accessToken() {
+  if (Date.now() < session.expires - REFRESH_MARGIN) {
+    return session.token;
+  }
+  if (!(await renew())) {
     sessionStorage.removeItem("tokens");
     await login();
     throw new Error("Phiên đăng nhập đã hết hạn. Đang mở trang đăng nhập.");
@@ -394,19 +398,16 @@ function s(tag, attributes = {}, text = null) {
   return node;
 }
 
-function tile(name, label, value, note, warn = false) {
-  return h(
-    "div",
-    { class: "tile" },
-    h(
-      "div",
-      {},
-      h("p", { class: "tile-label" }, label),
-      h("p", { class: "tile-value" }, numberFormat.format(value)),
-      h("p", { class: warn ? "tile-note overdue" : "tile-note" }, note),
-    ),
-    icon(name),
-  );
+function tile(label, value, note, { warn = false, target = null } = {}) {
+  const parts = [
+    h("span", { class: "tile-label" }, label),
+    h("span", { class: "tile-value" }, numberFormat.format(value)),
+    h("span", { class: warn ? "tile-note overdue" : "tile-note" }, note),
+  ];
+  if (!target) {
+    return h("div", { class: "tile" }, parts);
+  }
+  return h("button", { type: "button", class: "tile", onclick: () => open(target) }, parts);
 }
 
 function niceStep(max) {
@@ -437,7 +438,7 @@ function chartBox(draw) {
 }
 
 function columnChart(items, unit, label, width) {
-  const [height, left, right, top, bottom] = [240, 36, 8, 20, 40];
+  const [height, left, right, top, bottom] = [244, 36, 8, 24, 48];
   const max = Math.max(0, ...items.map((item) => item.value));
   const step = niceStep(max);
   const ceiling = Math.max(step, Math.ceil(max / step) * step);
@@ -456,14 +457,14 @@ function columnChart(items, unit, label, width) {
     const center = left + index * slot + slot / 2;
     const barHeight = (item.value / ceiling) * inner;
     const y = top + inner - barHeight;
-    const bar = s("rect", { x: center - barWidth / 2, y, width: barWidth, height: barHeight, class: "bar" });
+    const bar = s("rect", { x: center - barWidth / 2, y, width: barWidth, height: barHeight, rx: 3, class: "bar" });
     bar.append(s("title", {}, `${item.label} ${item.note}: ${numberFormat.format(item.value)} ${unit}`));
     chart.append(bar);
     if (item.value) {
       chart.append(s("text", { x: center, y: y - 6, class: "value", "text-anchor": "middle" }, numberFormat.format(item.value)));
     }
     chart.append(
-      s("text", { x: center, y: height - 22, class: "axis", "text-anchor": "middle" }, item.label),
+      s("text", { x: center, y: height - 26, class: "axis", "text-anchor": "middle" }, item.label),
       s("text", { x: center, y: height - 8, class: "axis", "text-anchor": "middle" }, item.note),
     );
   });
@@ -478,31 +479,55 @@ function notice(kind, content) {
 }
 
 function statusLabel(value) {
-  const [label, kind] = STATUS[value] ?? [value, "status-waiting"];
-  return h("span", { class: `status ${kind}` }, label);
+  const [label, kind] = STATUS[value] ?? [value, "tag-gold"];
+  return h("span", { class: `tag ${kind}` }, label);
 }
 
-function panel(title, body, tools = null) {
+function panel(title, body, tools = null, flush = false) {
   return h(
     "section",
     { class: "panel" },
     h("div", { class: "panel-head" }, h("h2", {}, title), tools),
-    h("div", { class: "panel-body" }, body),
+    h("div", { class: flush ? "panel-body flush" : "panel-body" }, body),
+  );
+}
+
+function headRow(headers) {
+  return h(
+    "tr",
+    {},
+    headers.map((header) => {
+      const [name, kind] = Array.isArray(header) ? header : [header, null];
+      return h("th", { scope: "col", class: kind }, name);
+    }),
   );
 }
 
 function table(headers, rows) {
-  return h(
-    "div",
-    { class: "table-wrap" },
-    h(
-      "table",
-      {},
-      h("thead", {}, h("tr", {}, headers.map((name) => h("th", { scope: "col" }, name)))),
-      h("tbody", {}, rows),
-    ),
-  );
+  return h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, headRow(headers)), h("tbody", {}, rows)));
 }
+
+function lines(main, ...subs) {
+  const parts = subs.filter((part) => part !== null && part !== undefined && part !== "");
+  return [
+    h("div", { class: "cell-main" }, main),
+    parts.length ? h("div", { class: "cell-sub" }, parts.map((part) => h("span", {}, part))) : null,
+  ];
+}
+
+function whenCell(start, end) {
+  if (isoDay(start) !== isoDay(end)) {
+    return h("div", { class: "number" }, period(start, end));
+  }
+  return [
+    h("div", { class: "nowrap number" }, `${time(start)}–${time(end)}`),
+    h("div", { class: "cell-sub nowrap" }, dayTitle(isoDay(start))),
+  ];
+}
+
+const courseCell = (row) => lines(row.lop, PURPOSE[row.muc_dich], `${row.so_may} máy`);
+const idCell = (row) => h("td", { class: "center number" }, String(row.id));
+const roomCell = (row) => h("td", { class: "nowrap" }, roomOf(row.phong_id)?.ten ?? row.ten_phong ?? "");
 
 function field(label, control, { hint, wide } = {}) {
   const error = h("p", { class: "field-error", id: `${control.id}-loi`, hidden: true });
@@ -548,7 +573,9 @@ function facts(pairs) {
   return h(
     "dl",
     { class: "facts" },
-    pairs.filter(([, value]) => value !== null && value !== undefined && value !== "").map(([name, value]) => [h("dt", {}, name), h("dd", {}, value)]),
+    pairs
+      .filter(([, value]) => value !== null && value !== undefined && value !== "")
+      .map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value))),
   );
 }
 
@@ -566,12 +593,10 @@ function dueText(task) {
     return "";
   }
   const late = new Date(task.due) < new Date();
-  return h(
-    "span",
-    { class: late ? "overdue nowrap" : "nowrap" },
-    `${time(task.due)} ${day(task.due)}`,
-    late ? " (quá hạn)" : "",
-  );
+  return [
+    h("div", { class: "nowrap number" }, `${time(task.due)} ${day(task.due)}`),
+    late ? h("div", { class: "cell-sub overdue" }, "Đã quá hạn") : null,
+  ];
 }
 
 function outcome(row) {
@@ -774,8 +799,8 @@ function bookingView() {
               h(
                 "li",
                 {},
-                h("span", { class: "nowrap" }, `${time(row.bat_dau)}–${time(row.ket_thuc)}`),
-                ` ${row.lop}, ${row.ten_nguoi_gui} `,
+                h("span", { class: "slot-hours nowrap" }, `${time(row.bat_dau)}–${time(row.ket_thuc)}`),
+                h("span", {}, `${row.lop}, ${row.ten_nguoi_gui}`),
                 statusLabel(row.trang_thai),
               ),
             ),
@@ -840,17 +865,13 @@ function bookingView() {
     }
   });
   soon();
+  const step = (title, text) => h("li", {}, h("span", { class: "step-title" }, title), h("span", { class: "step-text" }, text));
   const steps = h(
     "ol",
     { class: "steps" },
-    h("li", {}, h("strong", {}, "Gửi đơn. "), "Chọn phòng, giờ và số máy cần."),
-    h(
-      "li",
-      {},
-      h("strong", {}, "Phụ trách phòng duyệt. "),
-      "Hạn duyệt là 24 giờ sau khi gửi và chậm nhất 2 giờ trước buổi học.",
-    ),
-    h("li", {}, h("strong", {}, "Chuyên viên chuẩn bị phòng. "), "Phần mềm được cài trước buổi học."),
+    step("Gửi đơn", "Chọn phòng, giờ và số máy cần."),
+    step("Phụ trách phòng duyệt", "Hạn duyệt là 24 giờ sau khi gửi và chậm nhất 2 giờ trước buổi học."),
+    step("Chuyên viên chuẩn bị phòng", "Phần mềm được cài trước buổi học."),
   );
   return h(
     "div",
@@ -882,34 +903,38 @@ async function mineView() {
   if (!rows.length) {
     return panel("Đơn đã gửi", [
       h("p", { class: "empty" }, "Bạn chưa gửi đơn nào."),
-      h("button", { type: "button", class: "button", onclick: () => open("dat-phong") }, "Đặt phòng"),
+      h(
+        "div",
+        { class: "actions" },
+        h("button", { type: "button", class: "button", onclick: () => open("dat-phong") }, icon("plus"), "Đặt phòng"),
+      ),
     ]);
   }
   return panel(
-    "Đơn đã gửi",
+    `Đơn đã gửi (${rows.length})`,
     table(
-      ["Số đơn", "Phòng", "Thời gian", "Lớp hoặc học phần", "Mục đích", "Số máy", "Trạng thái", "Kết quả"],
+      [["Số đơn", "center"], "Phòng", "Thời gian", "Lớp hoặc học phần", "Trạng thái", "Kết quả"],
       rows.map((row) =>
         h(
           "tr",
           { class: row.id === state.focus ? "highlight" : null },
-          h("td", {}, String(row.id)),
-          h("td", { class: "nowrap" }, roomOf(row.phong_id)?.ten ?? ""),
-          h("td", { class: "nowrap" }, period(row.bat_dau, row.ket_thuc)),
-          h("td", {}, row.lop),
-          h("td", {}, PURPOSE[row.muc_dich]),
-          h("td", {}, String(row.so_may)),
+          idCell(row),
+          roomCell(row),
+          h("td", {}, whenCell(row.bat_dau, row.ket_thuc)),
+          h("td", {}, courseCell(row)),
           h("td", {}, statusLabel(row.trang_thai)),
           h("td", {}, outcome(row)),
         ),
       ),
     ),
+    null,
+    true,
   );
 }
 
 function taskPanel({ title, empty, headers, items, cells, form }) {
   if (!items.length) {
-    return panel(title, h("p", { class: "empty" }, empty));
+    return panel(title, h("p", { class: "empty" }, empty), null, true);
   }
   const rows = items.map((item) => {
     const row = h("tr", { class: item.row.id === state.focus ? "highlight" : null });
@@ -925,10 +950,10 @@ function taskPanel({ title, empty, headers, items, cells, form }) {
       row.after(detail);
       state.editing = true;
     });
-    row.append(...cells(item).map((cell) => h("td", {}, cell)), h("td", {}, action));
+    row.append(...cells(item), h("td", { class: "center" }, action));
     return row;
   });
-  return panel(title, table([...headers, ""], rows));
+  return panel(`${title} (${items.length})`, table([...headers, ""], rows), null, true);
 }
 
 async function tasksWith(key, status) {
@@ -1014,17 +1039,15 @@ async function approvalView() {
   return taskPanel({
     title: "Đơn cần duyệt",
     empty: "Không có đơn nào chờ duyệt.",
-    headers: ["Số đơn", "Người gửi", "Phòng", "Thời gian", "Số máy", "Mục đích", "Lớp hoặc học phần", "Hạn duyệt"],
+    headers: [["Số đơn", "center"], "Người gửi", "Phòng", "Thời gian", "Lớp hoặc học phần", "Hạn duyệt"],
     items,
     cells: ({ task, row }) => [
-      String(row.id),
-      row.ten_nguoi_gui,
-      h("span", { class: "nowrap" }, roomOf(row.phong_id)?.ten ?? ""),
-      h("span", { class: "nowrap" }, period(row.bat_dau, row.ket_thuc)),
-      String(row.so_may),
-      PURPOSE[row.muc_dich],
-      row.lop,
-      dueText(task),
+      idCell(row),
+      h("td", { class: "nowrap cell-main" }, row.ten_nguoi_gui),
+      roomCell(row),
+      h("td", {}, whenCell(row.bat_dau, row.ket_thuc)),
+      h("td", {}, courseCell(row)),
+      h("td", {}, dueText(task)),
     ],
     form: decisionForm,
   });
@@ -1091,17 +1114,15 @@ async function preparationView() {
   return taskPanel({
     title: "Phòng cần chuẩn bị",
     empty: "Không có phòng nào cần chuẩn bị.",
-    headers: ["Số đơn", "Phòng", "Thời gian", "Số máy", "Mục đích", "Lớp hoặc học phần", "Giáo viên", "Hạn chuẩn bị"],
+    headers: [["Số đơn", "center"], "Phòng", "Thời gian", "Lớp hoặc học phần", "Giáo viên", "Hạn chuẩn bị"],
     items,
     cells: ({ task, row }) => [
-      String(row.id),
-      h("span", { class: "nowrap" }, roomOf(row.phong_id)?.ten ?? ""),
-      h("span", { class: "nowrap" }, period(row.bat_dau, row.ket_thuc)),
-      String(row.so_may),
-      PURPOSE[row.muc_dich],
-      row.lop,
-      row.ten_nguoi_gui,
-      dueText(task),
+      idCell(row),
+      roomCell(row),
+      h("td", {}, whenCell(row.bat_dau, row.ket_thuc)),
+      h("td", {}, courseCell(row)),
+      h("td", { class: "nowrap" }, row.ten_nguoi_gui),
+      h("td", {}, dueText(task)),
     ],
     form: preparationForm,
   });
@@ -1118,7 +1139,7 @@ async function allView() {
   const rows = await api(`don?${query}`);
   const status = h(
     "select",
-    { id: "loc-trang-thai", onchange: (event) => {
+    { id: "loc-trang-thai", "aria-label": "Lọc theo trạng thái", onchange: (event) => {
       state.filters.status = event.target.value;
       show();
     } },
@@ -1127,7 +1148,7 @@ async function allView() {
   );
   const room = h(
     "select",
-    { id: "loc-phong", onchange: (event) => {
+    { id: "loc-phong", "aria-label": "Lọc theo phòng", onchange: (event) => {
       state.filters.room = event.target.value;
       show();
     } },
@@ -1138,32 +1159,34 @@ async function allView() {
     id: "loc-tu-khoa",
     type: "search",
     value: state.filters.text,
-    placeholder: "Lớp, người gửi, phần mềm",
+    placeholder: "Tìm lớp, người gửi, phần mềm",
+    "aria-label": "Tìm đơn",
   });
+  const title = h("span");
   const body = h("tbody");
+  const headers = [["Số đơn", "center"], "Người gửi", "Phòng", "Thời gian", "Lớp hoặc học phần", "Trạng thái", "Kết quả"];
   const draw = () => {
     const words = state.filters.text.trim().toLowerCase();
     const shown = rows.filter((row) =>
       !words || [row.lop, row.ten_nguoi_gui, row.phan_mem ?? ""].join(" ").toLowerCase().includes(words),
     );
+    title.textContent = `Danh sách đơn (${shown.length})`;
     body.replaceChildren(
       ...(shown.length
         ? shown.map((row) =>
             h(
               "tr",
               { class: row.id === state.focus ? "highlight" : null },
-              h("td", {}, String(row.id)),
-              h("td", {}, row.ten_nguoi_gui),
-              h("td", { class: "nowrap" }, roomOf(row.phong_id)?.ten ?? ""),
-              h("td", { class: "nowrap" }, period(row.bat_dau, row.ket_thuc)),
-              h("td", {}, row.lop),
-              h("td", {}, PURPOSE[row.muc_dich]),
-              h("td", {}, String(row.so_may)),
+              idCell(row),
+              h("td", { class: "nowrap cell-main" }, row.ten_nguoi_gui),
+              roomCell(row),
+              h("td", {}, whenCell(row.bat_dau, row.ket_thuc)),
+              h("td", {}, courseCell(row)),
               h("td", {}, statusLabel(row.trang_thai)),
               h("td", {}, outcome(row)),
             ),
           )
-        : [h("tr", {}, h("td", { colspan: "9", class: "muted" }, "Không có đơn nào khớp bộ lọc."))]),
+        : [h("tr", {}, h("td", { colspan: String(headers.length), class: "muted" }, "Không có đơn nào khớp bộ lọc."))]),
     );
   };
   search.addEventListener("input", () => {
@@ -1171,21 +1194,12 @@ async function allView() {
     draw();
   });
   draw();
-  const headers = ["Số đơn", "Người gửi", "Phòng", "Thời gian", "Lớp hoặc học phần", "Mục đích", "Số máy", "Trạng thái", "Kết quả"];
-  return panel("Danh sách đơn", [
-    h(
-      "div",
-      { class: "toolbar" },
-      field("Trạng thái", status),
-      field("Phòng", room),
-      field("Tìm", search),
-    ),
-    h(
-      "div",
-      { class: "table-wrap" },
-      h("table", {}, h("thead", {}, h("tr", {}, headers.map((name) => h("th", { scope: "col" }, name)))), body),
-    ),
-  ]);
+  return panel(
+    title,
+    h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, headRow(headers)), body)),
+    h("div", { class: "toolbar" }, status, room, search),
+    true,
+  );
 }
 
 async function scheduleView() {
@@ -1198,7 +1212,7 @@ async function scheduleView() {
   };
   const room = h(
     "select",
-    { id: "lich-phong", onchange: (event) => {
+    { id: "lich-phong", "aria-label": "Lọc theo phòng", onchange: (event) => {
       state.filters.scheduleRoom = event.target.value;
       show();
     } },
@@ -1207,29 +1221,34 @@ async function scheduleView() {
   );
   const tools = h(
     "div",
-    { class: "actions" },
-    h("button", { type: "button", class: "button button-secondary", onclick: move(-7) }, "Tuần trước"),
-    h("button", { type: "button", class: "button button-secondary", onclick: move(0) }, "Tuần này"),
-    h("button", { type: "button", class: "button button-secondary", onclick: move(7) }, "Tuần sau"),
+    { class: "toolbar" },
+    room,
+    h(
+      "div",
+      { class: "actions" },
+      h("button", { type: "button", class: "button button-secondary", onclick: move(-7) }, "Tuần trước"),
+      h("button", { type: "button", class: "button button-secondary", onclick: move(0) }, "Tuần này"),
+      h("button", { type: "button", class: "button button-secondary", onclick: move(7) }, "Tuần sau"),
+    ),
   );
   const groups = new Map();
   for (const row of rows) {
     const key = isoDay(row.bat_dau);
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
+  const headers = ["Giờ", "Phòng", "Lớp hoặc học phần", "Giáo viên", "Trạng thái"];
   const body = [];
   for (const [key, items] of groups) {
-    body.push(h("tr", { class: "day-row" }, h("td", { colspan: "6" }, dayTitle(key))));
+    body.push(h("tr", { class: "day-row" }, h("td", { colspan: String(headers.length) }, dayTitle(key))));
     for (const row of items) {
       body.push(
         h(
           "tr",
           {},
-          h("td", { class: "nowrap" }, `${time(row.bat_dau)}–${time(row.ket_thuc)}`),
+          h("td", { class: "nowrap number" }, `${time(row.bat_dau)}–${time(row.ket_thuc)}`),
           h("td", { class: "nowrap" }, row.ten_phong),
-          h("td", {}, row.lop),
-          h("td", {}, PURPOSE[row.muc_dich]),
-          h("td", {}, row.ten_nguoi_gui),
+          h("td", {}, lines(row.lop, PURPOSE[row.muc_dich])),
+          h("td", { class: "nowrap" }, row.ten_nguoi_gui),
           h("td", {}, statusLabel(row.trang_thai)),
         ),
       );
@@ -1237,21 +1256,17 @@ async function scheduleView() {
   }
   return panel(
     `Tuần từ ${day(noon(state.week))} đến ${day(noon(shiftDay(end, -1)))}`,
-    [
-      h("div", { class: "toolbar" }, field("Phòng", room)),
-      body.length
-        ? table(["Giờ", "Phòng", "Lớp hoặc học phần", "Mục đích", "Giáo viên", "Trạng thái"], body)
-        : h("p", { class: "empty" }, "Tuần này chưa có lịch nào đã duyệt."),
-    ],
+    body.length ? table(headers, body) : h("p", { class: "empty" }, "Tuần này chưa có lịch nào đã duyệt."),
     tools,
+    true,
   );
 }
 
 async function roomsView() {
   const rooms = await loadRooms();
   const rows = rooms.map((room) => {
-    const count = h("td", {}, String(room.so_may));
-    const action = h("td", {});
+    const count = h("td", { class: "center number" }, String(room.so_may));
+    const action = h("td", { class: "center" });
     const view = () => {
       count.replaceChildren(String(room.so_may));
       action.replaceChildren(
@@ -1309,12 +1324,14 @@ async function roomsView() {
       input.focus();
     }
     view();
-    return h("tr", {}, h("td", {}, room.ma), h("td", {}, room.ten), count, action);
+    return h("tr", {}, h("td", {}, room.ma), h("td", { class: "cell-main" }, room.ten), count, action);
   });
-  return panel("Danh sách phòng", [
-    h("p", { class: "muted" }, "Số máy dùng được được dùng để kiểm tra đơn mới. Khi máy hỏng hoặc sửa xong, hãy cập nhật số này."),
-    table(["Mã", "Tên phòng", "Số máy dùng được", ""], rows),
-  ]);
+  return panel(
+    `Danh sách phòng (${rooms.length})`,
+    table(["Mã", "Tên phòng", ["Số máy dùng được", "center"], ""], rows),
+    null,
+    true,
+  );
 }
 
 function focusTab() {
@@ -1332,7 +1349,7 @@ async function notificationsView() {
   state.unread = items.filter((item) => !item.read_at).length;
   drawMenu();
   if (!items.length) {
-    return panel("Thông báo gần đây", h("p", { class: "empty" }, "Chưa có thông báo nào."));
+    return panel("Thông báo gần đây", h("p", { class: "empty" }, "Chưa có thông báo nào."), null, true);
   }
   const markRead = async (item) => {
     if (!item.read_at) {
@@ -1384,7 +1401,9 @@ async function notificationsView() {
       );
     }),
   );
-  return panel("Thông báo gần đây", list);
+  const unread = items.filter((item) => !item.read_at).length;
+  const title = unread ? `Thông báo gần đây (${unread} chưa đọc)` : "Thông báo gần đây";
+  return panel(title, list, null, true);
 }
 
 async function focusTile() {
@@ -1392,15 +1411,15 @@ async function focusTile() {
     const tasks = (await core("tasks?limit=200")).filter((task) => task.task_key === "duyet");
     const late = tasks.filter((task) => task.due && new Date(task.due) < new Date()).length;
     const note = late ? `${late} đơn đã quá hạn duyệt` : "Không có đơn quá hạn";
-    return tile("approve", "Đơn chờ duyệt", tasks.length, note, late > 0);
+    return tile("Đơn chờ duyệt", tasks.length, note, { warn: late > 0, target: "cho-duyet" });
   }
   if (hasAny(ROLE.staff)) {
     const tasks = (await core("tasks?limit=200")).filter((task) => task.task_key === "chuan_bi");
-    return tile("prepare", "Phòng cần chuẩn bị", tasks.length, "Theo các đơn đã được duyệt");
+    return tile("Phòng cần chuẩn bị", tasks.length, "Theo các đơn đã được duyệt", { target: "chuan-bi" });
   }
   const query = new URLSearchParams({ nguoi_gui: `eq.${session.claims.sub}`, trang_thai: "eq.cho_duyet", select: "id" });
   const rows = await api(`don?${query}`);
-  return tile("document", "Đơn của tôi chờ duyệt", rows.length, "Kết quả được báo ở mục Thông báo");
+  return tile("Đơn của tôi chờ duyệt", rows.length, "Kết quả được báo ở mục Thông báo", { target: "don-cua-toi" });
 }
 
 function moreTab() {
@@ -1448,8 +1467,8 @@ function weekGrid(rows, week) {
   const legend = h(
     "div",
     { class: "legend" },
-    h("span", {}, statusLabel("da_duyet"), " Chờ chuẩn bị phòng"),
-    h("span", {}, statusLabel("san_sang"), " Đã chuẩn bị xong"),
+    h("span", {}, statusLabel("da_duyet"), "Chờ chuẩn bị phòng"),
+    h("span", {}, statusLabel("san_sang"), "Đã chuẩn bị xong"),
     h("span", {}, "Ô trống là phòng còn trống"),
   );
   return [
@@ -1474,15 +1493,14 @@ async function overviewView() {
   });
   const todayTable = todayRows.length
     ? table(
-        ["Giờ", "Phòng", "Lớp hoặc học phần", "Giáo viên", "Trạng thái"],
+        ["Giờ", "Phòng", "Lớp hoặc học phần", "Trạng thái"],
         todayRows.map((row) =>
           h(
             "tr",
             {},
-            h("td", { class: "nowrap" }, `${time(row.bat_dau)}–${time(row.ket_thuc)}`),
+            h("td", { class: "nowrap number" }, `${time(row.bat_dau)}–${time(row.ket_thuc)}`),
             h("td", { class: "nowrap" }, row.ten_phong),
-            h("td", {}, row.lop),
-            h("td", {}, row.ten_nguoi_gui),
+            h("td", {}, lines(row.lop, row.ten_nguoi_gui)),
             h("td", {}, statusLabel(row.trang_thai)),
           ),
         ),
@@ -1490,16 +1508,16 @@ async function overviewView() {
     : h("p", { class: "empty" }, "Hôm nay chưa có buổi học nào đã duyệt.");
   const recentTable = recent.length
     ? table(
-        ["Số đơn", "Phòng", "Thời gian", "Lớp hoặc học phần", "Người gửi", "Trạng thái"],
+        [["Số đơn", "center"], "Người gửi", "Phòng", "Thời gian", "Lớp hoặc học phần", "Trạng thái"],
         recent.map((row) =>
           h(
             "tr",
             {},
-            h("td", {}, String(row.id)),
-            h("td", { class: "nowrap" }, roomOf(row.phong_id)?.ten ?? ""),
-            h("td", { class: "nowrap" }, period(row.bat_dau, row.ket_thuc)),
-            h("td", {}, row.lop),
-            h("td", {}, row.ten_nguoi_gui),
+            idCell(row),
+            h("td", { class: "nowrap cell-main" }, row.ten_nguoi_gui),
+            roomCell(row),
+            h("td", {}, whenCell(row.bat_dau, row.ket_thuc)),
+            h("td", {}, courseCell(row)),
             h("td", {}, statusLabel(row.trang_thai)),
           ),
         ),
@@ -1511,56 +1529,128 @@ async function overviewView() {
     h(
       "div",
       { class: "tiles" },
-      tile("clock", "Buổi học hôm nay", todayRows.length, first),
-      tile("calendar", "Buổi học tuần này", rows.length, `Từ ${day(noon(week))} đến ${day(noon(shiftDay(week, 6)))}`),
+      tile("Buổi học hôm nay", todayRows.length, first),
+      tile("Buổi học tuần này", rows.length, `Từ ${day(noon(week))} đến ${day(noon(shiftDay(week, 6)))}`, { target: "lich" }),
       focus,
-      tile("monitor", "Máy dùng được", machines, `Ở ${state.rooms.length} phòng máy`),
+      tile("Máy dùng được", machines, `Ở ${state.rooms.length} phòng máy`, { target: hasAny(ROLE.manager) ? "phong" : null }),
     ),
-    panel("Lịch tuần theo phòng", weekGrid(rows, week)),
+    panel("Lịch tuần theo phòng", weekGrid(rows, week), null, true),
     h(
       "div",
       { class: "columns" },
       panel(
-        "Buổi học trong tuần",
+        "Số buổi học đã duyệt theo ngày",
         chartBox((width) => columnChart(perDay, "buổi", "Số buổi học đã duyệt theo ngày trong tuần", width)),
       ),
-      panel("Lịch hôm nay", todayTable),
+      panel("Lịch hôm nay", todayTable, null, true),
     ),
-    panel("Đơn gần đây", recentTable, more),
+    panel("Đơn gần đây", recentTable, more, true),
   ];
 }
+
+const bookingButton = () =>
+  hasAny(ROLE.teacher)
+    ? h("button", { type: "button", class: "button", onclick: () => open("dat-phong") }, icon("plus"), "Đặt phòng")
+    : null;
 
 const MENU = [
   {
     group: null,
     items: [
-      { id: "tong-quan", label: "Tổng quan", icon: "overview", roles: [ROLE.teacher, ROLE.manager, ROLE.staff], view: overviewView },
+      {
+        id: "tong-quan",
+        label: "Tổng quan",
+        text: "Lịch phòng máy trong tuần và các đơn gửi gần đây.",
+        icon: "overview",
+        roles: [ROLE.teacher, ROLE.manager, ROLE.staff],
+        view: overviewView,
+        tools: bookingButton,
+      },
     ],
   },
   {
     group: "Giáo viên",
     items: [
-      { id: "dat-phong", label: "Đặt phòng", icon: "add", roles: [ROLE.teacher], view: bookingView },
-      { id: "don-cua-toi", label: "Đơn của tôi", icon: "document", roles: [ROLE.teacher], view: mineView },
+      {
+        id: "dat-phong",
+        label: "Đặt phòng",
+        text: "Chọn phòng, ngày giờ và số máy cần, rồi gửi đơn để phụ trách phòng duyệt.",
+        icon: "add",
+        roles: [ROLE.teacher],
+        view: bookingView,
+      },
+      {
+        id: "don-cua-toi",
+        label: "Đơn của tôi",
+        text: "Các đơn bạn đã gửi và kết quả xử lý của từng đơn.",
+        icon: "document",
+        roles: [ROLE.teacher],
+        view: mineView,
+        tools: bookingButton,
+      },
     ],
   },
   {
     group: "Phụ trách phòng",
     items: [
-      { id: "cho-duyet", label: "Đơn chờ duyệt", icon: "approve", roles: [ROLE.manager], view: approvalView },
-      { id: "tat-ca", label: "Tất cả đơn", icon: "list", roles: [ROLE.manager], view: allView },
-      { id: "phong", label: "Phòng máy", icon: "monitor", roles: [ROLE.manager], view: roomsView },
+      {
+        id: "cho-duyet",
+        label: "Đơn chờ duyệt",
+        text: "Đơn giáo viên đã gửi, đang chờ bạn đồng ý hoặc từ chối.",
+        icon: "approve",
+        roles: [ROLE.manager],
+        view: approvalView,
+      },
+      {
+        id: "tat-ca",
+        label: "Tất cả đơn",
+        text: "Mọi đơn đặt phòng, lọc được theo trạng thái, phòng hoặc từ khóa.",
+        icon: "list",
+        roles: [ROLE.manager],
+        view: allView,
+      },
+      {
+        id: "phong",
+        label: "Phòng máy",
+        text: "Đơn mới được kiểm tra theo số máy dùng được. Khi máy hỏng hoặc sửa xong, hãy cập nhật số này.",
+        icon: "monitor",
+        roles: [ROLE.manager],
+        view: roomsView,
+      },
     ],
   },
   {
     group: "Chuyên viên",
-    items: [{ id: "chuan-bi", label: "Chuẩn bị phòng", icon: "prepare", roles: [ROLE.staff], view: preparationView }],
+    items: [
+      {
+        id: "chuan-bi",
+        label: "Chuẩn bị phòng",
+        text: "Đơn đã duyệt cần chuẩn bị phòng và cài phần mềm trước giờ học.",
+        icon: "prepare",
+        roles: [ROLE.staff],
+        view: preparationView,
+      },
+    ],
   },
   {
     group: "Chung",
     items: [
-      { id: "lich", label: "Lịch phòng", icon: "calendar", roles: Object.values(ROLE), view: scheduleView },
-      { id: "thong-bao", label: "Thông báo", icon: "bell", roles: [ROLE.teacher, ROLE.manager, ROLE.staff], view: notificationsView },
+      {
+        id: "lich",
+        label: "Lịch phòng",
+        text: "Các buổi học đã duyệt, xem theo tuần và theo phòng.",
+        icon: "calendar",
+        roles: Object.values(ROLE),
+        view: scheduleView,
+      },
+      {
+        id: "thong-bao",
+        label: "Thông báo",
+        text: "Kết quả duyệt, việc cần làm và lời nhắc về các đơn đặt phòng.",
+        icon: "bell",
+        roles: [ROLE.teacher, ROLE.manager, ROLE.staff],
+        view: notificationsView,
+      },
     ],
   },
 ];
@@ -1581,6 +1671,7 @@ function drawMenu() {
           {
             type: "button",
             class: "menu-item",
+            title: item.label,
             "aria-current": item.id === state.tab ? "page" : null,
             onclick: () => open(item.id),
           },
@@ -1619,7 +1710,13 @@ async function show({ quiet = false } = {}) {
   state.flash = null;
   state.editing = false;
   document.title = `${item.label} - Đặt phòng máy`;
-  const head = h("div", { class: "page-head" }, h("h1", {}, item.label));
+  const tools = item.tools?.();
+  const head = h(
+    "div",
+    { class: "page-head" },
+    h("div", { class: "titles" }, h("h1", {}, item.label), item.text ? h("p", {}, item.text) : null),
+    tools ? h("div", { class: "page-tools" }, tools) : null,
+  );
   const top = flash ? [head, notice(flash.kind, flash.text)] : [head];
   if (!quiet) {
     main.replaceChildren(...top, h("p", { class: "muted" }, "Đang tải…"));
@@ -1684,12 +1781,48 @@ function fatal(error) {
   );
 }
 
+function fullName(claims) {
+  const parts = [claims.family_name, claims.given_name].map((part) => part?.trim()).filter(Boolean);
+  return parts.join(" ") || claims.name || claims.preferred_username || "";
+}
+
 function showAccount() {
-  document.getElementById("account-name").textContent =
-    session.claims.name || session.claims.preferred_username || "";
-  document.getElementById("account-roles").textContent = [...state.roles].map((role) => ROLE_NAMES[role]).join(", ");
+  const name = fullName(session.claims);
+  const roles = [...state.roles].map((role) => ROLE_NAMES[role]).join(", ");
+  document.getElementById("account-name").textContent = name;
+  document.getElementById("account-roles").textContent = roles;
+  document.getElementById("panel-name").textContent = name;
+  document.getElementById("panel-username").textContent = session.claims.preferred_username ?? "";
+  document.getElementById("panel-roles").textContent = roles || "Chưa có";
   document.getElementById("bell").hidden = !hasAny(ROLE.teacher, ROLE.manager, ROLE.staff);
-  document.getElementById("account").hidden = false;
+  document.getElementById("account-area").hidden = false;
+}
+
+function collapseMenu() {
+  const collapsed = document.getElementById("layout").classList.toggle("collapsed");
+  const button = document.getElementById("collapse");
+  button.setAttribute("aria-expanded", String(!collapsed));
+  button.setAttribute("aria-label", collapsed ? "Mở rộng menu" : "Thu gọn menu");
+}
+
+function accountMenu() {
+  const button = document.getElementById("account");
+  const box = document.getElementById("account-panel");
+  const toggle = (opened) => {
+    box.hidden = !opened;
+    button.setAttribute("aria-expanded", String(opened));
+  };
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    toggle(box.hidden);
+  });
+  box.addEventListener("click", (event) => event.stopPropagation());
+  document.addEventListener("click", () => toggle(false));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      toggle(false);
+    }
+  });
 }
 
 async function begin() {
@@ -1730,7 +1863,10 @@ async function start() {
   document.getElementById("menu-toggle").addEventListener("click", () => {
     toggleMenu(!document.getElementById("sidebar").classList.contains("open"));
   });
+  document.getElementById("menu-close").addEventListener("click", () => toggleMenu(false));
   document.getElementById("backdrop").addEventListener("click", () => toggleMenu(false));
+  document.getElementById("collapse").addEventListener("click", collapseMenu);
+  accountMenu();
   try {
     const reply = await fetch(`${REALM}/.well-known/openid-configuration`);
     if (!reply.ok) {
@@ -1743,7 +1879,8 @@ async function start() {
     }
     if (params.has("code")) {
       await finishLogin(params);
-    } else if (!restore()) {
+    } else if (!restore() || !(await renew())) {
+      sessionStorage.removeItem("tokens");
       await login();
       return;
     }

@@ -10,10 +10,19 @@
     <script type="module" src="app.js"></script>
   </head>
   <body>
-    <div class="layout">
+    <div class="layout" id="layout">
       <aside class="sidebar" id="sidebar" aria-label="Menu chính">
-        <div class="sidebar-name"><img class="sidebar-logo" src="logo.svg" alt="">Đặt phòng máy</div>
+        <div class="brand">
+          <img src="logo.svg" alt="SaigonOS">
+          <strong class="brand-name">Đặt phòng máy</strong>
+          <button type="button" class="icon-button brand-close" id="menu-close" aria-label="Đóng menu">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+          </button>
+        </div>
         <nav class="menu" id="menu"></nav>
+        <button type="button" class="collapse" id="collapse" aria-label="Thu gọn menu" aria-expanded="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 6 9 12 15 18"/></svg>
+        </button>
       </aside>
       <div class="backdrop" id="backdrop" hidden></div>
       <div class="shell">
@@ -21,22 +30,45 @@
           <button type="button" class="icon-button menu-toggle" id="menu-toggle" aria-label="Mở menu" aria-controls="sidebar" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
           </button>
-          <span class="topbar-date" id="today"></span>
-          <div class="topbar-right" id="account" hidden>
+          <span class="today" id="today"></span>
+          <span class="spacer"></span>
+          <div class="topbar-right" id="account-area" hidden>
             <button type="button" class="icon-button" id="bell" aria-label="Thông báo" title="Thông báo">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
               <span class="badge" id="bell-count" hidden></span>
             </button>
-            <div class="user">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
-              <div class="user-text">
-                <span class="user-name" id="account-name"></span>
-                <span class="user-role" id="account-roles"></span>
+            <div class="account-wrap">
+              <button type="button" class="account" id="account" aria-haspopup="true" aria-expanded="false" aria-controls="account-panel">
+                <span class="avatar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span>
+                <span class="account-text">
+                  <strong id="account-name"></strong>
+                  <span id="account-roles"></span>
+                </span>
+                <svg class="account-caret" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div class="account-panel" id="account-panel" hidden>
+                <div class="account-head">
+                  <span class="avatar avatar-large"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span>
+                  <div>
+                    <strong id="panel-name"></strong>
+                    <span id="panel-username"></span>
+                  </div>
+                </div>
+                <dl class="account-facts">
+                  <dt>Vai trò</dt>
+                  <dd id="panel-roles"></dd>
+                </dl>
+                <a class="account-item" id="account-page" href="/auth/realms/saigonos/account/" target="_blank" rel="noopener">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.50 4.96 L10.83 2.47 L13.17 2.47 L13.50 4.96 L15.92 5.96 L17.91 4.44 L19.56 6.09 L18.04 8.08 L19.04 10.50 L21.53 10.83 L21.53 13.17 L19.04 13.50 L18.04 15.92 L19.56 17.91 L17.91 19.56 L15.92 18.04 L13.50 19.04 L13.17 21.53 L10.83 21.53 L10.50 19.04 L8.08 18.04 L6.09 19.56 L4.44 17.91 L5.96 15.92 L4.96 13.50 L2.47 13.17 L2.47 10.83 L4.96 10.50 L5.96 8.08 L4.44 6.09 L6.09 4.44 L8.08 5.96 Z"/><circle cx="12" cy="12" r="3"/></svg>
+                  Tài khoản và mật khẩu
+                </a>
+                <div class="account-divider"></div>
+                <button type="button" class="account-item" id="logout">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5"/><polyline points="10 8 6 12 10 16"/><line x1="6" y1="12" x2="15" y2="12"/></svg>
+                  Đăng xuất
+                </button>
               </div>
             </div>
-            <button type="button" class="icon-button" id="logout" aria-label="Đăng xuất" title="Đăng xuất">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5"/><polyline points="10 8 6 12 10 16"/><line x1="6" y1="12" x2="15" y2="12"/></svg>
-            </button>
           </div>
         </header>
         <main class="content" id="main">
