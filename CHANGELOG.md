@@ -7,6 +7,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.5.0] - 2026-12-13
+
 ### Thêm
 
 - Thông báo có thể được gửi vào chat Telegram riêng của người nhận. Hàm `core.notify` có thêm tham số `telegram_personal`. Khi tham số này là `true`, người nhận đã kết nối Telegram nhận thêm tin riêng. Tham số `telegram` vẫn gửi tin vào nhóm như trước.
@@ -485,7 +487,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.4.4...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.5.0
 [1.4.4]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.4
 [1.4.3]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.3
 [1.4.2]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.2
