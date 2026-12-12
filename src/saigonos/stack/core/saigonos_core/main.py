@@ -41,8 +41,9 @@ from saigonos_core.smtp import SmtpSettingsError
 from saigonos_core.smtp import configured as smtp_configured
 from saigonos_core.steps import Steps
 from saigonos_core.storage import Storage
-from saigonos_core.telegram import DEFAULT_API_URL, Telegram, TelegramSettingsError
+from saigonos_core.telegram import DEFAULT_API_URL, Telegram, TelegramSettingsError, receive_of
 from saigonos_core.telegram import configured as telegram_configured
+from saigonos_core.telegram_receiver import Receiver
 from saigonos_core.tokens import TokenVerifier
 
 DESCRIPTION = (
@@ -214,6 +215,19 @@ def telegram_of(settings: Settings) -> tuple[Telegram | None, str | None]:
     return telegram, None
 
 
+def receiver_of(
+    settings: Settings, database: Database, telegram: Telegram | None
+) -> Receiver | None:
+    if telegram is None:
+        return None
+    try:
+        receive = receive_of(settings.telegram_receive)
+    except TelegramSettingsError as error:
+        logger.error("%s. Service core không đọc tin của bot Telegram", error)
+        return None
+    return Receiver(database, telegram) if receive else None
+
+
 def deliveries_of(
     settings: Settings, database: Database, telegram: Telegram | None, problem: str | None
 ) -> tuple[Deliveries, ...]:
@@ -244,6 +258,7 @@ def create_app(
     deliveries: Sequence[Deliveries] | None = None,
     scopes: Scopes | None = None,
     outbound: Outbound | None = None,
+    receiver: Receiver | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_environment()
     networks, invalid = networks_of(settings.service_networks)
@@ -262,6 +277,8 @@ def create_app(
     steps = steps or Steps(database, operaton, definitions)
     telegram, telegram_problem = telegram_of(settings)
     deliveries = tuple(deliveries or deliveries_of(settings, database, telegram, telegram_problem))
+    receiver = receiver or receiver_of(settings, database, telegram)
+    receivers = [receiver] if receiver is not None else []
 
     timers = [LakeTimer(settings.lake_interval)] if settings.lake_interval else []
     metrics = Metrics(database, settings.metrics_port) if settings.metrics_port else None
@@ -271,7 +288,7 @@ def create_app(
         await database.open()
         if metrics is not None:
             await metrics.start()
-        running = (scans, steps, *deliveries, *timers)
+        running = (scans, steps, *deliveries, *receivers, *timers)
         workers = [asyncio.create_task(worker.run()) for worker in running]
         yield
         for worker in workers:
@@ -305,6 +322,7 @@ def create_app(
     app.state.steps = steps
     app.state.deliveries = deliveries
     app.state.telegram = telegram
+    app.state.receiver = receiver
     app.state.subscription_tokens = SubscriptionTokens(settings.subscription_key)
     app.state.timers = timers
     app.state.metrics = metrics

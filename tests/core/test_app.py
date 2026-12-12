@@ -112,6 +112,25 @@ def test_deliveries_run_only_while_app_runs(settings, database, scans, steps, de
     assert [worker.state for worker in deliveries] == ["đã dừng"] * 2
 
 
+def test_telegram_reader_runs_only_while_app_runs(
+    settings, database, scans, steps, deliveries, telegram_reader
+):
+    app = create_app(
+        settings,
+        database,
+        scans=scans,
+        steps=steps,
+        deliveries=deliveries,
+        receiver=telegram_reader,
+    )
+
+    with TestClient(app) as client:
+        client.get("/health")
+        running = telegram_reader.state
+
+    assert (running, telegram_reader.state) == ("đang chạy", "đã dừng")
+
+
 def test_health_follows_database(client, database):
     healthy = client.get("/health")
     database.up = False
@@ -363,7 +382,7 @@ def test_settings_come_from_environment(environment, settings):
         assert worker.database is database
         assert worker.site_url == "https://dx-khac.example.com"
         assert (worker.sender, worker.problem, worker.missing) == (None, None, None)
-    assert app.state.telegram is None
+    assert (app.state.telegram, app.state.receiver) == (None, None)
     assert app.servers == [{"url": settings.public_url}]
 
 
@@ -434,6 +453,42 @@ def test_token_alone_gives_personal_messages_and_skips_group_messages(environmen
     assert (email.sender, email.problem) == (None, None)
 
 
+def test_token_lets_core_read_messages_sent_to_bot(environment, monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TELEGRAM_TOKEN)
+    database = FakeDatabase()
+
+    app = create_app(database=database)
+
+    receiver = app.state.receiver
+    assert (receiver.database, receiver.telegram) == (database, app.state.telegram)
+
+
+@pytest.mark.parametrize("value", ["false", "False"])
+def test_receive_false_keeps_core_from_reading_messages_of_bot(environment, monkeypatch, value):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TELEGRAM_TOKEN)
+    monkeypatch.setenv("TELEGRAM_RECEIVE", value)
+
+    app = create_app(database=FakeDatabase())
+
+    assert app.state.receiver is None
+    assert app.state.telegram is not None
+
+
+def test_invalid_receive_setting_keeps_core_from_reading_messages_of_bot(
+    environment, monkeypatch, caplog
+):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TELEGRAM_TOKEN)
+    monkeypatch.setenv("TELEGRAM_RECEIVE", "khong")
+
+    app = create_app(database=FakeDatabase())
+
+    assert app.state.receiver is None
+    assert (
+        "TELEGRAM_RECEIVE chỉ nhận giá trị true hoặc false. "
+        "Service core không đọc tin của bot Telegram"
+    ) in caplog.text
+
+
 def test_invalid_telegram_settings_turn_telegram_off_and_keep_core_running(
     environment, monkeypatch
 ):
@@ -445,7 +500,7 @@ def test_invalid_telegram_settings_turn_telegram_off_and_keep_core_running(
     telegram, email = app.state.deliveries
     assert telegram.sender is None
     assert telegram.problem == "thiếu TELEGRAM_CHAT_ID"
-    assert app.state.telegram is None
+    assert (app.state.telegram, app.state.receiver) == (None, None)
     assert (email.sender, email.problem) == (None, None)
 
 
