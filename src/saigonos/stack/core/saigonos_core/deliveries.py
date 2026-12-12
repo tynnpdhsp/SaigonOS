@@ -141,12 +141,14 @@ class Deliveries:
         problem: str | None = None,
         poll: float = POLL,
         clock: Callable[[], float] = time.monotonic,
+        missing: str | None = None,
     ) -> None:
         self.database = database
         self.site_url = site_url
         self.channel = channel
         self.sender = sender
         self.problem = problem
+        self.missing = missing
         self.poll = poll
         self.clock = clock
         self.wake = asyncio.Event()
@@ -213,7 +215,10 @@ class Deliveries:
 
     async def skip(self) -> None:
         channel = self.channel
-        reason = channel.problem(self.problem) if self.problem else channel.not_configured
+        if self.problem:
+            reason = channel.problem(self.problem)
+        else:
+            reason = self.missing or channel.not_configured
         async with self.database.transaction() as connection:
             rows = await connection.fetch(SKIP, channel.name, reason)
         if rows:

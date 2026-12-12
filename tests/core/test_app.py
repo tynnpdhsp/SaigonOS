@@ -281,6 +281,7 @@ TELEGRAM_VARIABLES = (
     "TELEGRAM_BOT_TOKEN",
     "TELEGRAM_CHAT_ID",
     "TELEGRAM_TOPIC_ID",
+    "TELEGRAM_RECEIVE",
 )
 TELEGRAM_TOKEN = "123456789:AAH-khoa_cua-bot"
 SMTP_VARIABLES = (
@@ -361,7 +362,8 @@ def test_settings_come_from_environment(environment, settings):
     for worker in app.state.deliveries:
         assert worker.database is database
         assert worker.site_url == "https://dx-khac.example.com"
-        assert (worker.sender, worker.problem) == (None, None)
+        assert (worker.sender, worker.problem, worker.missing) == (None, None, None)
+    assert app.state.telegram is None
     assert app.servers == [{"url": settings.public_url}]
 
 
@@ -385,7 +387,7 @@ def test_keys_of_services_and_local_networks_come_from_environment(
 
 
 def test_telegram_settings_come_from_environment_without_spaces(environment, monkeypatch):
-    values = ["http://bot-api:8081 ", f" {TELEGRAM_TOKEN}", " -1001234567890 ", "7 "]
+    values = ["http://bot-api:8081 ", f" {TELEGRAM_TOKEN}", " -1001234567890 ", "7 ", " false "]
     for name, value in zip(TELEGRAM_VARIABLES, values, strict=True):
         monkeypatch.setenv(name, value)
 
@@ -404,6 +406,8 @@ def test_telegram_settings_come_from_environment_without_spaces(environment, mon
     )
     assert (telegram.chat_id, telegram.topic_id) == (-1001234567890, 7)
     assert app.state.deliveries[0].problem is None
+    assert app.state.telegram is telegram
+    assert app.state.settings.telegram_receive == "false"
 
 
 def test_empty_api_url_falls_back_to_telegram(environment, monkeypatch):
@@ -417,16 +421,31 @@ def test_empty_api_url_falls_back_to_telegram(environment, monkeypatch):
     assert app.state.deliveries[0].sender.host == "api.telegram.org"
 
 
+def test_token_alone_gives_personal_messages_and_skips_group_messages(environment, monkeypatch):
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TELEGRAM_TOKEN)
+
+    app = create_app(database=FakeDatabase())
+
+    group, email = app.state.deliveries
+    assert (group.sender, group.problem) == (None, None)
+    assert group.missing == "Chưa cấu hình TELEGRAM_CHAT_ID"
+    assert app.state.telegram.base == f"/bot{TELEGRAM_TOKEN}"
+    assert app.state.telegram.chat_id is None
+    assert (email.sender, email.problem) == (None, None)
+
+
 def test_invalid_telegram_settings_turn_telegram_off_and_keep_core_running(
     environment, monkeypatch
 ):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TELEGRAM_TOKEN)
+    monkeypatch.setenv("TELEGRAM_TOPIC_ID", "7")
 
     app = create_app(database=FakeDatabase())
 
     telegram, email = app.state.deliveries
     assert telegram.sender is None
     assert telegram.problem == "thiếu TELEGRAM_CHAT_ID"
+    assert app.state.telegram is None
     assert (email.sender, email.problem) == (None, None)
 
 

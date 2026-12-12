@@ -3,18 +3,23 @@ import json
 import socket
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Thread
+from threading import Event, Thread
 
 import pytest
 
 from saigonos_core.outcome import FAILED, RETRY, SENT, UNKNOWN, WAIT, Outcome
 from saigonos_core.telegram import (
+    CONFLICT,
     DEFAULT_API_URL,
+    RECEIVED,
     Telegram,
+    TelegramError,
     TelegramSettingsError,
+    Updates,
     configured,
     message_of,
     outcome_of,
+    receive_of,
 )
 
 TOKEN = "123456789:AAH-khoa_cua-bot"
@@ -94,7 +99,7 @@ REPLIES = {
 INVALID_SETTINGS = {
     "thieu-token": (("", CHAT, ""), "thiếu TELEGRAM_BOT_TOKEN"),
     "chi-co-chu-de": (("", "", "7"), "thiếu TELEGRAM_BOT_TOKEN"),
-    "thieu-nhom": ((TOKEN, "", ""), "thiếu TELEGRAM_CHAT_ID"),
+    "chu-de-thieu-nhom": ((TOKEN, "", "7"), "thiếu TELEGRAM_CHAT_ID"),
     "token-khong-co-hai-cham": (("123456789", CHAT, ""), "TELEGRAM_BOT_TOKEN không có dạng"),
     "token-thieu-so": ((":AAH", CHAT, ""), "TELEGRAM_BOT_TOKEN không có dạng"),
     "token-thieu-chuoi": (("123456789:", CHAT, ""), "TELEGRAM_BOT_TOKEN không có dạng"),
@@ -121,11 +126,53 @@ INVALID_API_URLS = {
 }
 
 
+UPDATE_REPLIES = {
+    "409": (
+        (409, {"ok": False, "description": "Conflict: terminated by other getUpdates request"}),
+        Updates(
+            CONFLICT, [], "Telegram trả về mã 409: Conflict: terminated by other getUpdates request"
+        ),
+    ),
+    "429": (
+        (429, {"ok": False, "description": "Too Many Requests", "parameters": {"retry_after": 4}}),
+        Updates(WAIT, [], "Telegram trả về mã 429: Too Many Requests", 4),
+    ),
+    "429-khong-co-retry-after": (
+        (429, {"ok": False}),
+        Updates(RETRY, [], "Telegram trả về mã 429"),
+    ),
+    "502": ((502, b"Bad Gateway"), Updates(RETRY, [], "Telegram trả về mã 502")),
+    "401": (
+        (401, {"ok": False, "description": "Unauthorized"}),
+        Updates(FAILED, [], "Telegram trả về mã 401: Unauthorized"),
+    ),
+    "200-khong-co-danh-sach": (
+        (200, {"ok": True, "result": {}}),
+        Updates(RETRY, [], "Telegram trả về mã 200 nhưng nội dung trả về không có danh sách tin"),
+    ),
+}
+BOT_NAME_ERRORS = {
+    "401": (
+        (401, {"ok": False, "description": "Unauthorized"}),
+        "Telegram trả về mã 401: Unauthorized",
+    ),
+    "200-khong-co-ten": (
+        (200, {"ok": True, "result": {"id": 1, "is_bot": True}}),
+        "Telegram trả về mã 200 nhưng nội dung trả về không có tên của bot",
+    ),
+    "200-khong-phai-json": (
+        (200, b"<html></html>"),
+        "Telegram trả về mã 200 nhưng nội dung trả về không có tên của bot",
+    ),
+}
+
+
 class BotApi:
     def __init__(self, server):
         self.url = f"http://127.0.0.1:{server.server_port}"
         self.replies = []
         self.requests = []
+        self.release = Event()
 
 
 @pytest.fixture
@@ -144,6 +191,10 @@ def bot_api():
                 time.sleep(1)
                 self.close_connection = True
                 return
+            if action == "giu":
+                api.release.wait(5)
+                self.close_connection = True
+                return
             status, data = action
             body = data if isinstance(data, bytes) else json.dumps(data).encode()
             self.send_response(status)
@@ -159,6 +210,7 @@ def bot_api():
     api = BotApi(server)
     Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
     yield api
+    api.release.set()
     server.shutdown()
     server.server_close()
 
@@ -343,3 +395,135 @@ def test_incomplete_or_invalid_settings_are_refused_without_showing_token(values
 def test_invalid_api_url_is_refused(url):
     with pytest.raises(TelegramSettingsError, match="TELEGRAM_API_URL phải có dạng"):
         configured(url, TOKEN, CHAT, "")
+
+
+def test_token_alone_gives_bot_for_personal_chats_only():
+    telegram = configured(DEFAULT_API_URL, TOKEN, "", "")
+
+    assert (telegram.chat_id, telegram.topic_id) == (None, None)
+    assert telegram.base == f"/bot{TOKEN}"
+
+
+def test_personal_message_goes_to_given_chat_without_topic(bot_api):
+    outcome = bot(bot_api.url, topic=7).send_to(123456789, message())
+
+    [(path, _, body)] = bot_api.requests
+    assert outcome == Outcome(SENT, "1")
+    assert path == f"/bot{TOKEN}/sendMessage"
+    assert body["chat_id"] == 123456789
+    assert "message_thread_id" not in body
+
+
+def test_name_of_bot_comes_from_get_me(bot_api):
+    bot_api.replies.append((200, {"ok": True, "result": {"id": 1, "username": "lich_bot"}}))
+
+    name = bot(bot_api.url).bot_name()
+
+    assert name == "lich_bot"
+    assert bot_api.requests == [(f"/bot{TOKEN}/getMe", "application/json", {})]
+
+
+@pytest.mark.parametrize(("reply", "detail"), BOT_NAME_ERRORS.values(), ids=BOT_NAME_ERRORS.keys())
+def test_unusable_reply_of_get_me_raises_error(bot_api, reply, detail):
+    bot_api.replies.append(reply)
+
+    with pytest.raises(TelegramError) as refused:
+        bot(bot_api.url).bot_name()
+
+    assert str(refused.value) == detail
+
+
+def test_get_me_without_connection_raises_error_without_token():
+    with pytest.raises(TelegramError) as refused:
+        bot(f"http://127.0.0.1:{free_port()}").bot_name()
+
+    assert str(refused.value).startswith("Không gọi được Telegram: ")
+    assert TOKEN not in str(refused.value)
+
+
+def test_updates_are_read_from_offset_with_long_poll(bot_api):
+    update = {"update_id": 7, "message": {"text": "/start"}}
+    bot_api.replies.append((200, {"ok": True, "result": [update, "khong-phai-tin"]}))
+
+    updates = bot(bot_api.url).updates(7, 1)
+
+    assert updates == Updates(RECEIVED, [update])
+    assert bot_api.requests == [
+        (
+            f"/bot{TOKEN}/getUpdates",
+            "application/json",
+            {"offset": 7, "timeout": 1, "allowed_updates": ["message", "my_chat_member"]},
+        )
+    ]
+
+
+@pytest.mark.parametrize(("reply", "updates"), UPDATE_REPLIES.values(), ids=UPDATE_REPLIES.keys())
+def test_reply_of_get_updates_gives_result(bot_api, reply, updates):
+    bot_api.replies.append(reply)
+
+    assert bot(bot_api.url).updates(0, 1) == updates
+
+
+def test_get_updates_waits_for_long_poll_longer_than_timeout_of_messages(bot_api):
+    bot_api.replies.append("treo")
+
+    updates = bot(bot_api.url, timeout=0.2).updates(0, 1)
+
+    assert updates == Updates(
+        RETRY,
+        [],
+        "Không nhận được tin từ Telegram: Remote end closed connection without response",
+    )
+
+
+def test_get_updates_without_connection_is_tried_again_without_token():
+    updates = bot(f"http://127.0.0.1:{free_port()}").updates(0, 1)
+
+    assert updates.result == RETRY
+    assert updates.detail.startswith("Không nhận được tin từ Telegram: ")
+    assert TOKEN not in updates.detail
+
+
+def test_abort_ends_waiting_get_updates_at_once(bot_api):
+    bot_api.replies.append("giu")
+    telegram = bot(bot_api.url)
+    results = []
+    reader = Thread(target=lambda: results.append(telegram.updates(0, 30)))
+    reader.start()
+    deadline = time.monotonic() + 5
+    while not bot_api.requests and time.monotonic() < deadline:
+        time.sleep(0.01)
+
+    started = time.monotonic()
+    telegram.abort()
+    reader.join(5)
+
+    assert not reader.is_alive()
+    assert time.monotonic() - started < 2
+    assert results[0].result == RETRY
+
+
+def test_abort_before_long_poll_stops_it_before_request(bot_api):
+    telegram = bot(bot_api.url)
+    telegram.abort()
+
+    updates = telegram.updates(0, 30)
+
+    assert updates == Updates(RETRY, [], "Không nhận được tin từ Telegram: service core đang dừng")
+    assert bot_api.requests == []
+
+
+@pytest.mark.parametrize(
+    ("value", "receive"),
+    [("", True), ("true", True), ("TRUE", True), ("false", False), ("False", False)],
+)
+def test_receive_setting_is_true_unless_false(value, receive):
+    assert receive_of(value) is receive
+
+
+@pytest.mark.parametrize("value", ["1", "khong", "no"])
+def test_invalid_receive_setting_is_refused(value):
+    with pytest.raises(
+        TelegramSettingsError, match="TELEGRAM_RECEIVE chỉ nhận giá trị true hoặc false"
+    ):
+        receive_of(value)
