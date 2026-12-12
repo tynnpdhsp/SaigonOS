@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from saigonos import compose
 from saigonos.apps import NAME, AppFolderError, app_folders, read_manifest
+from saigonos.audit import PSQL
 from saigonos.home import APPS_FOLDER, DEFAULT_APP_KEY, parse_env, read_env_lines
 from saigonos.keys import declared_keys, is_set, loaded_keys
 
@@ -50,6 +51,13 @@ DEFAULT_APP_NAME = "Địa chỉ gốc"
 LAKE_NAME = "Hồ dữ liệu"
 LAKE_PROBE = ("exec", "-T", "core", "python", "-c", "import duckdb")
 ILLEGAL_INSTRUCTION = 132
+TELEGRAM_NAME = "Bot Telegram"
+TELEGRAM_STALE = 120
+TELEGRAM_STATE = (
+    "SELECT json_build_object('status', status, 'error', error, "
+    "'age', floor(extract(epoch FROM now() - checked_at))::bigint) "
+    "FROM core.telegram_receiver"
+)
 CPU_INFO = Path("/proc/cpuinfo")
 CADDY_ROOT_CERTIFICATE = "/data/caddy/pki/authorities/local/root.crt"
 TIMEOUT = 5
@@ -464,6 +472,50 @@ def lake_checks(home: Path, services: list[Check]) -> list[Check]:
     return [Check(LAKE_NAME, *lake_state(compose.exit_code(home, *LAKE_PROBE), has_avx2()))]
 
 
+def telegram_state(state: dict[str, Any]) -> tuple[bool, str]:
+    status, age = state.get("status"), state.get("age")
+    if status == "conflict":
+        return False, (
+            "có nơi khác đang đọc tin của bot này hoặc bot đang có webhook. "
+            "Hãy đặt TELEGRAM_RECEIVE=false ở các máy khác dùng chung bot"
+        )
+    if status == "error":
+        return False, f"không đọc được tin của bot: {state.get('error')}"
+    if status != "ok" or not isinstance(age, int):
+        return False, "service core chưa đọc tin của bot lần nào. Hãy xem log của service core"
+    if age > TELEGRAM_STALE:
+        return False, (
+            f"service core không đọc tin của bot từ {age // 60} phút trước. "
+            "Hãy xem log của service core"
+        )
+    return True, "service core đang đọc tin của bot"
+
+
+def telegram_checks(home: Path, services: list[Check]) -> list[Check]:
+    env = parse_env(read_env_lines(home))
+    if not is_set(env.get("TELEGRAM_BOT_TOKEN")):
+        return []
+    receive = env.get("TELEGRAM_RECEIVE", "").strip("\"'").strip().lower()
+    if receive == "false":
+        return [Check(TELEGRAM_NAME, True, "không đọc tin của bot vì TELEGRAM_RECEIVE là false")]
+    if receive not in ("", "true"):
+        detail = "TELEGRAM_RECEIVE chỉ nhận giá trị true hoặc false"
+        return [Check(TELEGRAM_NAME, False, detail)]
+    if not any(check.name == "core" and check.ok for check in services):
+        return []
+    try:
+        output = compose.capture(
+            home, "exec", "-T", "postgres", *PSQL, f"--command={TELEGRAM_STATE}"
+        )
+        state = json.loads(output)
+    except (compose.ComposeError, ValueError):
+        state = None
+    if not isinstance(state, dict):
+        detail = "không đọc được trạng thái đọc tin của bot trong cơ sở dữ liệu"
+        return [Check(TELEGRAM_NAME, False, detail)]
+    return [Check(TELEGRAM_NAME, *telegram_state(state))]
+
+
 def service_key_checks(home: Path) -> list[Check]:
     env = parse_env(read_env_lines(home))
     loaded = loaded_keys(home)
@@ -521,12 +573,14 @@ def run_checks(home: Path, url: str) -> list[Check]:
     if any(check.name == GRAFANA for check in services):
         gateway.append(monitoring_check(home, url, certificate))
     lake = lake_checks(home, services)
+    telegram = telegram_checks(home, services)
     apps = app_checks(home, url, certificate)
     default_app = default_app_checks(home, url, certificate)
     return [
         *services,
         *gateway,
         *lake,
+        *telegram,
         *apps,
         *default_app,
         *service_key_checks(home),

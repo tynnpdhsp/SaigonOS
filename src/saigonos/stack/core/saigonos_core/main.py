@@ -22,12 +22,13 @@ from saigonos_core import (
     processes,
     realtime,
     tasks,
+    telegram_links,
     ui,
 )
 from saigonos_core.api import UNAUTHORIZED, UNAVAILABLE, User
 from saigonos_core.clamav import ClamAV
 from saigonos_core.database import Database
-from saigonos_core.deliveries import EMAIL, TELEGRAM, Channel, Deliveries
+from saigonos_core.deliveries import EMAIL, TELEGRAM, TELEGRAM_PERSONAL, Channel, Deliveries
 from saigonos_core.downloads import DownloadLinks
 from saigonos_core.lake_timer import INTERVAL, LakeTimer
 from saigonos_core.metrics import PORT, Metrics
@@ -41,8 +42,15 @@ from saigonos_core.smtp import SmtpSettingsError
 from saigonos_core.smtp import configured as smtp_configured
 from saigonos_core.steps import Steps
 from saigonos_core.storage import Storage
-from saigonos_core.telegram import DEFAULT_API_URL, Telegram, TelegramSettingsError
+from saigonos_core.telegram import (
+    DEFAULT_API_URL,
+    Personal,
+    Telegram,
+    TelegramSettingsError,
+    receive_of,
+)
 from saigonos_core.telegram import configured as telegram_configured
+from saigonos_core.telegram_receiver import Receiver
 from saigonos_core.tokens import TokenVerifier
 
 DESCRIPTION = (
@@ -214,11 +222,25 @@ def telegram_of(settings: Settings) -> tuple[Telegram | None, str | None]:
     return telegram, None
 
 
+def receiver_of(
+    settings: Settings, database: Database, telegram: Telegram | None
+) -> Receiver | None:
+    if telegram is None:
+        return None
+    try:
+        receive = receive_of(settings.telegram_receive)
+    except TelegramSettingsError as error:
+        logger.error("%s. Service core không đọc tin của bot Telegram", error)
+        return None
+    return Receiver(database, telegram) if receive else None
+
+
 def deliveries_of(
     settings: Settings, database: Database, telegram: Telegram | None, problem: str | None
 ) -> tuple[Deliveries, ...]:
     group = telegram if telegram is not None and telegram.chat_id is not None else None
     missing = MISSING_GROUP if telegram is not None and group is None else None
+    personal = Personal(telegram) if telegram is not None else None
     email = (
         settings.smtp_host,
         settings.smtp_port,
@@ -230,6 +252,7 @@ def deliveries_of(
     )
     return (
         Deliveries(database, settings.site_url, TELEGRAM, group, problem, missing=missing),
+        Deliveries(database, settings.site_url, TELEGRAM_PERSONAL, personal, problem),
         worker_of(settings, database, EMAIL, smtp_configured, email),
     )
 
@@ -244,6 +267,7 @@ def create_app(
     deliveries: Sequence[Deliveries] | None = None,
     scopes: Scopes | None = None,
     outbound: Outbound | None = None,
+    receiver: Receiver | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_environment()
     networks, invalid = networks_of(settings.service_networks)
@@ -262,6 +286,8 @@ def create_app(
     steps = steps or Steps(database, operaton, definitions)
     telegram, telegram_problem = telegram_of(settings)
     deliveries = tuple(deliveries or deliveries_of(settings, database, telegram, telegram_problem))
+    receiver = receiver or receiver_of(settings, database, telegram)
+    receivers = [receiver] if receiver is not None else []
 
     timers = [LakeTimer(settings.lake_interval)] if settings.lake_interval else []
     metrics = Metrics(database, settings.metrics_port) if settings.metrics_port else None
@@ -271,7 +297,7 @@ def create_app(
         await database.open()
         if metrics is not None:
             await metrics.start()
-        running = (scans, steps, *deliveries, *timers)
+        running = (scans, steps, *deliveries, *receivers, *timers)
         workers = [asyncio.create_task(worker.run()) for worker in running]
         yield
         for worker in workers:
@@ -305,6 +331,7 @@ def create_app(
     app.state.steps = steps
     app.state.deliveries = deliveries
     app.state.telegram = telegram
+    app.state.receiver = receiver
     app.state.subscription_tokens = SubscriptionTokens(settings.subscription_key)
     app.state.timers = timers
     app.state.metrics = metrics
@@ -320,5 +347,6 @@ def create_app(
     app.include_router(tasks.router)
     app.include_router(realtime.router)
     app.include_router(notifications.router)
+    app.include_router(telegram_links.router)
     app.include_router(ui.router)
     return app

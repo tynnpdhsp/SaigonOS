@@ -16,6 +16,7 @@ LONG_POLL = 50
 ALLOWED_UPDATES = ("message", "my_chat_member")
 RECEIVED = "received"
 CONFLICT = "conflict"
+BLOCKED = "blocked"
 HEADERS = {"Content-Type": "application/json"}
 TOKEN = re.compile(r"[0-9]+:[A-Za-z0-9_-]+")
 CHAT = re.compile(r"-?[0-9]+|@[A-Za-z0-9_]+")
@@ -100,6 +101,8 @@ def outcome_of(status: int, content: bytes) -> Outcome:
         return Outcome(RETRY, detail)
     if status >= 500:
         return Outcome(RETRY, detail)
+    if status == 403:
+        return Outcome(BLOCKED, detail)
     if status >= 400:
         moved = number(parameters_of(data).get("migrate_to_chat_id"))
         if moved is not None:
@@ -162,6 +165,7 @@ class Telegram:
             self.chat_id = int(chat_id) if chat_id.lstrip("-").isdigit() else chat_id
         self.topic_id = topic_id
         self.timeout = timeout
+        self.username: str | None = None
         self.polling: HTTPConnection | None = None
         self.stopping = False
 
@@ -219,11 +223,13 @@ class Telegram:
             connection.close()
 
     def bot_name(self) -> str:
-        try:
-            status, content = self.post("getMe", {})
-        except (OSError, HTTPException) as error:
-            raise TelegramError(f"Không gọi được Telegram: {describe(error)}") from None
-        return bot_name_of(status, content)
+        if self.username is None:
+            try:
+                status, content = self.post("getMe", {})
+            except (OSError, HTTPException) as error:
+                raise TelegramError(f"Không gọi được Telegram: {describe(error)}") from None
+            self.username = bot_name_of(status, content)
+        return self.username
 
     def updates(self, offset: int, wait: int = LONG_POLL) -> Updates:
         body = {"offset": offset, "timeout": wait, "allowed_updates": list(ALLOWED_UPDATES)}
@@ -240,6 +246,14 @@ class Telegram:
         if sock is not None:
             with suppress(OSError):
                 sock.shutdown(socket.SHUT_RDWR)
+
+
+class Personal:
+    def __init__(self, telegram: Telegram) -> None:
+        self.telegram = telegram
+
+    def send(self, message: dict[str, Any]) -> Outcome:
+        return self.telegram.deliver(message)
 
 
 def receive_of(value: str) -> bool:
