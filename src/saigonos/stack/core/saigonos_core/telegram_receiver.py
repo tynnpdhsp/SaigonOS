@@ -91,6 +91,15 @@ async def act_as(connection: asyncpg.Connection, sub: str) -> None:
     await connection.execute(SEAL_CLAIMS)
 
 
+async def unlink(connection: asyncpg.Connection, chat_id: int) -> bool:
+    sub = await connection.fetchval(OWNER, chat_id)
+    if sub is None:
+        return False
+    await act_as(connection, sub)
+    await connection.execute(UNLINK, chat_id)
+    return True
+
+
 class Receiver:
     def __init__(self, database: Database, telegram: Telegram) -> None:
         self.database = database
@@ -213,13 +222,13 @@ class Receiver:
             return None
         if member:
             if mapping(member.get("new_chat_member")).get("status") == "kicked":
-                await self.unlink(connection, chat_id)
+                await unlink(connection, chat_id)
             return None
         command, argument = command_of(text_of(message.get("text")))
         if command == "/start":
             return chat_id, await self.start(connection, chat, chat_id, argument)
         if command == "/stop":
-            unlinked = await self.unlink(connection, chat_id)
+            unlinked = await unlink(connection, chat_id)
             return chat_id, UNLINKED_REPLY if unlinked else NOT_LINKED_REPLY
         return None
 
@@ -242,19 +251,11 @@ class Receiver:
         await connection.execute(LINK, sub, chat_id, name_of(chat, chat_id))
         return LINKED_REPLY.format(account=claimed["account"])
 
-    async def unlink(self, connection: asyncpg.Connection, chat_id: int) -> bool:
-        sub = await connection.fetchval(OWNER, chat_id)
-        if sub is None:
-            return False
-        await act_as(connection, sub)
-        await connection.execute(UNLINK, chat_id)
-        return True
-
     async def answer(self, chat_id: int, text: str) -> None:
         outcome = await run_in_threadpool(self.telegram.send_to, chat_id, {"text": text})
         if outcome.result == BLOCKED:
             async with self.database.transaction() as connection:
-                await self.unlink(connection, chat_id)
+                await unlink(connection, chat_id)
         elif outcome.result != SENT:
             logger.warning(
                 "Không trả lời được tin trong chat %s của bot Telegram: %s", chat_id, outcome.detail

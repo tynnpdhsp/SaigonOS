@@ -248,6 +248,14 @@ class Telegram:
                 sock.shutdown(socket.SHUT_RDWR)
 
 
+class Personal:
+    def __init__(self, telegram: Telegram) -> None:
+        self.telegram = telegram
+
+    def send(self, message: dict[str, Any]) -> Outcome:
+        return self.telegram.deliver(message)
+
+
 def receive_of(value: str) -> bool:
     choice = value.lower()
     if choice in ("", "true"):

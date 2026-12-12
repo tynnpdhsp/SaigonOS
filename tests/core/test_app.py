@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 import saigonos_core
 from saigonos_core.clamav import ClamAV
-from saigonos_core.deliveries import EMAIL, TELEGRAM
+from saigonos_core.deliveries import EMAIL, TELEGRAM, TELEGRAM_PERSONAL
 from saigonos_core.downloads import DownloadLinks
 from saigonos_core.main import BUSY, ME, create_app
 from saigonos_core.realtime import SubscriptionTokens
@@ -377,7 +377,8 @@ def test_settings_come_from_environment(environment, settings):
     assert app.state.steps.operaton is app.state.operaton
     assert app.state.steps.processes is app.state.processes
     assert app.state.steps.worker == f"saigonos-core-{socket.gethostname()}"
-    assert [worker.channel for worker in app.state.deliveries] == [TELEGRAM, EMAIL]
+    channels = [worker.channel for worker in app.state.deliveries]
+    assert channels == [TELEGRAM, TELEGRAM_PERSONAL, EMAIL]
     for worker in app.state.deliveries:
         assert worker.database is database
         assert worker.site_url == "https://dx-khac.example.com"
@@ -426,6 +427,7 @@ def test_telegram_settings_come_from_environment_without_spaces(environment, mon
     assert (telegram.chat_id, telegram.topic_id) == (-1001234567890, 7)
     assert app.state.deliveries[0].problem is None
     assert app.state.telegram is telegram
+    assert app.state.deliveries[1].sender.telegram is telegram
     assert app.state.settings.telegram_receive == "false"
 
 
@@ -445,9 +447,11 @@ def test_token_alone_gives_personal_messages_and_skips_group_messages(environmen
 
     app = create_app(database=FakeDatabase())
 
-    group, email = app.state.deliveries
+    group, personal, email = app.state.deliveries
     assert (group.sender, group.problem) == (None, None)
     assert group.missing == "Chưa cấu hình TELEGRAM_CHAT_ID"
+    assert personal.sender.telegram is app.state.telegram
+    assert (personal.problem, personal.missing) == (None, None)
     assert app.state.telegram.base == f"/bot{TELEGRAM_TOKEN}"
     assert app.state.telegram.chat_id is None
     assert (email.sender, email.problem) == (None, None)
@@ -497,9 +501,9 @@ def test_invalid_telegram_settings_turn_telegram_off_and_keep_core_running(
 
     app = create_app(database=FakeDatabase())
 
-    telegram, email = app.state.deliveries
-    assert telegram.sender is None
-    assert telegram.problem == "thiếu TELEGRAM_CHAT_ID"
+    telegram, personal, email = app.state.deliveries
+    assert (telegram.sender, personal.sender) == (None, None)
+    assert telegram.problem == personal.problem == "thiếu TELEGRAM_CHAT_ID"
     assert (app.state.telegram, app.state.receiver) == (None, None)
     assert (email.sender, email.problem) == (None, None)
 
@@ -512,7 +516,7 @@ def test_smtp_settings_come_from_environment_without_spaces(environment, monkeyp
 
     app = create_app(database=FakeDatabase())
 
-    email = app.state.deliveries[1].sender
+    email = app.state.deliveries[2].sender
     assert app.state.settings.smtp_host == "smtp.gmail.com"
     assert (app.state.settings.smtp_password, app.state.settings.smtp_from_name) == (
         "abcdefghijklmnop",
@@ -521,7 +525,7 @@ def test_smtp_settings_come_from_environment_without_spaces(environment, monkeyp
     assert (email.host, email.port, email.security) == ("smtp.gmail.com", 587, "starttls")
     assert (email.username, email.password) == ("thong-bao@example.com", "abcdefghijklmnop")
     assert (email.sender, email.name) == ("thong-bao@example.com", "Phòng Kỹ thuật")
-    assert app.state.deliveries[1].problem is None
+    assert app.state.deliveries[2].problem is None
 
 
 def test_invalid_smtp_settings_turn_email_off_and_keep_telegram(environment, monkeypatch):
@@ -529,6 +533,6 @@ def test_invalid_smtp_settings_turn_email_off_and_keep_telegram(environment, mon
 
     app = create_app(database=FakeDatabase())
 
-    telegram, email = app.state.deliveries
+    telegram, _, email = app.state.deliveries
     assert (email.sender, email.problem) == (None, "thiếu SMTP_FROM")
     assert (telegram.sender, telegram.problem) == (None, None)

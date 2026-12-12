@@ -13,6 +13,7 @@ from saigonos_core.telegram import (
     CONFLICT,
     DEFAULT_API_URL,
     RECEIVED,
+    Personal,
     Telegram,
     TelegramError,
     TelegramSettingsError,
@@ -417,6 +418,14 @@ def test_personal_message_goes_to_given_chat_without_topic(bot_api):
     assert path == f"/bot{TOKEN}/sendMessage"
     assert body["chat_id"] == 123456789
     assert "message_thread_id" not in body
+
+
+def test_personal_sender_posts_message_to_chat_given_in_message(bot_api):
+    outcome = Personal(bot(bot_api.url, topic=7)).send({"chat_id": 123456789, **message()})
+
+    [(path, _, body)] = bot_api.requests
+    assert outcome == Outcome(SENT, "1")
+    assert (path, body) == (f"/bot{TOKEN}/sendMessage", {"chat_id": 123456789, **message()})
 
 
 def test_name_of_bot_comes_from_get_me(bot_api):

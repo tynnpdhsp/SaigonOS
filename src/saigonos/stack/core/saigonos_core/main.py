@@ -28,7 +28,7 @@ from saigonos_core import (
 from saigonos_core.api import UNAUTHORIZED, UNAVAILABLE, User
 from saigonos_core.clamav import ClamAV
 from saigonos_core.database import Database
-from saigonos_core.deliveries import EMAIL, TELEGRAM, Channel, Deliveries
+from saigonos_core.deliveries import EMAIL, TELEGRAM, TELEGRAM_PERSONAL, Channel, Deliveries
 from saigonos_core.downloads import DownloadLinks
 from saigonos_core.lake_timer import INTERVAL, LakeTimer
 from saigonos_core.metrics import PORT, Metrics
@@ -42,7 +42,13 @@ from saigonos_core.smtp import SmtpSettingsError
 from saigonos_core.smtp import configured as smtp_configured
 from saigonos_core.steps import Steps
 from saigonos_core.storage import Storage
-from saigonos_core.telegram import DEFAULT_API_URL, Telegram, TelegramSettingsError, receive_of
+from saigonos_core.telegram import (
+    DEFAULT_API_URL,
+    Personal,
+    Telegram,
+    TelegramSettingsError,
+    receive_of,
+)
 from saigonos_core.telegram import configured as telegram_configured
 from saigonos_core.telegram_receiver import Receiver
 from saigonos_core.tokens import TokenVerifier
@@ -234,6 +240,7 @@ def deliveries_of(
 ) -> tuple[Deliveries, ...]:
     group = telegram if telegram is not None and telegram.chat_id is not None else None
     missing = MISSING_GROUP if telegram is not None and group is None else None
+    personal = Personal(telegram) if telegram is not None else None
     email = (
         settings.smtp_host,
         settings.smtp_port,
@@ -245,6 +252,7 @@ def deliveries_of(
     )
     return (
         Deliveries(database, settings.site_url, TELEGRAM, group, problem, missing=missing),
+        Deliveries(database, settings.site_url, TELEGRAM_PERSONAL, personal, problem),
         worker_of(settings, database, EMAIL, smtp_configured, email),
     )
 
