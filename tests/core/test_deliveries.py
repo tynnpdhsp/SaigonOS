@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 import asyncio
+import json
 import logging
 import threading
 from contextlib import asynccontextmanager, suppress
 
 import pytest
 
+from saigonos_core.database import SEAL_CLAIMS, SET_CLAIMS
 from saigonos_core.deliveries import (
     DUE,
     EMAIL,
     MAX_ATTEMPTS,
     NEXT,
+    NOT_LINKED,
     NOTIFY_CHANNEL,
     POLL,
     RECORD,
@@ -20,14 +23,21 @@ from saigonos_core.deliveries import (
     SHORTEST_WAIT,
     SKIP,
     TELEGRAM,
+    TELEGRAM_PERSONAL,
+    UNLINKED,
     Deliveries,
     Step,
     next_step,
 )
 from saigonos_core.outcome import FAILED, RETRY, SENT, UNKNOWN, WAIT, Outcome
-from saigonos_core.telegram import message_of
+from saigonos_core.telegram import BLOCKED, message_of
+from saigonos_core.telegram_receiver import OWNER, UNLINK
 
 SITE = "https://dx.example.com"
+SUB = "4f1b0c0e-nguoi-dung"
+OTHER = "9a8b7c6d-nguoi-khac"
+CHAT = 555000111
+OTHER_CHAT = 555000222
 START = 1000.0
 STEPS = {
     "da-gui": (Outcome(SENT, "42"), 0, Step("sent", 0, None)),
@@ -39,6 +49,7 @@ STEPS = {
     "loi-lan-4": (Outcome(RETRY, "Lỗi 500"), 3, Step("pending", 4, 600)),
     "loi-lan-5": (Outcome(RETRY, "Lỗi 500"), 4, Step("failed", 5, None)),
     "bi-tu-choi": (Outcome(FAILED, "Lỗi 400"), 0, Step("failed", 1, None)),
+    "bi-chan": (Outcome(BLOCKED, "Lỗi 403"), 0, Step("failed", 1, None)),
 }
 
 
@@ -95,19 +106,37 @@ class FakeConnection:
             return None
         row = min(due, key=lambda row: row["id"])
         fields = ("id", "address", "title", "body", "link", "failures")
-        return {name: row[name] for name in fields}
+        chat_id = self.database.links.get(row["recipient"])
+        return {name: row[name] for name in fields} | {"chat_id": chat_id}
 
     async def fetchval(self, query, channel):
         self.run(query)
+        if query == OWNER:
+            return self.database.owner(channel)
         assert query == DUE
         times = [row["next_attempt_at"] for row in self.rows_of(channel, "pending")]
         return min(times) - self.database.clock() if times else None
 
-    async def execute(self, query, delivery_id, *values):
+    async def execute(self, query, *args):
         self.run(query)
-        row = self.database.rows[delivery_id]
+        database = self.database
+        if query == SET_CLAIMS:
+            database.actor = json.loads(args[0])["sub"]
+            return
+        if query == SEAL_CLAIMS:
+            return
+        if query == UNLINK:
+            sub = database.owner(*args)
+            del database.links[sub]
+            database.audit.append((database.actor, "DELETE", sub))
+            return
+        delivery_id, *values = args
+        row = database.rows[delivery_id]
         if query == SENDING:
             row["status"] = "sending"
+            return
+        if query == UNLINKED:
+            row |= {"status": "skipped", "finished": True, "error": values[0]}
             return
         assert query == RECORD
         status, failures, delay, sent_id, error = values
@@ -124,12 +153,16 @@ class FakeDatabase:
         self.queries = []
         self.failures = {}
         self.listeners = []
+        self.links = {}
+        self.audit = []
+        self.actor = None
 
     def add(self, status="pending", **fields):
         delivery_id = len(self.rows) + 1
         self.rows[delivery_id] = {
             "id": delivery_id,
             "channel": TELEGRAM.name,
+            "recipient": None,
             "address": None,
             "title": f"Tin {delivery_id}",
             "body": None,
@@ -142,6 +175,9 @@ class FakeDatabase:
             "error": None,
         } | fields
         return self.rows[delivery_id]
+
+    def owner(self, chat_id):
+        return next((sub for sub, chat in self.links.items() if chat == chat_id), None)
 
     @asynccontextmanager
     async def transaction(self):
@@ -611,4 +647,93 @@ def test_emails_left_sending_become_unknown_at_start(database, clock, caplog):
     assert messages_of(caplog) == [
         "Email 1 đang được gửi khi service core dừng. Không biết các email này đã tới máy chủ "
         "SMTP hay chưa nên chúng không được gửi lại"
+    ]
+
+
+def personal_row(database, **fields):
+    return database.add(**({"channel": TELEGRAM_PERSONAL.name, "recipient": SUB} | fields))
+
+
+@pytest.fixture
+def personal(database, telegram, clock):
+    return Deliveries(database, SITE, TELEGRAM_PERSONAL, telegram, clock=clock)
+
+
+def test_personal_message_goes_to_chat_linked_to_recipient(personal, database, telegram):
+    database.links[SUB] = CHAT
+    row = personal_row(database, title="Họp giao ban", body="Phòng 2.1", link="/lich/1")
+
+    work(personal)
+
+    sent = message_of("Họp giao ban", "Phòng 2.1", "/lich/1", SITE)
+    assert telegram.messages == [{"chat_id": CHAT, **sent}]
+    assert (row["status"], row["sent_id"]) == ("sent", "1")
+
+
+def test_personal_message_of_recipient_who_unlinked_is_skipped(personal, database, telegram):
+    database.links[OTHER] = OTHER_CHAT
+    unlinked = personal_row(database)
+    linked = personal_row(database, recipient=OTHER)
+
+    work(personal)
+
+    assert NOT_LINKED == "Người nhận đã hủy kết nối Telegram"
+    assert (unlinked["status"], unlinked["error"], unlinked["finished"]) == (
+        "skipped",
+        NOT_LINKED,
+        True,
+    )
+    assert [message["chat_id"] for message in telegram.messages] == [OTHER_CHAT]
+    assert linked["status"] == "sent"
+
+
+def test_chat_that_blocked_bot_fails_and_is_unlinked(personal, database, telegram, caplog):
+    database.links[SUB] = CHAT
+    row, later = personal_row(database), personal_row(database)
+    detail = "Telegram trả về mã 403: Forbidden: bot was blocked by the user"
+    telegram.outcomes = [Outcome(BLOCKED, detail)]
+
+    work(personal)
+
+    assert (row["status"], row["failures"], row["error"]) == ("failed", 1, detail)
+    assert (database.links, database.audit) == ({}, [(SUB, "DELETE", SUB)])
+    assert (later["status"], later["error"]) == ("skipped", NOT_LINKED)
+    assert len(telegram.messages) == 1
+    assert messages_of(caplog) == [
+        "Không gửi được tin Telegram riêng 1 vì người nhận đã chặn bot. Kết nối Telegram của "
+        f"người nhận bị hủy: {detail}"
+    ]
+    assert messages_of(caplog, logging.ERROR) == []
+
+
+def test_group_that_removed_bot_keeps_personal_links(worker, database, telegram):
+    database.links[SUB] = CHAT
+    row = database.add()
+    telegram.outcomes = [Outcome(BLOCKED, "Telegram trả về mã 403: Forbidden: bot was kicked")]
+
+    work(worker)
+
+    assert row["status"] == "failed"
+    assert database.links == {SUB: CHAT}
+    assert OWNER not in database.queries
+
+
+def test_without_bot_personal_messages_are_skipped(database, clock, caplog):
+    row = personal_row(database)
+
+    work(Deliveries(database, SITE, TELEGRAM_PERSONAL, clock=clock))
+
+    assert (row["status"], row["error"]) == ("skipped", "Chưa cấu hình Telegram")
+    assert messages_of(caplog) == ["Chưa cấu hình Telegram nên tin Telegram riêng 1 không được gửi"]
+
+
+def test_personal_messages_left_sending_become_unknown_at_start(personal, database, caplog):
+    row = personal_row(database, status="sending")
+
+    work(personal)
+
+    assert (row["status"], row["error"]) == ("unknown", TELEGRAM_PERSONAL.stopped)
+    assert messages_of(caplog) == [
+        "Tin Telegram riêng 1 đang được gửi khi service core dừng. Không biết các tin này đã tới "
+        "người nhận hay chưa nên chúng không được gửi lại"
     ]

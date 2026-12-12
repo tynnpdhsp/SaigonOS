@@ -9,9 +9,11 @@ import pytest
 
 from saigonos_core.outcome import FAILED, RETRY, SENT, UNKNOWN, WAIT, Outcome
 from saigonos_core.telegram import (
+    BLOCKED,
     CONFLICT,
     DEFAULT_API_URL,
     RECEIVED,
+    Personal,
     Telegram,
     TelegramError,
     TelegramSettingsError,
@@ -91,8 +93,12 @@ REPLIES = {
     "403": (
         (403, {"ok": False, "description": "Forbidden: bot was kicked from the supergroup chat"}),
         Outcome(
-            FAILED, "Telegram trả về mã 403: Forbidden: bot was kicked from the supergroup chat"
+            BLOCKED, "Telegram trả về mã 403: Forbidden: bot was kicked from the supergroup chat"
         ),
+    ),
+    "403-nguoi-dung-chan-bot": (
+        (403, {"ok": False, "description": "Forbidden: bot was blocked by the user"}),
+        Outcome(BLOCKED, "Telegram trả về mã 403: Forbidden: bot was blocked by the user"),
     ),
     "302": ((302, b""), Outcome(UNKNOWN, "Telegram trả về mã 302")),
 }
@@ -414,6 +420,14 @@ def test_personal_message_goes_to_given_chat_without_topic(bot_api):
     assert "message_thread_id" not in body
 
 
+def test_personal_sender_posts_message_to_chat_given_in_message(bot_api):
+    outcome = Personal(bot(bot_api.url, topic=7)).send({"chat_id": 123456789, **message()})
+
+    [(path, _, body)] = bot_api.requests
+    assert outcome == Outcome(SENT, "1")
+    assert (path, body) == (f"/bot{TOKEN}/sendMessage", {"chat_id": 123456789, **message()})
+
+
 def test_name_of_bot_comes_from_get_me(bot_api):
     bot_api.replies.append((200, {"ok": True, "result": {"id": 1, "username": "lich_bot"}}))
 
@@ -423,14 +437,26 @@ def test_name_of_bot_comes_from_get_me(bot_api):
     assert bot_api.requests == [(f"/bot{TOKEN}/getMe", "application/json", {})]
 
 
+def test_name_of_bot_is_asked_once(bot_api):
+    bot_api.replies.append((200, {"ok": True, "result": {"id": 1, "username": "lich_bot"}}))
+    telegram = bot(bot_api.url)
+
+    names = [telegram.bot_name(), telegram.bot_name()]
+
+    assert names == ["lich_bot", "lich_bot"]
+    assert len(bot_api.requests) == 1
+
+
 @pytest.mark.parametrize(("reply", "detail"), BOT_NAME_ERRORS.values(), ids=BOT_NAME_ERRORS.keys())
 def test_unusable_reply_of_get_me_raises_error(bot_api, reply, detail):
     bot_api.replies.append(reply)
+    telegram = bot(bot_api.url)
 
     with pytest.raises(TelegramError) as refused:
-        bot(bot_api.url).bot_name()
+        telegram.bot_name()
 
     assert str(refused.value) == detail
+    assert telegram.username is None
 
 
 def test_get_me_without_connection_raises_error_without_token():

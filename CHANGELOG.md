@@ -7,6 +7,21 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.5.0] - 2026-12-13
+
+### Thêm
+
+- Thông báo có thể được gửi vào chat Telegram riêng của người nhận. Hàm `core.notify` có thêm tham số `telegram_personal`. Khi tham số này là `true`, người nhận đã kết nối Telegram nhận thêm tin riêng. Tham số `telegram` vẫn gửi tin vào nhóm như trước.
+- Ba lời gọi `POST`, `GET` và `DELETE /core/telegram/link` để ứng dụng tạo đường dẫn kết nối Telegram, xem trạng thái và hủy kết nối của người dùng. Người dùng mở đường dẫn rồi bấm Start trong chat với bot. Lệnh `/stop` trong chat cũng hủy kết nối. Service `core` đọc tin của bot bằng `getUpdates`, nên máy chủ không cần mở cổng cho Telegram.
+- Giá trị `TELEGRAM_RECEIVE` của file `.env`. Khi hai hệ thống dùng chung một bot, hệ thống đặt giá trị `false` không đọc tin của bot.
+- Lệnh `saigonos doctor` có dòng "Bot Telegram" khi file `.env` có `TELEGRAM_BOT_TOKEN`. Dòng này báo lỗi khi service `core` không đọc được tin của bot.
+
+### Thay đổi
+
+- Chỉ cần `TELEGRAM_BOT_TOKEN` là bot gửi được tin riêng. Khi thiếu `TELEGRAM_CHAT_ID`, tin vào nhóm chuyển sang `skipped` với lý do "Chưa cấu hình TELEGRAM_CHAT_ID". Trước đây thiếu mã nhóm là cấu hình chưa đúng.
+- Service `core` ghi mã nhóm và mã chủ đề vào log khi bot nhận tin trong nhóm. Trang Telegram và email hướng dẫn lấy mã nhóm từ log này, vì khi service `core` đọc tin của bot, cách mở `getUpdates` bằng trình duyệt không còn dùng được.
+- README và sơ đồ kiến trúc dùng các thuật ngữ Identity, SSO và quản lý dữ liệu.
+
 ## [1.4.4] - 2026-12-06
 
 ### Thay đổi
@@ -472,7 +487,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.4.4...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.5.0
 [1.4.4]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.4
 [1.4.3]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.3
 [1.4.2]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.2

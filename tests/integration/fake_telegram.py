@@ -3,23 +3,27 @@ import json
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Lock
+from threading import Condition
 
 TOKEN = sys.argv[1]
 PORT = 8081
-lock = Lock()
-state = {"plan": [], "requests": [], "last_id": 0}
+BOT = {"id": 123456789, "is_bot": True, "first_name": "SaigonOS", "username": "saigonos_thu_bot"}
+LONG_POLL = 50
+lock = Condition()
+state = {"plan": [], "requests": [], "last_id": 0, "updates": [], "last_update": 0, "polls": 0}
 
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def do_GET(self):
-        if self.path != "/requests":
-            self.reply(404, {"ok": False, "error_code": 404, "description": "Not Found"})
-            return
         with lock:
-            self.reply(200, state["requests"])
+            if self.path == "/requests":
+                self.reply(200, state["requests"])
+            elif self.path == "/updates":
+                self.reply(200, {"pending": state["updates"], "polls": state["polls"]})
+            else:
+                self.reply(404, {"ok": False, "error_code": 404, "description": "Not Found"})
 
     def do_POST(self):
         content = self.rfile.read(int(self.headers.get("Content-Length", 0)))
@@ -27,6 +31,15 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 state["plan"], state["requests"] = json.loads(content), []
             self.reply(200, {"ok": True})
+            return
+        if self.path == "/updates":
+            self.add_updates(json.loads(content))
+            return
+        if self.path == f"/bot{TOKEN}/getMe":
+            self.reply(200, {"ok": True, "result": BOT})
+            return
+        if self.path == f"/bot{TOKEN}/getUpdates":
+            self.updates(json.loads(content or b"{}"))
             return
         if self.path != f"/bot{TOKEN}/sendMessage":
             self.reply(401, {"ok": False, "error_code": 401, "description": "Unauthorized"})
@@ -51,6 +64,25 @@ class Handler(BaseHTTPRequestHandler):
         if "retry_after" in step:
             error["parameters"] = {"retry_after": step["retry_after"]}
         self.reply(request["reply"], error)
+
+    def add_updates(self, updates):
+        with lock:
+            for update in updates:
+                state["last_update"] += 1
+                state["updates"].append({"update_id": state["last_update"], **update})
+            lock.notify_all()
+        self.reply(200, {"ok": True})
+
+    def updates(self, query):
+        offset = query.get("offset", 0)
+        deadline = time.monotonic() + min(query.get("timeout", 0), LONG_POLL)
+        with lock:
+            state["polls"] += 1
+            state["updates"] = [item for item in state["updates"] if item["update_id"] >= offset]
+            while not state["updates"] and time.monotonic() < deadline:
+                lock.wait(deadline - time.monotonic())
+            result = list(state["updates"])
+        self.reply(200, {"ok": True, "result": result})
 
     def reply(self, status, data):
         body = json.dumps(data).encode()

@@ -264,6 +264,11 @@ def deliveries():
     return FakeWorker(), FakeWorker()
 
 
+@pytest.fixture
+def telegram_reader():
+    return FakeWorker()
+
+
 class FakeScopes:
     def __init__(self):
         self.apps = set()

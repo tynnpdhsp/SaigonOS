@@ -8,6 +8,7 @@ import pytest
 
 from saigonos import doctor
 from saigonos.doctor import (
+    TELEGRAM_STATE,
     WAF_PROBE_PATH,
     api_state,
     app_state,
@@ -22,6 +23,7 @@ from saigonos.doctor import (
     realtime_state,
     service_state,
     settled_targets,
+    telegram_state,
     waf_state,
     websocket_accept,
 )
@@ -969,3 +971,139 @@ def test_doctor_skips_lake_while_core_is_not_running(home, cli, docker, gateway)
 
     assert "Hồ dữ liệu" not in result.output
     assert not any(" exec " in call for call in docker.calls)
+
+
+CORE_RUNNING = {"Service": "core", "State": "running", "Health": "healthy", "ExitCode": 0}
+BOT_TOKEN = "123456789:AAH-khoa_cua-bot"
+READING = "service core đang đọc tin của bot"
+CONFLICT = (
+    "có nơi khác đang đọc tin của bot này hoặc bot đang có webhook. "
+    "Hãy đặt TELEGRAM_RECEIVE=false ở các máy khác dùng chung bot"
+)
+NEVER_READ = "service core chưa đọc tin của bot lần nào. Hãy xem log của service core"
+
+
+def add_env(home, *lines):
+    env = home / ".env"
+    text = env.read_text(encoding="utf-8") + "".join(f"{line}\n" for line in lines)
+    env.write_text(text, encoding="utf-8")
+
+
+def bot_line(output):
+    return next((line for line in output.splitlines() if "Bot Telegram" in line), None)
+
+
+def reads_state(docker):
+    return any(
+        "exec -T postgres psql" in call and "telegram_receiver" in call for call in docker.calls
+    )
+
+
+@pytest.mark.parametrize(
+    ("state", "ok", "detail"),
+    [
+        ({"status": "ok", "error": None, "age": 12}, True, READING),
+        ({"status": "ok", "error": None, "age": 120}, True, READING),
+        (
+            {"status": "ok", "error": None, "age": 600},
+            False,
+            "service core không đọc tin của bot từ 10 phút trước. Hãy xem log của service core",
+        ),
+        ({"status": "conflict", "error": "Telegram trả về mã 409", "age": 5}, False, CONFLICT),
+        (
+            {"status": "error", "error": "Telegram trả về mã 401: Unauthorized", "age": 400},
+            False,
+            "không đọc được tin của bot: Telegram trả về mã 401: Unauthorized",
+        ),
+        ({"status": None, "error": None, "age": None}, False, NEVER_READ),
+    ],
+    ids=["dang-doc", "vua-du-han", "lau-khong-doc", "noi-khac-doc", "loi", "chua-doc"],
+)
+def test_telegram_state_follows_reading_recorded_by_core(state, ok, detail):
+    assert telegram_state(state) == (ok, detail)
+
+
+def test_doctor_reads_state_of_bot_from_database_when_env_has_token(home, cli, docker, gateway):
+    add_env(home, f"TELEGRAM_BOT_TOKEN={BOT_TOKEN}")
+    docker.services(SERVICES | CORE_SERVICE, [*HEALTHY, CORE_RUNNING])
+    docker.reply("exec", json.dumps({"status": "ok", "error": None, "age": 12}))
+
+    result = cli("doctor", "--home", home)
+
+    assert result.exit_code == 0
+    assert re.fullmatch(rf"BÌNH THƯỜNG +Bot Telegram +{READING}", bot_line(result.output))
+    assert any(TELEGRAM_STATE in call for call in docker.calls)
+
+
+def test_doctor_reports_bot_read_by_another_machine(home, cli, docker, gateway):
+    add_env(home, f"TELEGRAM_BOT_TOKEN={BOT_TOKEN}", "TELEGRAM_RECEIVE=true")
+    docker.services(SERVICES | CORE_SERVICE, [*HEALTHY, CORE_RUNNING])
+    docker.reply("exec", json.dumps({"status": "conflict", "error": "Telegram trả về mã 409"}))
+
+    result = cli("doctor", "--home", home)
+
+    assert result.exit_code == 1
+    assert re.fullmatch(rf"LỖI +Bot Telegram +{CONFLICT}", bot_line(result.output))
+
+
+def test_doctor_reports_state_of_bot_that_cannot_be_read(home, cli, docker, gateway):
+    add_env(home, f"TELEGRAM_BOT_TOKEN={BOT_TOKEN}")
+    docker.services(SERVICES | CORE_SERVICE, [*HEALTHY, CORE_RUNNING])
+    docker.reply("exec", "khong-phai-json")
+
+    result = cli("doctor", "--home", home)
+
+    assert result.exit_code == 1
+    assert bot_line(result.output).endswith(
+        "không đọc được trạng thái đọc tin của bot trong cơ sở dữ liệu"
+    )
+
+
+@pytest.mark.parametrize("value", ["false", '"False"'], ids=["false", "co-ngoac-kep"])
+def test_doctor_tells_that_core_does_not_read_bot_when_receive_is_false(
+    home, cli, docker, gateway, value
+):
+    add_env(home, f"TELEGRAM_BOT_TOKEN={BOT_TOKEN}", f"TELEGRAM_RECEIVE={value}")
+    docker.services(SERVICES | CORE_SERVICE, [*HEALTHY, CORE_RUNNING])
+
+    result = cli("doctor", "--home", home)
+
+    assert result.exit_code == 0
+    assert bot_line(result.output).endswith("không đọc tin của bot vì TELEGRAM_RECEIVE là false")
+    assert not reads_state(docker)
+
+
+def test_doctor_reports_receive_setting_that_is_not_true_or_false(home, cli, docker, gateway):
+    add_env(home, f"TELEGRAM_BOT_TOKEN={BOT_TOKEN}", "TELEGRAM_RECEIVE=khong")
+    docker.services(SERVICES, HEALTHY)
+
+    result = cli("doctor", "--home", home)
+
+    assert result.exit_code == 1
+    assert re.fullmatch(
+        r"LỖI +Bot Telegram +TELEGRAM_RECEIVE chỉ nhận giá trị true hoặc false",
+        bot_line(result.output),
+    )
+
+
+@pytest.mark.parametrize("token", [None, '""'], ids=["khong-co", "rong"])
+def test_doctor_has_no_bot_line_without_token(home, cli, docker, gateway, token):
+    if token is not None:
+        add_env(home, f"TELEGRAM_BOT_TOKEN={token}")
+    docker.services(SERVICES | CORE_SERVICE, [*HEALTHY, CORE_RUNNING])
+
+    result = cli("doctor", "--home", home)
+
+    assert bot_line(result.output) is None
+    assert not reads_state(docker)
+
+
+def test_doctor_skips_state_of_bot_while_core_is_not_running(home, cli, docker, gateway):
+    add_env(home, f"TELEGRAM_BOT_TOKEN={BOT_TOKEN}")
+    stopped = {"Service": "core", "State": "exited", "Health": "", "ExitCode": 1}
+    docker.services(SERVICES | CORE_SERVICE, [*HEALTHY, stopped])
+
+    result = cli("doctor", "--home", home)
+
+    assert bot_line(result.output) is None
+    assert not reads_state(docker)
