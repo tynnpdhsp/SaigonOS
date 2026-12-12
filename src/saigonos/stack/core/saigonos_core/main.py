@@ -41,7 +41,7 @@ from saigonos_core.smtp import SmtpSettingsError
 from saigonos_core.smtp import configured as smtp_configured
 from saigonos_core.steps import Steps
 from saigonos_core.storage import Storage
-from saigonos_core.telegram import DEFAULT_API_URL, TelegramSettingsError
+from saigonos_core.telegram import DEFAULT_API_URL, Telegram, TelegramSettingsError
 from saigonos_core.telegram import configured as telegram_configured
 from saigonos_core.tokens import TokenVerifier
 
@@ -60,6 +60,7 @@ SMTP_VARIABLES = (
     "SMTP_FROM_NAME",
 )
 KEY_PREFIX = "APP_KEY_"
+MISSING_GROUP = "Chưa cấu hình TELEGRAM_CHAT_ID"
 BUSY = "Hệ thống đang bận hoặc chưa sẵn sàng. Hãy thử lại sau ít giây."
 RETRY_AFTER = "5"
 OUT_OF_REACH = (
@@ -104,6 +105,7 @@ class Settings:
     telegram_bot_token: str = ""
     telegram_chat_id: str = ""
     telegram_topic_id: str = ""
+    telegram_receive: str = ""
     smtp_host: str = ""
     smtp_port: str = ""
     smtp_security: str = ""
@@ -134,7 +136,10 @@ class Settings:
             os.environ["SUBSCRIPTION_KEY"],
             os.environ["SAIGONOS_URL"],
             optional("TELEGRAM_API_URL") or DEFAULT_API_URL,
-            *map(optional, ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "TELEGRAM_TOPIC_ID")),
+            *map(
+                optional,
+                ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "TELEGRAM_TOPIC_ID", "TELEGRAM_RECEIVE"),
+            ),
             *map(optional, SMTP_VARIABLES),
             lake_interval=INTERVAL,
             metrics_port=PORT,
@@ -196,13 +201,24 @@ def worker_of(
     return Deliveries(database, settings.site_url, channel, sender)
 
 
-def deliveries_of(settings: Settings, database: Database) -> tuple[Deliveries, ...]:
-    telegram = (
-        settings.telegram_api_url,
-        settings.telegram_bot_token,
-        settings.telegram_chat_id,
-        settings.telegram_topic_id,
-    )
+def telegram_of(settings: Settings) -> tuple[Telegram | None, str | None]:
+    try:
+        telegram = telegram_configured(
+            settings.telegram_api_url,
+            settings.telegram_bot_token,
+            settings.telegram_chat_id,
+            settings.telegram_topic_id,
+        )
+    except TelegramSettingsError as error:
+        return None, str(error)
+    return telegram, None
+
+
+def deliveries_of(
+    settings: Settings, database: Database, telegram: Telegram | None, problem: str | None
+) -> tuple[Deliveries, ...]:
+    group = telegram if telegram is not None and telegram.chat_id is not None else None
+    missing = MISSING_GROUP if telegram is not None and group is None else None
     email = (
         settings.smtp_host,
         settings.smtp_port,
@@ -213,7 +229,7 @@ def deliveries_of(settings: Settings, database: Database) -> tuple[Deliveries, .
         settings.smtp_from_name,
     )
     return (
-        worker_of(settings, database, TELEGRAM, telegram_configured, telegram),
+        Deliveries(database, settings.site_url, TELEGRAM, group, problem, missing=missing),
         worker_of(settings, database, EMAIL, smtp_configured, email),
     )
 
@@ -244,7 +260,8 @@ def create_app(
     operaton = operaton or Operaton(settings.operaton_url, settings.operaton_password)
     definitions = Processes(operaton)
     steps = steps or Steps(database, operaton, definitions)
-    deliveries = tuple(deliveries or deliveries_of(settings, database))
+    telegram, telegram_problem = telegram_of(settings)
+    deliveries = tuple(deliveries or deliveries_of(settings, database, telegram, telegram_problem))
 
     timers = [LakeTimer(settings.lake_interval)] if settings.lake_interval else []
     metrics = Metrics(database, settings.metrics_port) if settings.metrics_port else None
@@ -287,6 +304,7 @@ def create_app(
     app.state.scopes = scopes or Scopes(database)
     app.state.steps = steps
     app.state.deliveries = deliveries
+    app.state.telegram = telegram
     app.state.subscription_tokens = SubscriptionTokens(settings.subscription_key)
     app.state.timers = timers
     app.state.metrics = metrics

@@ -25,6 +25,7 @@ Khi bật chủ đề cho nhóm, Telegram đổi mã nhóm. Do đó, cần lấy
 | `TELEGRAM_BOT_TOKEN` | Token của bot |
 | `TELEGRAM_CHAT_ID` | Mã nhóm, hoặc tên công khai của nhóm dạng `@ten_nhom` |
 | `TELEGRAM_TOPIC_ID` | Mã chủ đề. Khi bỏ trống, tin được gửi vào nhóm, hoặc vào chủ đề General khi nhóm có chủ đề |
+| `TELEGRAM_RECEIVE` | Đặt `false` để service `core` không đọc tin người dùng gửi tới bot. Mặc định là `true`. Mỗi bot chỉ đọc được tin ở một nơi, nên khi hai hệ thống dùng chung một bot, chỉ một hệ thống để `true` |
 | `TELEGRAM_API_URL` | Địa chỉ của Bot API, mặc định là `https://api.telegram.org`. Chỉ đổi giá trị này khi dùng Bot API server riêng |
 
 Để thử cấu hình, chạy lệnh sau trong thư mục làm việc. Nhóm nhận tin sau vài giây. Mỗi lần thử cần một khóa chống trùng mới, ví dụ `kiem-tra-telegram-2`.

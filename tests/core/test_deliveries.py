@@ -377,6 +377,18 @@ def test_without_telegram_pending_deliveries_are_skipped(database, clock, caplog
     assert messages_of(caplog) == ["Chưa cấu hình Telegram nên tin Telegram 1, 2 không được gửi"]
 
 
+def test_bot_without_group_skips_group_messages_with_missing_setting(database, clock, caplog):
+    missing = "Chưa cấu hình TELEGRAM_CHAT_ID"
+    worker = Deliveries(database, SITE, TELEGRAM, clock=clock, missing=missing)
+    row = database.add()
+
+    wait = work(worker)
+
+    assert wait == POLL
+    assert (row["status"], row["error"]) == ("skipped", missing)
+    assert messages_of(caplog) == [f"{missing} nên tin Telegram 1 không được gửi"]
+
+
 def test_invalid_settings_are_logged_at_start_and_kept_with_skipped_deliveries(
     database, clock, caplog
 ):
