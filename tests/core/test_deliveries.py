@@ -25,7 +25,7 @@ from saigonos_core.deliveries import (
     next_step,
 )
 from saigonos_core.outcome import FAILED, RETRY, SENT, UNKNOWN, WAIT, Outcome
-from saigonos_core.telegram import message_of
+from saigonos_core.telegram import BLOCKED, message_of
 
 SITE = "https://dx.example.com"
 START = 1000.0
@@ -39,6 +39,7 @@ STEPS = {
     "loi-lan-4": (Outcome(RETRY, "Lỗi 500"), 3, Step("pending", 4, 600)),
     "loi-lan-5": (Outcome(RETRY, "Lỗi 500"), 4, Step("failed", 5, None)),
     "bi-tu-choi": (Outcome(FAILED, "Lỗi 400"), 0, Step("failed", 1, None)),
+    "bi-chan": (Outcome(BLOCKED, "Lỗi 403"), 0, Step("failed", 1, None)),
 }
 
 

@@ -9,6 +9,7 @@ import pytest
 
 from saigonos_core.outcome import FAILED, RETRY, SENT, UNKNOWN, WAIT, Outcome
 from saigonos_core.telegram import (
+    BLOCKED,
     CONFLICT,
     DEFAULT_API_URL,
     RECEIVED,
@@ -91,8 +92,12 @@ REPLIES = {
     "403": (
         (403, {"ok": False, "description": "Forbidden: bot was kicked from the supergroup chat"}),
         Outcome(
-            FAILED, "Telegram trả về mã 403: Forbidden: bot was kicked from the supergroup chat"
+            BLOCKED, "Telegram trả về mã 403: Forbidden: bot was kicked from the supergroup chat"
         ),
+    ),
+    "403-nguoi-dung-chan-bot": (
+        (403, {"ok": False, "description": "Forbidden: bot was blocked by the user"}),
+        Outcome(BLOCKED, "Telegram trả về mã 403: Forbidden: bot was blocked by the user"),
     ),
     "302": ((302, b""), Outcome(UNKNOWN, "Telegram trả về mã 302")),
 }

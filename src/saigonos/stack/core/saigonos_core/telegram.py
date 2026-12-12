@@ -16,6 +16,7 @@ LONG_POLL = 50
 ALLOWED_UPDATES = ("message", "my_chat_member")
 RECEIVED = "received"
 CONFLICT = "conflict"
+BLOCKED = "blocked"
 HEADERS = {"Content-Type": "application/json"}
 TOKEN = re.compile(r"[0-9]+:[A-Za-z0-9_-]+")
 CHAT = re.compile(r"-?[0-9]+|@[A-Za-z0-9_]+")
@@ -100,6 +101,8 @@ def outcome_of(status: int, content: bytes) -> Outcome:
         return Outcome(RETRY, detail)
     if status >= 500:
         return Outcome(RETRY, detail)
+    if status == 403:
+        return Outcome(BLOCKED, detail)
     if status >= 400:
         moved = number(parameters_of(data).get("migrate_to_chat_id"))
         if moved is not None:
