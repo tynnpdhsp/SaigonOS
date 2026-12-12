@@ -147,6 +147,16 @@ TELEGRAM_TOKEN = "123456789:token-cua-bot-gia"
 TELEGRAM_CHAT = -1001234567890
 TELEGRAM_TOPIC = 7
 BOT_API = "telegram-gia"
+BOT_NAME = "saigonos_thu_bot"
+LINK_URL = re.compile(rf"https://t\.me/{BOT_NAME}\?start=([A-Za-z0-9_-]{{32}})")
+LINKED = (
+    "Đã kết nối với tài khoản {account}. Bot sẽ gửi tin riêng cho bạn trong chat này. "
+    "Gửi /stop để hủy kết nối."
+)
+WRONG_CODE = "Đường dẫn kết nối không đúng hoặc đã hết hạn. Hãy tạo đường dẫn mới trong ứng dụng."
+UNLINKED = "Đã hủy kết nối. Bot không gửi tin riêng cho bạn nữa."
+BLOCKED = "Telegram trả về mã 403: Forbidden: bot was blocked by the user"
+SENDER = {"id": 777000111, "is_bot": False, "first_name": "Người"}
 TELEGRAM_TABLE_PRIVILEGES = """
 SELECT c.relname, r.rolname, p.privilege
 FROM pg_class AS c, pg_roles AS r,
@@ -1339,6 +1349,16 @@ class BotApi:
         wait_for(lambda: len(self.requests()) >= count, timeout)
         return self.requests()
 
+    def send_updates(self, *updates):
+        reply = self.stack.call("POST", f"{self.url}/updates", body=list(updates))
+        assert reply.status == 200, reply.body
+
+    def texts_to(self, chat):
+        return [item["body"]["text"] for item in self.sent_to(chat["id"])]
+
+    def sent_to(self, chat_id):
+        return [item for item in self.requests() if item["body"]["chat_id"] == chat_id]
+
 
 def telegram_notify(stack, recipient, key, title=TITLE, body=None, link=None):
     return notify(stack, recipient, key, title, body, link, "true")
@@ -1763,6 +1783,168 @@ def test_only_core_service_uses_telegram_tables(stack):
         ["telegram_receiver", "core_service", "SELECT"],
         ["telegram_receiver", "core_service", "UPDATE"],
     ]
+
+
+def private_chat():
+    names = {"first_name": "Người", "last_name": "Thử", "username": f"thu_{secrets.token_hex(3)}"}
+    return {"id": secrets.randbelow(10**12) + 1, "type": "private", **names}
+
+
+def chat_message(chat, text, **fields):
+    message = {"message_id": 1, "date": int(time.time()), "chat": chat, "from": SENDER}
+    return {"message": message | {"text": text, **fields}}
+
+
+def member_change(chat, status):
+    bot = {"id": 123456789, "is_bot": True, "first_name": "SaigonOS", "username": BOT_NAME}
+    change = {"chat": chat, "from": SENDER, "date": int(time.time())}
+    change |= {"old_chat_member": {"status": "member", "user": bot}}
+    return {"my_chat_member": change | {"new_chat_member": {"status": status, "user": bot}}}
+
+
+def telegram_link(stack, user, method="GET"):
+    return stack.call(method, f"{stack.url}/core/telegram/link", token=stack.token(user))
+
+
+def link_code(stack, user):
+    reply = telegram_link(stack, user, "POST")
+    assert reply.status == 200, reply.body
+    return LINK_URL.fullmatch(json.loads(reply.body)["url"])[1]
+
+
+def link_state(stack, user):
+    reply = telegram_link(stack, user)
+    assert reply.status == 200, reply.body
+    return json.loads(reply.body)
+
+
+def connect_telegram(stack, bot, user):
+    chat = private_chat()
+    bot.send_updates(chat_message(chat, f"/start {link_code(stack, user)}"))
+    wait_for(lambda: bot.texts_to(chat), 20)
+    assert link_state(stack, user)["linked"]
+    return chat
+
+
+def link_audit_of(stack, user):
+    return stack.sql(
+        "SELECT operation, actor, db_role FROM core.audit_log WHERE table_name = 'telegram_links' "
+        f"AND coalesce(new_row, old_row) ->> 'sub' = {literal(user.id)} ORDER BY id"
+    )
+
+
+def test_start_in_private_chat_with_code_of_link_url_links_account_once(stack, user, bot):
+    code = link_code(stack, user)
+    chat, other = private_chat(), private_chat()
+
+    for person in (chat, other):
+        bot.send_updates(chat_message(person, f"/start {code}"))
+        wait_for(lambda person=person: bot.texts_to(person), 20)
+    state = link_state(stack, user)
+
+    assert bot.texts_to(chat) == [LINKED.format(account=user.name)]
+    assert bot.texts_to(other) == [WRONG_CODE]
+    assert {name: value for name, value in state.items() if name != "linked_at"} == {
+        "available": True,
+        "linked": True,
+        "telegram_name": f"Người Thử (@{chat['username']})",
+    }
+    assert link_audit_of(stack, user) == [["INSERT", user.id, "core_service"]]
+
+
+def test_personal_message_reaches_linked_chat_within_two_seconds_and_group_gets_one(
+    stack, user, bot
+):
+    chat = connect_telegram(stack, bot, user)
+    other = stack.new_user()
+    key = event_key("rieng")
+    started = time.time()
+
+    for person in (user, other):
+        notify(stack, person.id, key, "Họp giao ban", "Phòng 2.1", "/lich/1", "true", "true")
+    wait_for(lambda: len(bot.texts_to(chat)) == 2, 20)
+    wait_for(lambda: [row[0] for row in deliveries_of(stack, key)] == ["sent", "sent"])
+    time.sleep(2)
+
+    personal = bot.sent_to(chat["id"])[-1]
+    text = f"Họp giao ban\nPhòng 2.1\n{stack.url}/lich/1"
+    assert personal["at"] - started < 2
+    assert personal["body"] == {
+        "chat_id": chat["id"],
+        "text": text,
+        "entities": [{"type": "bold", "offset": 0, "length": 12}],
+        "link_preview_options": {"is_disabled": True},
+    }
+    assert [item["body"]["text"] for item in bot.sent_to(TELEGRAM_CHAT)] == [text]
+    assert queued_telegram(stack, key) == [["telegram", ""], ["telegram_personal", user.id]]
+
+
+@pytest.mark.parametrize("command", [False, True], ids=["trong-ung-dung", "lenh-stop"])
+def test_unlinked_account_gets_no_more_personal_messages(stack, user, bot, command):
+    chat = connect_telegram(stack, bot, user)
+
+    if command:
+        bot.send_updates(chat_message(chat, "/stop"))
+        wait_for(lambda: len(bot.texts_to(chat)) == 2, 20)
+    else:
+        assert telegram_link(stack, user, "DELETE").status == 204
+    key = event_key("sau-khi-huy")
+    notify(stack, user.id, key, TITLE, None, None, "true", "true")
+    wait_for_status(stack, key, "sent")
+    time.sleep(2)
+
+    assert link_state(stack, user)["linked"] is False
+    assert queued_telegram(stack, key) == [["telegram", ""]]
+    assert bot.texts_to(chat)[1:] == ([UNLINKED] if command else [])
+    assert link_audit_of(stack, user) == [
+        ["INSERT", user.id, "core_service"],
+        ["DELETE", user.id, "core_service"],
+    ]
+    assert telegram_link(stack, user, "DELETE").status == 404
+
+
+def test_personal_message_to_chat_that_blocked_bot_fails_and_unlinks_account(stack, user, bot):
+    connect_telegram(stack, bot, user)
+    key = event_key("bi-chan")
+    bot.plan({"status": 403, "description": "Forbidden: bot was blocked by the user"})
+
+    notify(stack, user.id, key, TITLE, None, None, "false", "true")
+    wait_for_status(stack, key, "failed")
+    wait_for(lambda: not link_state(stack, user)["linked"], 20)
+
+    assert deliveries_of(stack, key) == [["failed", "1", "", BLOCKED]]
+    assert "vì người nhận đã chặn bot" in stack.logs("core")
+
+
+def test_blocking_bot_in_private_chat_unlinks_account(stack, user, bot):
+    chat = connect_telegram(stack, bot, user)
+
+    bot.send_updates(member_change(chat, "kicked"))
+    wait_for(lambda: not link_state(stack, user)["linked"], 20)
+
+    assert link_audit_of(stack, user)[-1] == ["DELETE", user.id, "core_service"]
+
+
+def test_message_to_bot_in_group_logs_ids_of_group_and_topic_without_reply(stack, bot):
+    group_id = int(f"-100{secrets.randbelow(10**10):010d}")
+    group = {"id": group_id, "type": "supergroup", "title": "Phòng Kỹ thuật", "is_forum": True}
+    topic = {"is_topic_message": True, "message_thread_id": 7}
+
+    bot.send_updates(chat_message(group, f"/start@{BOT_NAME}", **topic))
+    expected = (
+        f'Bot Telegram nhận tin từ nhóm "Phòng Kỹ thuật". Mã nhóm là {group_id}, mã chủ đề là 7'
+    )
+    wait_for(lambda: expected in stack.logs("core"), 20)
+
+    assert bot.sent_to(group_id) == []
+
+
+def test_doctor_shows_that_core_reads_messages_of_bot(stack, bot):
+    doctor = stack.saigonos("doctor")
+    line = next(line for line in doctor.stdout.splitlines() if "Bot Telegram" in line)
+
+    assert re.fullmatch(r"BÌNH THƯỜNG +Bot Telegram +service core đang đọc tin của bot", line)
+    assert doctor.returncode == 0, doctor.stdout
 
 
 def test_email_is_skipped_while_smtp_is_not_configured(stack):
