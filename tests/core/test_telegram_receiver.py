@@ -158,14 +158,16 @@ class FakeTelegram:
     def __init__(self):
         self.polls = []
         self.offsets = []
+        self.waits = []
         self.outcomes = []
         self.sent = []
         self.aborted = False
         self.waiting = threading.Event()
         self.released = threading.Event()
 
-    def updates(self, offset):
+    def updates(self, offset, wait):
         self.offsets.append(offset)
+        self.waits.append(wait)
         if self.polls:
             return self.polls.pop(0)
         self.waiting.set()
@@ -461,6 +463,18 @@ def test_offset_is_kept_until_telegram_confirms_updates(database, telegram, rece
     assert telegram.offsets == [0, 9, 0]
     assert database.receiver["next_offset"] == 0
     assert database.queries.count(STORED) == 1
+
+
+def test_first_reading_after_start_does_not_wait_so_state_is_recorded_at_once(
+    database, telegram, receiver
+):
+    telegram.polls += [received(), received()]
+
+    work(receiver)
+    checks = database.receiver["checks"]
+    work(receiver)
+
+    assert (telegram.waits, checks) == ([0, 50], 1)
 
 
 def test_stored_offset_is_used_after_restart(database, telegram):

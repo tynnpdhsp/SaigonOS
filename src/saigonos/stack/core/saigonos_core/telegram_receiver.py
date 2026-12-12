@@ -12,7 +12,15 @@ from starlette.concurrency import run_in_threadpool
 
 from saigonos_core.database import SEAL_CLAIMS, SET_CLAIMS, Database
 from saigonos_core.outcome import FAILED, SENT, WAIT
-from saigonos_core.telegram import BLOCKED, CONFLICT, RECEIVED, Telegram, Updates, number
+from saigonos_core.telegram import (
+    BLOCKED,
+    CONFLICT,
+    LONG_POLL,
+    RECEIVED,
+    Telegram,
+    Updates,
+    number,
+)
 
 STORED = "SELECT next_offset FROM core.telegram_receiver"
 RECORD = """
@@ -105,6 +113,7 @@ class Receiver:
         self.database = database
         self.telegram = telegram
         self.offset: int | None = None
+        self.started = False
         self.failures = 0
         self.problem: tuple[str, str] | None = None
         self.groups: set[tuple[int, int | None]] = set()
@@ -130,7 +139,8 @@ class Receiver:
         if self.offset is None:
             async with self.database.transaction() as connection:
                 self.offset = await connection.fetchval(STORED) or 0
-        updates = await self.poll(self.offset)
+        updates = await self.poll(self.offset, LONG_POLL if self.started else 0)
+        self.started = True
         if updates.result != RECEIVED:
             return await self.trouble(updates)
         if not updates.items:
@@ -145,8 +155,8 @@ class Receiver:
             logger.warning("Service core đã đọc được tin của bot Telegram trở lại")
         return 0
 
-    async def poll(self, offset: int) -> Updates:
-        polling = asyncio.ensure_future(run_in_threadpool(self.telegram.updates, offset))
+    async def poll(self, offset: int, wait: int) -> Updates:
+        polling = asyncio.ensure_future(run_in_threadpool(self.telegram.updates, offset, wait))
         try:
             return await asyncio.shield(polling)
         except asyncio.CancelledError:
