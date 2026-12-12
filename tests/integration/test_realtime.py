@@ -87,7 +87,7 @@ OUTAGE = 60
 RECIPIENT = "nguoi-a"
 KEY = "thu"
 TITLE = "Thông báo thử"
-NOTIFY = "core.notify(text, text, text, text, text, boolean)"
+NOTIFY = "core.notify(text, text, text, text, text, boolean, boolean)"
 NOT_FOUND = {"detail": "Không tìm thấy thông báo"}
 BAD_LINKS = {
     "javascript": "javascript:alert(1)",
@@ -147,6 +147,15 @@ TELEGRAM_TOKEN = "123456789:token-cua-bot-gia"
 TELEGRAM_CHAT = -1001234567890
 TELEGRAM_TOPIC = 7
 BOT_API = "telegram-gia"
+TELEGRAM_TABLE_PRIVILEGES = """
+SELECT c.relname, r.rolname, p.privilege
+FROM pg_class AS c, pg_roles AS r,
+    unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) AS p (privilege)
+WHERE c.relnamespace = 'core'::regnamespace AND c.relkind = 'r' AND c.relname LIKE 'telegram%'
+AND NOT r.rolsuper AND r.rolname !~ '^pg_'
+AND has_table_privilege(r.oid, c.oid, p.privilege)
+ORDER BY 1, 2, 3
+"""
 STOPPED_WHILE_SENDING = (
     "Service core dừng khi đang gửi tin nên không biết tin đã tới Telegram hay chưa"
 )
@@ -1670,6 +1679,90 @@ def test_only_email_delivery_has_address(stack, channel, address):
     )
 
     assert 'violates check constraint "deliveries_address"' in refused.stderr
+
+
+def link_telegram(stack, sub, chat_id=None):
+    chat_id = chat_id or secrets.randbelow(10**12) + 1
+    stack.sql(
+        "INSERT INTO core.telegram_links (sub, chat_id, telegram_name) "
+        f"VALUES ({literal(sub)}, {chat_id}, '@nguoi_dung_thu')"
+    )
+    return chat_id
+
+
+def queued_telegram(stack, key):
+    return stack.sql(
+        "SELECT channel, coalesce(recipient, '') FROM core.deliveries "
+        f"WHERE dedup_key = {literal(key)} ORDER BY id"
+    )
+
+
+def test_personal_telegram_message_is_queued_once_and_only_for_linked_recipient(stack):
+    linked, other = (f"nguoi-{secrets.token_hex(4)}" for _ in range(2))
+    key = event_key("rieng")
+    link_telegram(stack, linked)
+
+    for recipient in (linked, other, linked):
+        notify(stack, recipient, key, TITLE, None, None, "false", "true")
+
+    assert queued_telegram(stack, key) == [["telegram_personal", linked]]
+
+
+def test_group_and_personal_telegram_message_with_same_key_are_both_queued(stack):
+    recipient = f"nguoi-{secrets.token_hex(4)}"
+    key = event_key("nhom-va-rieng")
+    link_telegram(stack, recipient)
+
+    notify(stack, recipient, key, TITLE, None, None, "true", "true")
+
+    assert queued_telegram(stack, key) == [["telegram", ""], ["telegram_personal", recipient]]
+
+
+@pytest.mark.parametrize(
+    ("channel", "address", "recipient"),
+    [("telegram_personal", None, None), ("telegram", None, "nguoi-a"), ("email", ADDRESS, "a")],
+    ids=["rieng-thieu-nguoi-nhan", "nhom-co-nguoi-nhan", "email-co-nguoi-nhan"],
+)
+def test_only_personal_telegram_delivery_has_recipient(stack, channel, address, recipient):
+    values = [channel, event_key("nguoi-nhan"), "t", address, recipient]
+    refused = psql(
+        stack,
+        "INSERT INTO core.deliveries (channel, dedup_key, title, address, recipient) "
+        f"VALUES ({arguments_of(values)})",
+    )
+
+    assert 'violates check constraint "deliveries_recipient"' in refused.stderr
+
+
+def test_telegram_link_needs_own_private_chat_and_is_audited(stack):
+    sub, other = (f"nguoi-{secrets.token_hex(4)}" for _ in range(2))
+    chat_id = link_telegram(stack, sub)
+    insert = "INSERT INTO core.telegram_links (sub, chat_id, telegram_name) VALUES ({}, {}, 'x')"
+
+    group = psql(stack, insert.format(literal(other), TELEGRAM_CHAT))
+    same_chat = psql(stack, insert.format(literal(other), chat_id))
+    audited = stack.sql(
+        "SELECT operation, db_role FROM core.audit_log WHERE table_name = 'telegram_links' "
+        f"AND new_row ->> 'sub' = {literal(sub)}"
+    )
+
+    assert 'violates check constraint "telegram_links_chat_id_check"' in group.stderr
+    assert 'unique constraint "telegram_links_chat_id_key"' in same_chat.stderr
+    assert audited == [["INSERT", "postgres"]]
+
+
+def test_only_core_service_uses_telegram_tables(stack):
+    assert stack.sql(TELEGRAM_TABLE_PRIVILEGES) == [
+        ["telegram_codes", "core_service", "DELETE"],
+        ["telegram_codes", "core_service", "INSERT"],
+        ["telegram_codes", "core_service", "SELECT"],
+        ["telegram_links", "core_service", "DELETE"],
+        ["telegram_links", "core_service", "INSERT"],
+        ["telegram_links", "core_service", "SELECT"],
+        ["telegram_links", "core_service", "UPDATE"],
+        ["telegram_receiver", "core_service", "SELECT"],
+        ["telegram_receiver", "core_service", "UPDATE"],
+    ]
 
 
 def test_email_is_skipped_while_smtp_is_not_configured(stack):
