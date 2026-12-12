@@ -22,6 +22,7 @@ from saigonos_core import (
     processes,
     realtime,
     tasks,
+    telegram_links,
     ui,
 )
 from saigonos_core.api import UNAUTHORIZED, UNAVAILABLE, User
@@ -338,5 +339,6 @@ def create_app(
     app.include_router(tasks.router)
     app.include_router(realtime.router)
     app.include_router(notifications.router)
+    app.include_router(telegram_links.router)
     app.include_router(ui.router)
     return app

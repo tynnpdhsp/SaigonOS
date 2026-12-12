@@ -428,14 +428,26 @@ def test_name_of_bot_comes_from_get_me(bot_api):
     assert bot_api.requests == [(f"/bot{TOKEN}/getMe", "application/json", {})]
 
 
+def test_name_of_bot_is_asked_once(bot_api):
+    bot_api.replies.append((200, {"ok": True, "result": {"id": 1, "username": "lich_bot"}}))
+    telegram = bot(bot_api.url)
+
+    names = [telegram.bot_name(), telegram.bot_name()]
+
+    assert names == ["lich_bot", "lich_bot"]
+    assert len(bot_api.requests) == 1
+
+
 @pytest.mark.parametrize(("reply", "detail"), BOT_NAME_ERRORS.values(), ids=BOT_NAME_ERRORS.keys())
 def test_unusable_reply_of_get_me_raises_error(bot_api, reply, detail):
     bot_api.replies.append(reply)
+    telegram = bot(bot_api.url)
 
     with pytest.raises(TelegramError) as refused:
-        bot(bot_api.url).bot_name()
+        telegram.bot_name()
 
     assert str(refused.value) == detail
+    assert telegram.username is None
 
 
 def test_get_me_without_connection_raises_error_without_token():

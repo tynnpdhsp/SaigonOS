@@ -165,6 +165,7 @@ class Telegram:
             self.chat_id = int(chat_id) if chat_id.lstrip("-").isdigit() else chat_id
         self.topic_id = topic_id
         self.timeout = timeout
+        self.username: str | None = None
         self.polling: HTTPConnection | None = None
         self.stopping = False
 
@@ -222,11 +223,13 @@ class Telegram:
             connection.close()
 
     def bot_name(self) -> str:
-        try:
-            status, content = self.post("getMe", {})
-        except (OSError, HTTPException) as error:
-            raise TelegramError(f"Không gọi được Telegram: {describe(error)}") from None
-        return bot_name_of(status, content)
+        if self.username is None:
+            try:
+                status, content = self.post("getMe", {})
+            except (OSError, HTTPException) as error:
+                raise TelegramError(f"Không gọi được Telegram: {describe(error)}") from None
+            self.username = bot_name_of(status, content)
+        return self.username
 
     def updates(self, offset: int, wait: int = LONG_POLL) -> Updates:
         body = {"offset": offset, "timeout": wait, "allowed_updates": list(ALLOWED_UPDATES)}
