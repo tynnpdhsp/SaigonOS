@@ -25,6 +25,7 @@ CLAIM = """
 DELETE FROM core.telegram_codes WHERE code_hash = $1 AND expires_at > now()
 RETURNING sub, account
 """
+CLEAR = "DELETE FROM core.telegram_codes WHERE sub = $1"
 OWNER = "SELECT sub FROM core.telegram_links WHERE chat_id = $1 FOR UPDATE"
 MOVE = "DELETE FROM core.telegram_links WHERE chat_id = $1 AND sub <> $2"
 LINK = """
@@ -235,6 +236,7 @@ class Receiver:
         if claimed is None:
             return WRONG_CODE_REPLY
         sub = claimed["sub"]
+        await connection.execute(CLEAR, sub)
         await act_as(connection, sub)
         await connection.execute(MOVE, chat_id, sub)
         await connection.execute(LINK, sub, chat_id, name_of(chat, chat_id))

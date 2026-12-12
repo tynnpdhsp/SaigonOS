@@ -18,6 +18,7 @@ from saigonos_core.telegram import BLOCKED, CONFLICT, RECEIVED, Updates
 from saigonos_core.telegram_receiver import (
     ADVANCE,
     CLAIM,
+    CLEAR,
     EXPIRE,
     LINK,
     MOVE,
@@ -97,6 +98,9 @@ class FakeConnection:
             database.receiver["checks"] += 1
         elif query == EXPIRE:
             database.codes = {key: code for key, code in database.codes.items() if code["valid"]}
+        elif query == CLEAR:
+            codes = database.codes.items()
+            database.codes = {key: code for key, code in codes if code["sub"] != args[0]}
         elif query == MOVE:
             chat_id, sub = args
             for other in [other for other, link in database.links.items() if other != sub]:
@@ -284,6 +288,21 @@ def test_code_links_only_once(database, telegram, receiver):
     work(receiver)
 
     assert database.links == {SUB: {"chat_id": CHAT, "telegram_name": "Ty Nguyễn (@tynnp)"}}
+    assert replies_of(telegram) == [(CHAT, LINKED), (OTHER_CHAT, WRONG_CODE)]
+
+
+def test_linking_ends_other_unused_codes_of_account(database, telegram, receiver):
+    database.add_code()
+    database.add_code("Ma-thu-hai-cua-tai-khoan")
+    database.add_code("Ma-cua-nguoi-khac", OTHER)
+    telegram.polls.append(
+        received(private(7, f"/start {CODE}"), private(8, "/start Ma-thu-hai-cua-tai-khoan", AN))
+    )
+
+    work(receiver)
+
+    assert database.links == {SUB: {"chat_id": CHAT, "telegram_name": "Ty Nguyễn (@tynnp)"}}
+    assert list(database.codes) == [code_hash("Ma-cua-nguoi-khac")]
     assert replies_of(telegram) == [(CHAT, LINKED), (OTHER_CHAT, WRONG_CODE)]
 
 
