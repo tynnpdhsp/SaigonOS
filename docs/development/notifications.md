@@ -25,6 +25,20 @@ Bảng `core.deliveries` và phiên bản mới của hàm `core.notify` đượ
 
 Bot API giả nằm trong file [`tests/integration/fake_telegram.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/tests/integration/fake_telegram.py). Fixture `bot_api` chạy file này trong một container, rồi ghi cấu hình Telegram trỏ tới container này vào file `.env`. Bot API giả trả lời theo kế hoạch mà kiểm thử gửi tới `/plan`, ví dụ mã 500, mã 429 kèm `retry_after` hoặc ngắt kết nối. Kiểm thử `test_telegram_message_is_skipped_while_telegram_is_not_configured` phải đứng trước các kiểm thử dùng fixture `bot_api`, vì fixture này bật Telegram cho cả bộ thử.
 
+## Tin Telegram riêng
+
+Các bảng `core.telegram_links`, `core.telegram_codes`, `core.telegram_receiver` và tham số `telegram_personal` của hàm `core.notify` được tạo trong file [`0032_telegram_personal.sql`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/config/postgres/migrations/0032_telegram_personal.sql). Vòng đọc tin của bot nằm trong [`saigonos_core/telegram_receiver.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/telegram_receiver.py). Ba lời gọi kết nối Telegram nằm trong [`saigonos_core/telegram_links.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/telegram_links.py). Khi sửa phần này, cần tuân theo các quy tắc sau:
+
+- Mã chat chỉ nằm trong schema `core`. Không trả mã chat qua API và không cấp quyền trên các bảng Telegram cho role nào ngoài `core_service`.
+- Mã kết nối chỉ được lưu dưới dạng mã băm SHA-256. Mã gồm 32 ký tự ngẫu nhiên, nằm trong giới hạn 64 ký tự của tham số `start` của Telegram.
+- Mỗi bot chỉ một nơi đọc được tin. Lời gọi `getUpdates` nhận mã 409 khi nơi khác đang đọc tin hoặc bot có webhook. Vòng đọc tin ghi lỗi này vào log một lần rồi thử lại sau 60 giây.
+- Vị trí `offset` được ghi trong cùng transaction với việc kết nối hoặc hủy kết nối. Nhờ đó, service khởi động lại không xử lý lại tin cũ. Khi Telegram trả về danh sách rỗng, `offset` về 0, vì sau một tuần không có tin, `update_id` mới có thể nhỏ hơn giá trị cũ.
+- Lần gọi `getUpdates` đầu tiên sau khi khởi động không chờ. Nhờ đó, bảng `core.telegram_receiver` có trạng thái ngay để lệnh `saigonos doctor` đọc.
+- Vòng gửi tin riêng tra mã chat của người nhận lúc gửi. Tin của người đã hủy kết nối chuyển sang `skipped`. Mã 403 làm tin chuyển sang `failed` và hủy kết nối bằng hàm `unlink` của vòng đọc tin.
+- Việc kết nối và hủy kết nối ghi audit log với actor là tài khoản của kết nối. Vòng đọc tin không có người gọi, nên hàm `act_as` đặt claim `sub` của tài khoản trước khi sửa bảng.
+
+Bot API giả có thêm `getMe` và `getUpdates`. Kiểm thử gửi tin của người dùng tới bot qua địa chỉ `/updates` của Bot API giả.
+
 ## Gửi email
 
 Hàm `core.send_email` và hàm `core.check_message` được tạo trong file [`0017_email.sql`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/config/postgres/migrations/0017_email.sql). Client SMTP nằm trong [`saigonos_core/smtp.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/smtp.py) và dùng `smtplib`, không thêm thư viện. Khi sửa phần này, cần tuân theo các quy tắc sau:
