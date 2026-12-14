@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import base64
 import hashlib
 import ipaddress
 import json
@@ -448,6 +449,28 @@ def long_conversation():
 def test_long_conversation_passes_waf_unchanged(caddy_stack, listed):
     body = json.dumps(long_conversation(), ensure_ascii=False).encode()
     assert 800_000 < len(body) < 1_048_576
+
+    reply = call(
+        caddy_stack,
+        "POST",
+        CHAT,
+        listed["token"],
+        content=body,
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert reply.status == 200, reply.body[:500]
+    assert json.loads(reply.body) == {"nhan": len(body), "sha256": hashlib.sha256(body).hexdigest()}
+
+
+def test_image_in_body_reaches_service_unchanged(caddy_stack, listed):
+    image = base64.b64encode(b"\xff\xd8\xff\xe0" + secrets.token_bytes(200_000)).decode()
+    content = [
+        {"type": "text", "text": "Ảnh chụp giấy mời:"},
+        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image}"}},
+    ]
+    message = {"model": "mo-hinh-thu", "messages": [{"role": "user", "content": content}]}
+    body = json.dumps(message, ensure_ascii=False).encode()
 
     reply = call(
         caddy_stack,

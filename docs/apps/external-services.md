@@ -102,6 +102,7 @@ Khi trình duyệt ngắt kết nối, service `core` ngắt luôn kết nối t
 ## Giới hạn và mã lỗi
 
 - Nội dung của lời gọi tối đa 1 MB, bằng giới hạn của [tường lửa ứng dụng web](../admin/waf.md).
+- Tường lửa ứng dụng web không kiểm tra body của lời gọi, nên ứng dụng gửi được ảnh dạng data URL tới service AI. Đường dẫn, query và header của lời gọi vẫn được kiểm tra.
 - Service `core` chờ kết nối tới mỗi địa chỉ của service tối đa 10 giây.
 - Sau khi gửi lời gọi, service `core` chờ mỗi phần trả về tối đa 240 giây. Do đó, lời gọi trả kết quả từng phần có thể kéo dài hơn 240 giây.
 

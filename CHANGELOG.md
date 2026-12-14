@@ -7,6 +7,12 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.6.0] - 2026-12-14
+
+### Thay đổi
+
+- Tường lửa ứng dụng web không kiểm tra body của lời gọi tới service bên ngoài qua `/core/ext`, vì service `core` chỉ chuyển nguyên body này tới service bên ngoài. Trước đây ảnh dạng data URL gửi tới service AI bị chặn nhầm với mã 403. Đường dẫn, query và header của các lời gọi này vẫn được kiểm tra, body vẫn tối đa 1 MB.
+
 ## [1.5.0] - 2026-12-13
 
 ### Thêm
@@ -487,7 +493,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.5.0...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.6.0
 [1.5.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.5.0
 [1.4.4]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.4
 [1.4.3]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.3

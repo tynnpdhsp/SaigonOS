@@ -3,6 +3,8 @@ local core = require("apisix.core")
 local ngx = ngx
 
 local LIMIT = 1048576
+local FORWARDED = "^/core/ext/"
+local BODY_CHECK = "X-SaigonOS-Waf-Body"
 local MESSAGES = {
     [400] = "Nội dung của lời gọi không đúng định dạng nên tường lửa ứng dụng web không kiểm tra được.",
     [403] = "Tường lửa ứng dụng web đã chặn lời gọi này vì có dấu hiệu tấn công.",
@@ -30,6 +32,10 @@ end
 
 function _M.rewrite(conf, ctx)
     ctx.saigonos_waf = true
+    core.request.set_header(ctx, BODY_CHECK, nil)
+    if ngx.re.find(ngx.var.uri, FORWARDED, "jo") then
+        core.request.set_header(ctx, BODY_CHECK, "skip")
+    end
     local length = tonumber(ngx.var.http_content_length)
     if length and length > LIMIT then
         core.log.warn("Tường lửa ứng dụng web không kiểm tra nội dung ", length, " byte của ",

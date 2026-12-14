@@ -108,6 +108,44 @@ def test_waf_leaves_file_content_login_workflow_and_realtime_alone(uri):
         assert not matches(plugin["_meta"]["filter"], uri)
 
 
+@pytest.mark.parametrize(
+    ("uri", "skipped"),
+    [
+        ("/core/ext/tro-ly/ai/chat/completions", True),
+        ("/core/ext/", True),
+        ("/core/ext", False),
+        ("/core/extra/ai", False),
+        ("/core/files", False),
+        ("/apps/thu/core/ext/ai", False),
+        ("/api/core/ext/ai", False),
+    ],
+)
+def test_waf_skips_body_only_of_calls_to_external_services(uri, skipped):
+    pattern = re.search(r'local FORWARDED = "([^"]+)"', PLUGIN)[1]
+
+    assert bool(re.search(pattern, uri)) == skipped
+
+
+def test_waf_plugin_clears_header_of_caller_before_marking_call_to_external_service():
+    clear = "core.request.set_header(ctx, BODY_CHECK, nil)"
+    check = 'ngx.re.find(ngx.var.uri, FORWARDED, "jo")'
+    mark = 'core.request.set_header(ctx, BODY_CHECK, "skip")'
+
+    assert 'local BODY_CHECK = "X-SaigonOS-Waf-Body"' in PLUGIN
+    assert PLUGIN.index(clear) < PLUGIN.index(check) < PLUGIN.index(mark)
+    assert PLUGIN.index(mark) < PLUGIN.index('ngx.var.wasm_process_req_body = "on"')
+
+
+def test_waf_turns_off_body_check_only_for_marked_calls_before_loading_crs():
+    [rule] = [line for line in DIRECTIVES if "X-SaigonOS-Waf-Body" in line]
+
+    assert rule == (
+        'SecRule REQUEST_HEADERS:X-SaigonOS-Waf-Body "@streq skip" '
+        '"id:1002,phase:1,pass,nolog,ctl:requestBodyAccess=Off"'
+    )
+    assert DIRECTIVES.index(rule) < DIRECTIVES.index("Include @owasp_crs/*.conf")
+
+
 def test_waf_mode_and_engine_come_from_env():
     assert WAF["plugins"]["saigonos-waf"]["mode"] == "${SAIGONOS_WAF_MODE}"
     assert DIRECTIVES[1] == "SecRuleEngine ${SAIGONOS_WAF_ENGINE}"
