@@ -1120,6 +1120,46 @@ def test_waf_lets_address_as_host_through_and_still_blocks_attack(stack):
     assert waf_reply(attack) == (403, "application/json; charset=utf-8", "SGN04", WAF_BLOCKED)
 
 
+EXTERNAL_CALL = "/core/ext/khong-co/ai/chat/completions"
+IMAGE_MESSAGE = {
+    "messages": [
+        {
+            "role": "user",
+            "content": [
+                {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,/9j/4AAQSkZJRg"}}
+            ],
+        }
+    ]
+}
+
+
+def test_waf_leaves_body_of_call_to_external_service_to_core(stack):
+    blocked = stack.call("POST", f"{stack.url}/api/notes", body=IMAGE_MESSAGE)
+    passed = stack.call("POST", f"{stack.url}{EXTERNAL_CALL}", body=IMAGE_MESSAGE)
+
+    assert waf_reply(blocked) == (403, "application/json; charset=utf-8", "SGN04", WAF_BLOCKED)
+    assert passed.status == 401, passed.body
+
+
+def test_waf_still_checks_query_of_call_to_external_service(stack):
+    reply = stack.call(
+        "POST", f"{stack.url}{EXTERNAL_CALL}?id=1%27%20OR%201%3D1--", body={"messages": []}
+    )
+
+    assert waf_reply(reply) == (403, "application/json; charset=utf-8", "SGN04", WAF_BLOCKED)
+
+
+def test_header_of_caller_does_not_turn_off_body_check(stack):
+    reply = stack.call(
+        "POST",
+        f"{stack.url}/api/notes",
+        body={"body": "<script>alert(1)</script>"},
+        headers={"X-SaigonOS-Waf-Body": "skip"},
+    )
+
+    assert waf_reply(reply) == (403, "application/json; charset=utf-8", "SGN04", WAF_BLOCKED)
+
+
 def load_global_rules(stack, *options):
     return stack.compose_result("run", "--rm", "--no-deps", *options, "routes", timeout=180)
 
