@@ -14,6 +14,8 @@ API Gateway chạy tường lửa ứng dụng web (WAF) [Coraza](https://coraza
 - Chỉ các phương thức GET, HEAD, POST, OPTIONS, PUT, PATCH và DELETE được nhận.
 - Body của lời gọi tối đa 1 MB. Lời gọi có body lớn hơn nhận mã 413.
 - Nội dung file gửi tới `/core/files/{id}/content` không đi qua tường lửa mà được [quét mã độc](malware-scan.md).
+- Body của lời gọi tới [service bên ngoài](../apps/external-services.md) qua `/core/ext` không được kiểm tra, vì service `core` không đọc body này mà chỉ chuyển nguyên tới service bên ngoài. Nhờ đó, ảnh dạng data URL gửi tới service AI không bị chặn nhầm. Đường dẫn, query và header của các lời gọi này vẫn được kiểm tra. Body vẫn tối đa 1 MB.
+- Plugin `saigonos-waf` đánh dấu các lời gọi tới `/core/ext` bằng header `X-SaigonOS-Waf-Body`. Header cùng tên do người gọi gửi lên luôn bị xóa trước khi tường lửa kiểm tra, nên người gọi không tự tắt được việc kiểm tra body.
 - Keycloak, Operaton và `/realtime` không đi qua tường lửa.
 
 ## Lời gọi bị chặn

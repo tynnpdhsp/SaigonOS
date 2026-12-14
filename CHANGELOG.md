@@ -7,6 +7,10 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+### Thay đổi
+
+- Tường lửa ứng dụng web không kiểm tra body của lời gọi tới service bên ngoài qua `/core/ext`, vì service `core` chỉ chuyển nguyên body này tới service bên ngoài. Trước đây ảnh dạng data URL gửi tới service AI bị chặn nhầm với mã 403. Đường dẫn, query và header của các lời gọi này vẫn được kiểm tra, body vẫn tối đa 1 MB.
+
 ## [1.5.0] - 2026-12-13
 
 ### Thêm
