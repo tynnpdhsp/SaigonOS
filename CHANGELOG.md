@@ -7,6 +7,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.7.0] - 2026-12-26
+
 ### Thêm
 
 - Ứng dụng xóa được file bằng hàm SQL `core.delete_file`. Hàm chỉ xóa file do chính người gọi tải lên qua chính ứng dụng đó. Sau khi xóa, không ai xem hay tải được file nữa. Nội dung trong SeaweedFS được xóa sau khoảng 1 giờ. Trang `docs/apps/files.md` hướng dẫn cách gọi hàm.
@@ -507,7 +509,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.6.0...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.7.0
 [1.6.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.6.0
 [1.5.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.5.0
 [1.4.4]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.4
