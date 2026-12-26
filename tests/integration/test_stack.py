@@ -68,6 +68,11 @@ SECURITY_LINES = [
     "Đã bật lưu sự kiện đăng nhập trong 365 ngày cho realm saigonos",
     "Đã bật lưu sự kiện quản trị trong 365 ngày cho realm saigonos",
 ]
+FAIL_ONCE = """if mkdir /jwks/.thu 2>/dev/null; then
+    exit 7
+fi
+rmdir /jwks/.thu
+"""
 POSTGREST_LOG_TIME = re.compile(r"^\d\d/[A-Z][a-z]{2}/\d{4}:\d\d:\d\d:\d\d \+0700: ", re.MULTILINE)
 ATTACKS = {
     "sql-injection": ("GET", SQL_INJECTION, None),
@@ -972,6 +977,20 @@ def test_invalid_admin_network_stops_up_with_message(stack):
     assert message == "Dải mạng 192.0.2.7 trong SAIGONOS_ADMIN_NETWORKS không hợp lệ."
     assert refused == 403
     assert restored.returncode == 0, restored.stderr
+
+
+def test_up_tries_again_when_a_service_fails_once(stack):
+    script = stack.home / "config" / "postgrest" / "fetch-jwks.sh"
+    text = script.read_text(encoding="utf-8")
+    script.write_text(text.replace("set -eu\n", f"set -eu\n{FAIL_ONCE}", 1), encoding="utf-8")
+    try:
+        started = stack.up()
+    finally:
+        script.write_text(text, encoding="utf-8")
+
+    assert started.returncode == 0, started.stderr
+    assert 'service "jwks" didn\'t complete successfully: exit 7' in started.stderr
+    assert "Các service chưa khởi động xong. Lệnh đang thử lại một lần." in started.stderr
 
 
 def test_new_rule_file_changes_access_after_saigonos_up(stack):
