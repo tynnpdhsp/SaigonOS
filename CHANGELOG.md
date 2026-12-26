@@ -7,6 +7,15 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+### Thêm
+
+- Ứng dụng xóa được file bằng hàm SQL `core.delete_file`. Hàm chỉ xóa file do chính người gọi tải lên qua chính ứng dụng đó. Sau khi xóa, không ai xem hay tải được file nữa. Nội dung trong SeaweedFS được xóa sau khoảng 1 giờ. Trang `docs/apps/files.md` hướng dẫn cách gọi hàm.
+- Cột `app` của bảng `core.files` ghi ứng dụng đã khai báo file. Cột này trống với các file có từ trước, nên không ứng dụng nào xóa được các file đó.
+
+### Thay đổi
+
+- Lệnh `saigonos remove --purge` xóa cả các file tải lên qua ứng dụng. Trước đây, các file này vẫn nằm trong SeaweedFS sau khi ứng dụng đã bị xóa hẳn.
+
 ### Sửa
 
 - Lệnh `saigonos up` và `saigonos restore` thử khởi động các service thêm một lần khi lần đầu chưa xong. Trước khi thử lại, lệnh chờ các service ổn định, tối đa 90 giây. Service `jwks` thử lấy khóa ký của Keycloak tối đa 5 lần. Trước đây, khi máy chủ tải nặng, APISIX có thể thoát lúc ghi vào etcd hoặc Keycloak trả lời chậm, nên lệnh dừng giữa chừng và phải chạy lại bằng tay.

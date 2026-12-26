@@ -433,7 +433,10 @@ def apply(ctx: click.Context, home: Path, check: bool, folder: Path) -> None:
 @click.option(
     "--purge",
     is_flag=True,
-    help="Xóa hẳn ứng dụng cùng schema, dữ liệu, role và quy trình. Lệnh hỏi lại trước khi xóa.",
+    help=(
+        "Xóa hẳn ứng dụng cùng schema, dữ liệu, file, role và quy trình. "
+        "Lệnh hỏi lại trước khi xóa."
+    ),
 )
 @click.option("--yes", is_flag=True, help="Không hỏi lại khi dùng --purge.")
 @click.argument("name", metavar="TÊN")

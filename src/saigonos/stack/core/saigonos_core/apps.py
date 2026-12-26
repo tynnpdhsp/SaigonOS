@@ -100,7 +100,7 @@ def parser() -> argparse.ArgumentParser:
     remove.add_argument(
         "--purge",
         action="store_true",
-        help="Xóa hẳn ứng dụng cùng schema, dữ liệu, role và quy trình.",
+        help="Xóa hẳn ứng dụng cùng schema, dữ liệu, file, role và quy trình.",
     )
     remove.add_argument("--yes", action="store_true", help="Không hỏi lại khi xóa hẳn ứng dụng.")
     actions.add_parser("schema", help="In JSON Schema của bản khai báo.")

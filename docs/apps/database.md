@@ -29,6 +29,7 @@ Mã của ứng dụng dùng được các hàm sau của lõi:
 | `core.append_only()` | Hàm trigger chặn sửa và xóa dòng của bảng |
 | `core.notify`, `core.send_email` | Gửi thông báo và email, như ở trang [Thông báo](notifications.md) |
 | `core.publish` | Gửi tin tới một kênh, như ở trang [Cập nhật tức thời](realtime.md#gửi-tin-từ-cơ-sở-dữ-liệu) |
+| `core.delete_file` | Xóa một file của người gọi, như ở trang [File](files.md#xóa-file) |
 
 Bốn hàm đầu chỉ đọc claims do PostgREST hoặc service `core` đặt cho lời gọi. Khi mã của ứng dụng đổi `request.jwt.claims`, các hàm này trả về `NULL`. Do đó, mã của một ứng dụng không mạo danh được người dùng khác.
 
