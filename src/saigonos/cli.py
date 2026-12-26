@@ -54,6 +54,7 @@ MARKS = {True: ("BÌNH THƯỜNG", "green"), False: ("LỖI", "red")}
 MARK_WIDTH = max(len(label) for label, _ in MARKS.values())
 COLUMN_GAP = " " * 4
 CHECK_FOLDER = "/check"
+START = ("up", "-d", "--wait")
 LAKE = ("exec", "-T", "core", "python", "-m", "saigonos_core.lake")
 
 home_option = click.option(
@@ -289,6 +290,17 @@ def run_compose(ctx: click.Context, home: Path, *args: str) -> None:
         ctx.exit(code)
 
 
+def start_services(ctx: click.Context, home: Path) -> None:
+    try:
+        if compose.run(home, *START) == 0:
+            return
+        click.echo("Các service chưa khởi động xong. Lệnh đang thử lại một lần.", err=True)
+        compose.settle(home)
+    except compose.ComposeError as error:
+        raise click.ClickException(str(error)) from error
+    run_compose(ctx, home, *START)
+
+
 def remove_disabled_services(home: Path) -> None:
     services = disabled_services(home)
     if not services:
@@ -324,7 +336,7 @@ def start(ctx: click.Context, home: Path) -> None:
     except OSError as error:
         raise click.ClickException(f"Không ghi được file khóa của ứng dụng: {error}") from error
     remove_disabled_services(home)
-    run_compose(ctx, home, "up", "-d", "--wait")
+    start_services(ctx, home)
     click.echo(f"Địa chỉ truy cập: {read_url(home)}")
     if app_folders(home / APPS_FOLDER):
         with locked(home, waiting):

@@ -7,6 +7,10 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+### Sửa
+
+- Lệnh `saigonos up` và `saigonos restore` thử khởi động các service thêm một lần khi lần đầu chưa xong. Trước khi thử lại, lệnh chờ các service ổn định, tối đa 90 giây. Service `jwks` thử lấy khóa ký của Keycloak tối đa 5 lần. Trước đây, khi máy chủ tải nặng, APISIX có thể thoát lúc ghi vào etcd hoặc Keycloak trả lời chậm, nên lệnh dừng giữa chừng và phải chạy lại bằng tay.
+
 ## [1.6.0] - 2026-12-14
 
 ### Thay đổi

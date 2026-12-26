@@ -70,6 +70,8 @@ Hai lệnh `saigonos up` và `saigonos down` gọi Docker Compose trong thư m�
 | Dừng và giữ dữ liệu | `saigonos down` | `docker compose down` |
 | Dừng và xóa dữ liệu | `saigonos down --volumes` | `docker compose down --volumes` |
 
+Khi máy chủ đang tải nặng, một service có thể thoát hoặc trả lời chậm trong lúc khởi động. Do đó, khi các service chưa khởi động xong ở lần đầu, lệnh `saigonos up` chờ các service ổn định, tối đa 90 giây, rồi thử lại một lần. Lệnh `docker compose up` không tự thử lại.
+
 Sau khi các service sẵn sàng, lệnh `saigonos up` cài đặt lại mọi ứng dụng đã cài đặt. Do đó, phần của ứng dụng bị sửa tay trên Keycloak, APISIX hay Operaton được đặt lại theo bản khai báo.
 
 ## Múi giờ
