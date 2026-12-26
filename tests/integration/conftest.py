@@ -16,7 +16,7 @@ import sys
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from http.client import HTTPConnection, HTTPException, HTTPMessage
 from typing import NamedTuple
 from urllib.parse import parse_qs, quote, urlencode, urljoin, urlsplit
@@ -34,6 +34,13 @@ ATTEMPT_TIMEOUT = 5
 REDIRECTS = {301, 302, 303, 307}
 TOTP_SECRET = re.compile(r'name="totpSecret" value="([^"]+)"')
 TEXT, CLOSE, PING, PONG = 1, 8, 9, 10
+PORT_OPTIONS = (
+    "--http-port",
+    "--admin-port",
+    "--keycloak-port",
+    "--seaweedfs-port",
+    "--centrifugo-port",
+)
 
 
 class Reply(NamedTuple):
@@ -204,21 +211,17 @@ def http_status(result):
     return int(status[1])
 
 
-def free_port():
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        return listener.getsockname()[1]
+def free_ports(count):
+    with ExitStack() as cleanup:
+        listeners = [cleanup.enter_context(socket.socket()) for _ in range(count)]
+        for listener in listeners:
+            listener.bind(("127.0.0.1", 0))
+        return [listener.getsockname()[1] for listener in listeners]
 
 
-def free_ports():
-    options = (
-        "--http-port",
-        "--admin-port",
-        "--keycloak-port",
-        "--seaweedfs-port",
-        "--centrifugo-port",
-    )
-    return [value for option in options for value in (option, str(free_port()))]
+def port_options(ports):
+    pairs = zip(PORT_OPTIONS, map(str, ports), strict=True)
+    return [value for pair in pairs for value in pair]
 
 
 def send(
@@ -797,7 +800,7 @@ def run_stack(stack, request):
 @pytest.fixture(scope="module")
 def stack(tmp_path_factory, request):
     stack = Stack(tmp_path_factory.getbasetemp() / f"saigonos-it-{secrets.token_hex(4)}")
-    created = stack.saigonos("init", *free_ports())
+    created = stack.saigonos("init", *port_options(free_ports(len(PORT_OPTIONS))))
     assert created.returncode == 0, created.stdout + created.stderr
     yield from run_stack(stack, request)
 
@@ -821,9 +824,10 @@ def new_home_stack(tmp_path_factory, request):
 def caddy_stack(tmp_path_factory, request):
     stack = Stack(tmp_path_factory.getbasetemp() / f"saigonos-caddy-{secrets.token_hex(4)}")
     stack.home.mkdir()
-    (stack.home / ".env").write_text(f"CADDY_HTTP_PORT={free_port()}\n", encoding="utf-8")
-    options = ["--caddy", "--url", f"https://localhost:{free_port()}"]
-    created = stack.saigonos("init", *options, *free_ports())
+    http, https, *ports = free_ports(2 + len(PORT_OPTIONS))
+    (stack.home / ".env").write_text(f"CADDY_HTTP_PORT={http}\n", encoding="utf-8")
+    options = ["--caddy", "--url", f"https://localhost:{https}"]
+    created = stack.saigonos("init", *options, *port_options(ports))
     assert created.returncode == 0, created.stdout + created.stderr
     yield from run_stack(stack, request)
 
@@ -831,6 +835,7 @@ def caddy_stack(tmp_path_factory, request):
 @pytest.fixture(scope="module")
 def monitoring_stack(tmp_path_factory, request):
     stack = Stack(tmp_path_factory.getbasetemp() / f"saigonos-monitoring-{secrets.token_hex(4)}")
-    created = stack.saigonos("init", "--monitoring", *free_ports())
+    ports = port_options(free_ports(len(PORT_OPTIONS)))
+    created = stack.saigonos("init", "--monitoring", *ports)
     assert created.returncode == 0, created.stdout + created.stderr
     yield from run_stack(stack, request)
