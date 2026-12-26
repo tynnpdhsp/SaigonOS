@@ -2187,6 +2187,11 @@ def test_purge_leaves_nothing_of_app(stack, tmp_path):
     core_call(stack, "POST", f"tasks/{task['id']}/claim", token)
     core_call(stack, "POST", f"tasks/{task['id']}/complete", token, {"variables": {"ket_qua": "x"}})
     assert finished(stack, started["id"]) == "COMPLETED"
+    photo = {"name": "anh-may-hong.png", "type": "image/png", "size": 9}
+    [own, general] = [
+        core_call(stack, "POST", "files", caller, photo)[1]["id"]
+        for caller in (token, stack.token(user))
+    ]
 
     refused = stack.saigonos("remove", name, "--purge")
     result = stack.saigonos("remove", name, "--purge", "--yes")
@@ -2207,8 +2212,11 @@ def test_purge_leaves_nothing_of_app(stack, tmp_path):
         f"(SELECT count(*) FROM core.migrations WHERE scope = '{name}'), "
         f"(SELECT count(*) FROM core.notifications WHERE app = '{name}'), "
         f"(SELECT count(*) FROM core.deliveries WHERE app = '{name}'), "
-        f"(SELECT count(*) FROM core.step_runs WHERE function LIKE '{schema}.%')"
-    ) == [["0"] * 7]
+        f"(SELECT count(*) FROM core.step_runs WHERE function LIKE '{schema}.%'), "
+        f"(SELECT count(*) FROM core.files WHERE app = '{name}')"
+    ) == [["0"] * 8]
+    assert stack.sql(f"SELECT file_id FROM core.file_deletions WHERE file_id = '{own}'") == [[own]]
+    assert stack.sql(f"SELECT id FROM core.files WHERE id = '{general}'") == [[general]]
     assert keycloak_client(stack, name) == []
     for role in ("nguoi-gui", "xu-ly"):
         assert stack.admin("GET", f"/roles/{name}.{role}").status == 404

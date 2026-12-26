@@ -39,6 +39,24 @@ FROM unnest(ARRAY['anon', 'authenticated', 'core_service']) AS role,
     unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) AS privilege
 ORDER BY role, privilege
 """
+KEEPER_SQL = """\
+CREATE TABLE dinh_kem (
+    file_id uuid PRIMARY KEY,
+    owner text NOT NULL DEFAULT core.uid()
+);
+ALTER TABLE dinh_kem ENABLE ROW LEVEL SECURITY;
+CREATE POLICY own ON dinh_kem USING (owner = (SELECT core.uid()));
+CREATE FUNCTION xoa_file() RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+    PERFORM core.delete_file(OLD.file_id);
+    RETURN NULL;
+END $$;
+CREATE TRIGGER xoa_file AFTER DELETE ON dinh_kem FOR EACH ROW EXECUTE FUNCTION xoa_file();
+CREATE FUNCTION xoa(file_id uuid) RETURNS boolean LANGUAGE sql SET search_path = ''
+RETURN core.delete_file(file_id);
+GRANT SELECT, INSERT, DELETE ON dinh_kem TO {schema}_user;
+GRANT EXECUTE ON FUNCTION xoa(uuid) TO {schema}_user;
+"""
 
 
 def png(size=200):
@@ -632,3 +650,109 @@ def test_content_changed_in_clean_bucket_is_not_sent(stack, token):
     assert replaced == 200
     assert detail(reply) == (500, {"detail": "Nội dung của file không khớp mã băm đã ghi"})
     assert f"Nội dung của file {file['id']} trong bucket clean không khớp" in stack.logs("core")
+
+
+@pytest.fixture(scope="module")
+def keepers(stack, tmp_path_factory):
+    names = [f"thu-{secrets.token_hex(3)}" for _ in range(2)]
+    for name in names:
+        folder = tmp_path_factory.mktemp("giu-file") / name
+        (folder / "database").mkdir(parents=True)
+        manifest = {
+            "name": name,
+            "title": "Giữ file thử",
+            "version": "0.1.0",
+            "roles": [{"name": f"{name}.nguoi-dung", "description": "Người dùng"}],
+            "database": "database",
+        }
+        (folder / "saigonos-app.json").write_text(json.dumps(manifest), encoding="utf-8")
+        sql = KEEPER_SQL.replace("{schema}", name.replace("-", "_"))
+        (folder / "database" / "0001_dinh_kem.sql").write_text(sql, encoding="utf-8")
+        applied = stack.saigonos("apply", str(folder))
+        assert applied.returncode == 0, applied.stdout + applied.stderr
+    return names
+
+
+def app_api(stack, name, method, path, token, body=None):
+    url = f"{stack.url}/apps/{name}/api/{path}"
+    deadline = time.monotonic() + 15
+    while (reply := stack.call(method, url, token=token, body=body)).status == 404:
+        assert time.monotonic() < deadline, "PostgREST chưa phục vụ schema của ứng dụng"
+        time.sleep(0.2)
+    return reply
+
+
+def delete_through(stack, name, token, file):
+    reply = app_api(stack, name, "POST", "rpc/xoa", token, {"file_id": file["id"]})
+    assert reply.status == 200, reply.body
+    return json.loads(reply.body)
+
+
+def queued(stack, file):
+    return stack.sql(f"SELECT count(*) FROM core.file_deletions WHERE file_id = '{file['id']}'")
+
+
+def test_file_deleted_by_its_app_is_gone_at_once_and_from_storage_an_hour_later(stack, keepers):
+    name, _ = keepers
+    owner, reader = stack.new_user(), stack.new_user()
+    token, reader_token = stack.app_token(owner, name), stack.token(reader)
+    content = png()
+    file = uploaded(stack, token, content)
+    assert scanned(stack, file) == "clean"
+    assert share(stack, token, file, reader.id).status == 201
+    link = link_of(stack, reader_token, file)["download_url"]
+    kept = app_api(stack, name, "POST", "dinh_kem", token, {"file_id": file["id"]})
+
+    removed = app_api(stack, name, "DELETE", f"dinh_kem?file_id=eq.{file['id']}", token)
+
+    [*_, last] = audit_of(stack, file)
+    assert (kept.status, removed.status) == (201, 204)
+    for who in (token, reader_token):
+        assert detail(core(stack, "GET", f"/files/{file['id']}", who)) == (404, NOT_FOUND)
+        assert detail(download_link(stack, who, file)) == (404, NOT_FOUND)
+    assert detail(open_link(stack, link)) == (404, NOT_FOUND)
+    assert (last["operation"], last["actor"]) == ("DELETE", owner.id)
+    assert last["db_role"] == f"{name.replace('-', '_')}_user"
+    assert last["old_row"]["sha256"] == hashlib.sha256(content).hexdigest()
+    assert (queued(stack, file), stored(stack, file, "clean")) == ([["1"]], content)
+
+    stack.sql(
+        "UPDATE core.file_deletions SET deleted_at = now() - interval '61 minutes' "
+        f"WHERE file_id = '{file['id']}'"
+    )
+    deadline = time.monotonic() + 60
+    while queued(stack, file) != [["0"]]:
+        assert time.monotonic() < deadline, "Nội dung của file chưa được xóa"
+        time.sleep(1)
+    assert stored(stack, file, "clean") is None
+
+
+def test_app_deletes_only_files_of_caller_declared_through_itself(stack, keepers):
+    name, other = keepers
+    owner, stranger = stack.new_user(), stack.new_user()
+    token, stranger_token = stack.app_token(owner, name), stack.app_token(stranger, name)
+    own = declared(stack, token, png())
+    refused = [
+        declared(stack, stranger_token, png()),
+        declared(stack, stack.app_token(owner, other), png()),
+        declared(stack, stack.token(owner), png()),
+    ]
+
+    by_stranger = delete_through(stack, name, stranger_token, own)
+    answers = [delete_through(stack, name, token, file) for file in refused]
+    by_owner = delete_through(stack, name, token, own)
+    again = delete_through(stack, name, token, own)
+
+    ids = ", ".join(f"'{file['id']}'" for file in (own, *refused))
+    left = stack.sql(f"SELECT id, app FROM core.files WHERE id IN ({ids})")
+    assert (by_stranger, answers, by_owner, again) == (False, [False] * 3, True, False)
+    assert sorted(left) == sorted(
+        [file["id"], app] for file, app in zip(refused, (name, other, ""), strict=True)
+    )
+
+
+def test_only_core_service_reads_and_empties_queue_of_deleted_files(stack):
+    query = PRIVILEGES.replace("core.files", "core.file_deletions")
+    granted = {(role, privilege) for role, privilege, held in stack.sql(query) if held == "t"}
+
+    assert granted == {("core_service", "DELETE"), ("core_service", "SELECT")}
