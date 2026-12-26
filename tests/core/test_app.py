@@ -91,6 +91,19 @@ def test_scans_run_only_while_app_runs(settings, database, scans, steps, deliver
     assert (running, scans.state) == ("đang chạy", "đã dừng")
 
 
+def test_file_deletions_run_only_while_app_runs(
+    settings, database, scans, steps, deliveries, deletions, monkeypatch
+):
+    monkeypatch.setattr("saigonos_core.main.Deletions", lambda *_: deletions)
+    app = create_app(settings, database, scans=scans, steps=steps, deliveries=deliveries)
+
+    with TestClient(app) as client:
+        client.get("/health")
+        running = deletions.state
+
+    assert (running, deletions.state) == ("đang chạy", "đã dừng")
+
+
 def test_steps_run_only_while_app_runs(settings, database, scans, steps, deliveries):
     app = create_app(settings, database, scans=scans, steps=steps, deliveries=deliveries)
 

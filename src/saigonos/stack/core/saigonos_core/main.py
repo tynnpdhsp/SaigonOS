@@ -28,6 +28,7 @@ from saigonos_core import (
 from saigonos_core.api import UNAUTHORIZED, UNAVAILABLE, User
 from saigonos_core.clamav import ClamAV
 from saigonos_core.database import Database
+from saigonos_core.deletions import Deletions
 from saigonos_core.deliveries import EMAIL, TELEGRAM, TELEGRAM_PERSONAL, Channel, Deliveries
 from saigonos_core.downloads import DownloadLinks
 from saigonos_core.lake_timer import INTERVAL, LakeTimer
@@ -281,6 +282,7 @@ def create_app(
         settings.storage_url, settings.storage_access_key, settings.storage_secret_key
     )
     scans = scans or Scans(database, storage, ClamAV(settings.clamav_host, settings.clamav_port))
+    deletions = Deletions(database, storage)
     operaton = operaton or Operaton(settings.operaton_url, settings.operaton_password)
     definitions = Processes(operaton)
     steps = steps or Steps(database, operaton, definitions)
@@ -297,7 +299,7 @@ def create_app(
         await database.open()
         if metrics is not None:
             await metrics.start()
-        running = (scans, steps, *deliveries, *receivers, *timers)
+        running = (scans, deletions, steps, *deliveries, *receivers, *timers)
         workers = [asyncio.create_task(worker.run()) for worker in running]
         yield
         for worker in workers:
