@@ -122,6 +122,43 @@ Các mã lỗi:
 | 404 | Không có file với mã này hoặc người gọi không được đọc file. Với lời gọi thu hồi, file chưa được chia sẻ cho người dùng hoặc role này |
 | 422 | Mã người dùng không phải UUID hoặc tên role không hợp lệ |
 
+## Xóa file
+
+Ứng dụng xóa file bằng hàm SQL `core.delete_file(file_id)`. Hàm trả về `true` khi đã xóa file. Hàm trả về `false` và không xóa gì khi file không đạt đủ hai điều kiện sau:
+
+- File do chính người gọi tải lên.
+- File được khai báo bằng access token của chính ứng dụng đang gọi.
+
+Service `core` không có lời gọi API để người dùng tự xóa file, vì chỉ ứng dụng biết file còn được dùng hay không. Ví dụ, ứng dụng giữ ảnh máy hỏng của đơn đã gửi thì người gửi không tự xóa được ảnh đó.
+
+Hàm thường được gọi trong trigger của bảng ghi file đính kèm. Khi đó, dòng bị xóa thì file cũng bị xóa trong cùng transaction, kể cả khi dòng bị xóa theo đơn qua `ON DELETE CASCADE`:
+
+```sql
+CREATE FUNCTION xoa_anh() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+    PERFORM core.delete_file(OLD.file_id);
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER xoa_anh AFTER DELETE ON anh_may_hong
+    FOR EACH ROW EXECUTE FUNCTION xoa_anh();
+```
+
+Khi nhiều dòng dùng chung một file, trigger cần kiểm tra không còn dòng nào khác dùng file trước khi gọi hàm.
+
+Sau khi file bị xóa, mọi lời gọi tới file nhận mã 404, kể cả đường dẫn tải về đã cấp. Các lần chia sẻ của file cũng bị xóa. Nội dung trong SeaweedFS được xóa sau khoảng 1 giờ, để [bản sao lưu](../admin/backup.md) đang được tạo lúc đó không thiếu nội dung. [Audit log](../admin/audit-log.md) giữ tên file, mã băm, người xóa và thời điểm xóa, ở bảng `core.files`.
+
+Lệnh [`saigonos remove phong-may --purge`](manifest.md#gỡ-ứng-dụng) xóa mọi file được khai báo bằng access token của ứng dụng `phong-may`.
+
+Cột `app` của bảng `core.files` ghi ứng dụng đã khai báo file. Cột này trống với file được khai báo trước phiên bản 1.7.0, nên không ứng dụng nào xóa được các file đó. Quản trị viên xóa chúng bằng câu lệnh SQL trong thư mục làm việc. Ví dụ, lệnh sau xóa các file như vậy của một người dùng:
+
+```bash
+docker compose exec postgres psql --username=postgres --dbname=saigonos --command "DELETE FROM core.files WHERE app IS NULL AND owner = '3d6f0c52-8a1e-4b7a-9c2d-5e8f1a2b3c4d'"
+```
+
 ## Tìm file
 
 Lời gọi `GET /core/files?q=<chữ cần tìm>` tìm file theo tên trong các file mà người gọi được đọc. Tham số `limit` đặt số file trả về tối đa, mặc định là 20, tối đa là 100. Ví dụ:

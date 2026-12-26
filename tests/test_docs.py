@@ -30,6 +30,7 @@ from saigonos_core.app_database import CREATED, RAN
 from saigonos_core.app_gateway import ROUTE_CREATED, route_of
 from saigonos_core.app_keycloak import CLIENT_CREATED, DEFAULT_SCOPES, OWNER, ROLE_CREATED
 from saigonos_core.app_processes import DEPLOYED
+from saigonos_core.deletions import DELAY, INTERVAL
 from saigonos_core.deliveries import MAX_ATTEMPTS, POLL, RETRY_DELAYS
 from saigonos_core.external import (
     BODY_LIMIT,
@@ -254,6 +255,14 @@ def test_docs_lists_every_file_status():
     )
 
     assert rows == list(get_args(FileInfo.model_fields["status"].annotation))
+
+
+def test_docs_states_when_content_of_deleted_file_goes():
+    hours = f"{DELAY.total_seconds() / 3600:g}"
+
+    assert f"được xóa sau khoảng {hours} giờ" in section("docs/apps/files.md", "Xóa file")
+    assert f"Cứ {INTERVAL} giây" in PAGES["docs/development/core.md"]
+    assert f"nằm trong bảng này quá {hours} giờ" in PAGES["docs/development/core.md"]
 
 
 def test_docs_lists_every_task_field():

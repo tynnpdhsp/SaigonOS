@@ -33,9 +33,8 @@ FIND_OWN = """
 SELECT id, name, type, size, sha256, status, malware, created_at, uploaded_at, scanned_at
 FROM core.files WHERE id = $1 AND owner = core.uid()
 """
-LOCK_PENDING = """
-SELECT id FROM core.files
-WHERE id = $1 AND owner = core.uid() AND status = 'pending_upload'
+LOCK_OWN = """
+SELECT status FROM core.files WHERE id = $1 AND owner = core.uid()
 FOR UPDATE
 """
 FINISH_UPLOAD = """
@@ -195,6 +194,13 @@ async def receive(request: Request, spool: BinaryIO, limit: int) -> Received:
     return Received(size, bytes(header), digest.hexdigest())
 
 
+def check_pending(row: Record | None) -> None:
+    if row is None:
+        raise HTTPException(404, NOT_FOUND)
+    if row["status"] != PENDING_UPLOAD:
+        raise HTTPException(409, UPLOADED)
+
+
 def downloadable(row: Record | None) -> Record:
     if row is None:
         raise HTTPException(404, NOT_FOUND)
@@ -295,10 +301,7 @@ async def upload_file(file_id: UUID, request: Request, user: User) -> FileInfo:
     database = request.app.state.database
     async with database.service_session(user) as connection:
         found = await connection.fetchrow(FIND_OWN, file_id)
-    if found is None:
-        raise HTTPException(404, NOT_FOUND)
-    if found["status"] != PENDING_UPLOAD:
-        raise HTTPException(409, UPLOADED)
+    check_pending(found)
     with SpooledTemporaryFile(SPOOL_SIZE) as spool:
         received = await receive(request, spool, found["size"])
         if received.size != found["size"]:
@@ -310,8 +313,7 @@ async def upload_file(file_id: UUID, request: Request, user: User) -> FileInfo:
             raise HTTPException(422, f"Phần đầu của nội dung không đúng định dạng {found['type']}")
         spool.seek(0)
         async with database.service_session(user) as connection:
-            if await connection.fetchrow(LOCK_PENDING, file_id) is None:
-                raise HTTPException(409, UPLOADED)
+            check_pending(await connection.fetchrow(LOCK_OWN, file_id))
             try:
                 await run_in_threadpool(
                     request.app.state.storage.put,

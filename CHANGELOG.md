@@ -7,6 +7,22 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.7.0] - 2026-12-26
+
+### Thêm
+
+- Ứng dụng xóa được file bằng hàm SQL `core.delete_file`. Hàm chỉ xóa file do chính người gọi tải lên qua chính ứng dụng đó. Sau khi xóa, không ai xem hay tải được file nữa. Nội dung trong SeaweedFS được xóa sau khoảng 1 giờ. Trang `docs/apps/files.md` hướng dẫn cách gọi hàm.
+- Cột `app` của bảng `core.files` ghi ứng dụng đã khai báo file. Cột này trống với các file có từ trước, nên không ứng dụng nào xóa được các file đó.
+
+### Thay đổi
+
+- Lệnh `saigonos remove --purge` xóa cả các file tải lên qua ứng dụng. Trước đây, các file này vẫn nằm trong SeaweedFS sau khi ứng dụng đã bị xóa hẳn.
+
+### Sửa
+
+- Lệnh `saigonos up` và `saigonos restore` thử khởi động các service thêm một lần khi lần đầu chưa xong. Trước khi thử lại, lệnh chờ các service ổn định, tối đa 90 giây. Service `jwks` thử lấy khóa ký của Keycloak tối đa 5 lần. Trước đây, khi máy chủ tải nặng, APISIX có thể thoát lúc ghi vào etcd hoặc Keycloak trả lời chậm, nên lệnh dừng giữa chừng và phải chạy lại bằng tay.
+- Tường lửa ứng dụng web không còn chặn nhầm danh sách cột trong lời gọi tới API dữ liệu. Các luật chèn lệnh không áp dụng cho bốn tham số `select`, `order`, `columns` và `on_conflict`, vì tên cột có thể trùng tên lệnh Unix. Trước đây, lời gọi có `select=due_time,note,reminders,repeat` hoặc `select=env,name` nhận mã 403.
+
 ## [1.6.0] - 2026-12-14
 
 ### Thay đổi
@@ -493,7 +509,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.6.0...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.7.0
 [1.6.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.6.0
 [1.5.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.5.0
 [1.4.4]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.4.4

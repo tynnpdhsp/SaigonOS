@@ -9,6 +9,7 @@ from saigonos.cli import waiting
 from saigonos.home import OPTIONAL_SERVICES
 
 MONITORING = " ".join(OPTIONAL_SERVICES["monitoring"])
+RETRYING = "Các service chưa khởi động xong. Lệnh đang thử lại một lần.\n"
 
 
 @pytest.fixture
@@ -26,13 +27,80 @@ def test_up_runs_compose_in_home_and_prints_url(home, cli, docker):
     assert result.output == "Địa chỉ truy cập: http://localhost:8000\n"
 
 
-def test_up_returns_exit_code_of_compose(home, cli, docker):
+def test_up_returns_exit_code_of_compose_after_second_failure(home, cli, docker):
     docker.reply("up", code=3)
 
     result = cli("up", "--home", home)
 
     assert result.exit_code == 3
-    assert result.output == ""
+    assert result.output == RETRYING
+    assert docker.calls == [
+        f"{home.resolve()}: compose up -d --wait",
+        f"{home.resolve()}: compose ps --all --format json",
+        f"{home.resolve()}: compose up -d --wait",
+    ]
+
+
+def test_up_goes_on_when_services_start_at_second_try(home, cli, docker, monkeypatch):
+    docker.reply("up", code=1)
+    monkeypatch.setattr(compose, "settle", lambda _: docker.reply("up"))
+
+    result = cli("up", "--home", home)
+
+    assert result.exit_code == 0
+    assert result.output == f"{RETRYING}Địa chỉ truy cập: http://localhost:8000\n"
+    assert docker.calls == [f"{home.resolve()}: compose up -d --wait"] * 2
+
+
+def test_up_does_not_try_again_when_docker_cannot_be_reached(home, cli, docker):
+    docker.reply("up", code=1)
+    docker.reply("ps", error="Cannot connect to the Docker daemon\n", code=1)
+
+    result = cli("up", "--home", home)
+
+    assert result.exit_code == 1
+    assert result.output.endswith(
+        "Lệnh docker compose ps không chạy được: Cannot connect to the Docker daemon\n"
+    )
+    assert [call.rsplit(" compose ", 1)[1].split()[0] for call in docker.calls] == ["up", "ps"]
+
+
+def apisix(state, health):
+    return [
+        {"Service": "etcd", "State": "running", "Health": "healthy"},
+        {"Service": "waf", "State": "exited", "Health": ""},
+        {"Service": "apisix", "State": state, "Health": health},
+    ]
+
+
+def test_settle_waits_while_a_service_restarts_or_is_unhealthy(home, docker, monkeypatch):
+    states = [("running", "unhealthy"), ("running", "starting"), ("running", "healthy")]
+    waits = []
+
+    def wait(seconds):
+        waits.append(seconds)
+        docker.services({}, apisix(*states.pop(0)))
+
+    docker.services({}, apisix("restarting", "unhealthy"))
+    monkeypatch.setattr("saigonos.compose.time.sleep", wait)
+
+    compose.settle(home)
+
+    assert waits == [compose.SETTLE_POLL] * 2
+    assert states == [("running", "healthy")]
+
+
+def test_settle_gives_up_after_its_limit(home, docker, monkeypatch):
+    clock = [0]
+    docker.services({}, apisix("running", "unhealthy"))
+    monkeypatch.setattr("saigonos.compose.time.monotonic", lambda: clock[0])
+    monkeypatch.setattr(
+        "saigonos.compose.time.sleep", lambda seconds: clock.append(clock.pop() + seconds)
+    )
+
+    compose.settle(home)
+
+    assert clock == [compose.SETTLE_WAIT]
 
 
 def test_down_keeps_volumes_by_default(home, cli, docker):

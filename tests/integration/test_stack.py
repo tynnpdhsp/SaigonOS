@@ -68,6 +68,11 @@ SECURITY_LINES = [
     "Đã bật lưu sự kiện đăng nhập trong 365 ngày cho realm saigonos",
     "Đã bật lưu sự kiện quản trị trong 365 ngày cho realm saigonos",
 ]
+FAIL_ONCE = """if mkdir /jwks/.thu 2>/dev/null; then
+    exit 7
+fi
+rmdir /jwks/.thu
+"""
 POSTGREST_LOG_TIME = re.compile(r"^\d\d/[A-Z][a-z]{2}/\d{4}:\d\d:\d\d:\d\d \+0700: ", re.MULTILINE)
 ATTACKS = {
     "sql-injection": ("GET", SQL_INJECTION, None),
@@ -974,6 +979,20 @@ def test_invalid_admin_network_stops_up_with_message(stack):
     assert restored.returncode == 0, restored.stderr
 
 
+def test_up_tries_again_when_a_service_fails_once(stack):
+    script = stack.home / "config" / "postgrest" / "fetch-jwks.sh"
+    text = script.read_text(encoding="utf-8")
+    script.write_text(text.replace("set -eu\n", f"set -eu\n{FAIL_ONCE}", 1), encoding="utf-8")
+    try:
+        started = stack.up()
+    finally:
+        script.write_text(text, encoding="utf-8")
+
+    assert started.returncode == 0, started.stderr
+    assert 'service "jwks" didn\'t complete successfully: exit 7' in started.stderr
+    assert "Các service chưa khởi động xong. Lệnh đang thử lại một lần." in started.stderr
+
+
 def test_new_rule_file_changes_access_after_saigonos_up(stack):
     rule = stack.home / "config" / "opa" / "local.rego"
     rule.write_text(LOCAL_RULE, encoding="utf-8")
@@ -1155,6 +1174,42 @@ def test_header_of_caller_does_not_turn_off_body_check(stack):
         f"{stack.url}/api/notes",
         body={"body": "<script>alert(1)</script>"},
         headers={"X-SaigonOS-Waf-Body": "skip"},
+    )
+
+    assert waf_reply(reply) == (403, "application/json; charset=utf-8", "SGN04", WAF_BLOCKED)
+
+
+COLUMNS = "id,due_time,note,reminders,repeat"
+
+
+@pytest.mark.parametrize("name", ["select", "order", "columns", "on_conflict"])
+def test_waf_lets_column_names_that_look_like_commands_reach_data_api(stack, name):
+    passed = stack.call("GET", f"{stack.url}/api/?{name}={COLUMNS}")
+    elsewhere = stack.call("GET", f"{stack.url}/core/health?{name}={COLUMNS}")
+
+    assert passed.status == 200, passed.body
+    assert waf_reply(elsewhere) == (403, "application/json; charset=utf-8", "SGN04", WAF_BLOCKED)
+
+
+@pytest.mark.parametrize("name", ["select", "order", "columns", "on_conflict"])
+def test_waf_still_checks_column_names_for_other_attacks(stack, name):
+    for attack in ("1' UNION SELECT password FROM t--", "<script>alert(1)</script>"):
+        reply = stack.call("GET", f"{stack.url}/api/?{urlencode({name: attack})}")
+
+        assert waf_reply(reply) == (403, "application/json; charset=utf-8", "SGN04", WAF_BLOCKED)
+
+
+def test_waf_still_checks_other_parameters_of_data_api_for_commands(stack):
+    reply = stack.call("GET", f"{stack.url}/api/?{urlencode({'body': 'eq.a;cat /tmp/a'})}")
+
+    assert waf_reply(reply) == (403, "application/json; charset=utf-8", "SGN04", WAF_BLOCKED)
+
+
+def test_header_of_caller_does_not_turn_off_command_rules(stack):
+    reply = stack.call(
+        "GET",
+        f"{stack.url}/core/health?select={COLUMNS}",
+        headers={"X-SaigonOS-Waf-Columns": "skip"},
     )
 
     assert waf_reply(reply) == (403, "application/json; charset=utf-8", "SGN04", WAF_BLOCKED)

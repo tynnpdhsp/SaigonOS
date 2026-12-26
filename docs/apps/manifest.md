@@ -135,7 +135,7 @@ saigonos remove phong-may
 
 Lệnh tạm dừng các quy trình của ứng dụng, gỡ route, client và giao diện của ứng dụng, rồi xóa bản chép trong thư mục `apps`. Schema, dữ liệu, các role và việc gán role cho người dùng được giữ lại. Khi cài đặt lại, ứng dụng dùng tiếp dữ liệu cũ, các file SQL đã chạy không chạy lại và các quy trình đã tạm dừng được chạy lại.
 
-Để xóa hẳn ứng dụng cùng schema, dữ liệu, role, thông báo, hàng đợi gửi tin, các lời gọi tới service bên ngoài đã ghi, các bản triển khai và lịch sử quy trình trên Operaton, thêm tùy chọn `--purge`:
+Để xóa hẳn ứng dụng cùng schema, dữ liệu, các [file tải lên qua ứng dụng](files.md#xóa-file), role, thông báo, hàng đợi gửi tin, các lời gọi tới service bên ngoài đã ghi, các bản triển khai và lịch sử quy trình trên Operaton, thêm tùy chọn `--purge`:
 
 ```bash
 saigonos remove phong-may --purge

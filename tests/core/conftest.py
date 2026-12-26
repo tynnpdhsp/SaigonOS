@@ -255,6 +255,11 @@ def scans():
 
 
 @pytest.fixture
+def deletions():
+    return FakeWorker()
+
+
+@pytest.fixture
 def steps():
     return FakeWorker()
 

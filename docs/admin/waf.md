@@ -15,7 +15,8 @@ API Gateway chạy tường lửa ứng dụng web (WAF) [Coraza](https://coraza
 - Body của lời gọi tối đa 1 MB. Lời gọi có body lớn hơn nhận mã 413.
 - Nội dung file gửi tới `/core/files/{id}/content` không đi qua tường lửa mà được [quét mã độc](malware-scan.md).
 - Body của lời gọi tới [service bên ngoài](../apps/external-services.md) qua `/core/ext` không được kiểm tra, vì service `core` không đọc body này mà chỉ chuyển nguyên tới service bên ngoài. Nhờ đó, ảnh dạng data URL gửi tới service AI không bị chặn nhầm. Đường dẫn, query và header của các lời gọi này vẫn được kiểm tra. Body vẫn tối đa 1 MB.
-- Plugin `saigonos-waf` đánh dấu các lời gọi tới `/core/ext` bằng header `X-SaigonOS-Waf-Body`. Header cùng tên do người gọi gửi lên luôn bị xóa trước khi tường lửa kiểm tra, nên người gọi không tự tắt được việc kiểm tra body.
+- Các luật chèn lệnh, có mã từ 932000 đến 932999, không áp dụng cho bốn tham số `select`, `order`, `columns` và `on_conflict` của lời gọi tới `/api` và `/apps/<tên ứng dụng>/api`. Bốn tham số này chứa tên cột, mà tên cột có thể trùng tên lệnh Unix, ví dụ `time` hoặc `env`. PostgREST đọc bốn tham số theo cú pháp riêng và không chạy lệnh nào. Các luật khác, ví dụ luật về SQL injection và XSS, vẫn áp dụng cho bốn tham số này.
+- Plugin `saigonos-waf` đánh dấu hai loại lời gọi trên bằng header `X-SaigonOS-Waf-Body` và `X-SaigonOS-Waf-Columns`. Header cùng tên do người gọi gửi lên luôn bị xóa trước khi tường lửa kiểm tra, nên người gọi không tự bỏ qua được luật nào.
 - Keycloak, Operaton và `/realtime` không đi qua tường lửa.
 
 ## Lời gọi bị chặn

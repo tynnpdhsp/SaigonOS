@@ -2,10 +2,14 @@
 import json
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from typing import Any
 
 from saigonos.home import KEY_FILE
+
+SETTLE_WAIT = 90
+SETTLE_POLL = 2
 
 
 class ComposeError(Exception):
@@ -78,6 +82,16 @@ def containers(home: Path) -> dict[str, dict[str, Any]]:
     else:
         rows = [json.loads(line) for line in output.splitlines()]
     return {row["Service"]: row for row in rows}
+
+
+def settle(home: Path) -> None:
+    deadline = time.monotonic() + SETTLE_WAIT
+    # Docker báo container unhealthy từ lúc container thoát tới lúc container được chạy lại
+    while time.monotonic() < deadline and any(
+        row["State"] == "restarting" or row["Health"] == "unhealthy"
+        for row in containers(home).values()
+    ):
+        time.sleep(SETTLE_POLL)
 
 
 def capture(home: Path, *args: str) -> str:

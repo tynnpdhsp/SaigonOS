@@ -9,6 +9,8 @@ Cấu hình của tường lửa nằm trong thư mục [`src/saigonos/stack/con
 
 Khi một luật CRS chặn nhầm lời gọi hợp lệ, tìm mã luật trong log của APISIX. Thêm chỉ thị `SecRuleRemoveById` với mã luật đó vào sau dòng `Include @owasp_crs/*.conf` trong file [`waf.json`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/config/apisix/global-rules/waf.json), rồi ghi mã luật và lý do vào trang [Tường lửa ứng dụng web](../admin/waf.md#phạm-vi-kiểm-tra).
 
+Khi luật chỉ chặn nhầm ở một vài tham số, dùng `ctl:ruleRemoveTargetById` như luật 1003 thay cho `SecRuleRemoveById`, để luật vẫn kiểm tra các tham số khác. Tên biến là `ARGS_GET`, để tham số cùng tên trong body vẫn được kiểm tra. Tên tham số phải ghi đủ, vì Coraza không nhận biểu thức chính quy ở chỗ này. Do đó, tham số sắp xếp của bảng được nhúng, ví dụ `don.order`, vẫn được kiểm tra bằng mọi luật.
+
 Một số điểm cần giữ khi sửa plugin `saigonos-waf`:
 
 - APISIX chỉ đưa body cho plugin wasm khi biến `wasm_process_req_body` có giá trị. Coraza 0.6.0 không tự đặt biến này. Khi không nhận body, Coraza chỉ chạy pha 2 của CRS lúc upstream đã trả lời. Do đó, plugin đặt biến này cho mọi lời gọi, kể cả lời gọi không có body.

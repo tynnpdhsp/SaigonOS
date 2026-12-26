@@ -20,7 +20,7 @@ Các nhóm kiểm thử nằm trong thư mục [`tests/integration`](https://git
 | `test_database.py` | Service `migrate`, Row-Level Security, role `anon`, audit log, bảng sự đồng ý, số kết nối và thời gian chạy của lời gọi API |
 | `test_storage.py` | SeaweedFS và ClamAV |
 | `test_core.py` | Service `core`, access token giả, access token hết hạn và việc đổi khóa ký |
-| `test_files.py` | Tải file lên, quét mã độc và tải file về |
+| `test_files.py` | Tải file lên, quét mã độc, tải file về, chia sẻ và xóa file |
 | `test_workflow.py` | Operaton, đăng nhập Cockpit, quy trình, form, việc và hẹn giờ |
 | `test_realtime.py` | Centrifugo, quyền nghe kênh, history, thông báo và Telegram |
 | `test_caddy.py` | Caddy với chứng chỉ do Caddy tự cấp |
