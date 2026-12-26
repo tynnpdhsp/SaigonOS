@@ -4,7 +4,9 @@ local ngx = ngx
 
 local LIMIT = 1048576
 local FORWARDED = "^/core/ext/"
+local DATA_API = "^/(?:api|apps/[^/]+/api)(?:/|$)"
 local BODY_CHECK = "X-SaigonOS-Waf-Body"
+local COLUMN_CHECK = "X-SaigonOS-Waf-Columns"
 local MESSAGES = {
     [400] = "Nội dung của lời gọi không đúng định dạng nên tường lửa ứng dụng web không kiểm tra được.",
     [403] = "Tường lửa ứng dụng web đã chặn lời gọi này vì có dấu hiệu tấn công.",
@@ -30,12 +32,17 @@ function _M.check_schema(conf)
     return core.schema.check(schema, conf)
 end
 
+local function skip(ctx, header, pattern)
+    core.request.set_header(ctx, header, nil)
+    if ngx.re.find(ngx.var.uri, pattern, "jo") then
+        core.request.set_header(ctx, header, "skip")
+    end
+end
+
 function _M.rewrite(conf, ctx)
     ctx.saigonos_waf = true
-    core.request.set_header(ctx, BODY_CHECK, nil)
-    if ngx.re.find(ngx.var.uri, FORWARDED, "jo") then
-        core.request.set_header(ctx, BODY_CHECK, "skip")
-    end
+    skip(ctx, BODY_CHECK, FORWARDED)
+    skip(ctx, COLUMN_CHECK, DATA_API)
     local length = tonumber(ngx.var.http_content_length)
     if length and length > LIMIT then
         core.log.warn("Tường lửa ứng dụng web không kiểm tra nội dung ", length, " byte của ",

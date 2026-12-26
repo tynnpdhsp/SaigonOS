@@ -28,6 +28,7 @@
             "SecAction \"id:900200,phase:1,pass,t:none,nolog,setvar:'tx.allowed_methods=GET HEAD POST OPTIONS PUT PATCH DELETE'\"",
             "SecRule ARGS_GET:iss \"@streq ${SAIGONOS_WAF_ISSUER}\" \"id:1001,phase:1,pass,nolog,ctl:ruleRemoveTargetByTag=OWASP_CRS;ARGS_GET:iss\"",
             "SecRule REQUEST_HEADERS:X-SaigonOS-Waf-Body \"@streq skip\" \"id:1002,phase:1,pass,nolog,ctl:requestBodyAccess=Off\"",
+            "SecRule REQUEST_HEADERS:X-SaigonOS-Waf-Columns \"@streq skip\" \"id:1003,phase:1,pass,nolog,ctl:ruleRemoveTargetById=932000-932999;ARGS_GET:select,ctl:ruleRemoveTargetById=932000-932999;ARGS_GET:order,ctl:ruleRemoveTargetById=932000-932999;ARGS_GET:columns,ctl:ruleRemoveTargetById=932000-932999;ARGS_GET:on_conflict\"",
             "Include @owasp_crs/*.conf",
             "SecRuleRemoveById 920350"
           ]

@@ -126,14 +126,39 @@ def test_waf_skips_body_only_of_calls_to_external_services(uri, skipped):
     assert bool(re.search(pattern, uri)) == skipped
 
 
-def test_waf_plugin_clears_header_of_caller_before_marking_call_to_external_service():
-    clear = "core.request.set_header(ctx, BODY_CHECK, nil)"
-    check = 'ngx.re.find(ngx.var.uri, FORWARDED, "jo")'
-    mark = 'core.request.set_header(ctx, BODY_CHECK, "skip")'
+@pytest.mark.parametrize(
+    ("uri", "trusted"),
+    [
+        ("/api", True),
+        ("/api/notes", True),
+        ("/apps/thu/api", True),
+        ("/apps/thu/api/rpc/gui-don", True),
+        ("/apps/thu/", False),
+        ("/apps/thu/apix", False),
+        ("/apps/api/app.js", False),
+        ("/apix", False),
+        ("/core/files", False),
+        ("/core/api/notes", False),
+    ],
+)
+def test_waf_trusts_column_names_only_in_calls_to_data_api(uri, trusted):
+    pattern = re.search(r'local DATA_API = "([^"]+)"', PLUGIN)[1]
+
+    assert bool(re.search(pattern, uri)) == trusted
+
+
+def test_waf_plugin_clears_headers_of_caller_before_marking_call():
+    skip = PLUGIN.split("local function skip(ctx, header, pattern)\n", 1)[1].split("\nend\n", 1)[0]
+    clear = "core.request.set_header(ctx, header, nil)"
+    check = 'ngx.re.find(ngx.var.uri, pattern, "jo")'
+    mark = 'core.request.set_header(ctx, header, "skip")'
+    hand_over = PLUGIN.index('ngx.var.wasm_process_req_body = "on"')
 
     assert 'local BODY_CHECK = "X-SaigonOS-Waf-Body"' in PLUGIN
-    assert PLUGIN.index(clear) < PLUGIN.index(check) < PLUGIN.index(mark)
-    assert PLUGIN.index(mark) < PLUGIN.index('ngx.var.wasm_process_req_body = "on"')
+    assert 'local COLUMN_CHECK = "X-SaigonOS-Waf-Columns"' in PLUGIN
+    assert skip.index(clear) < skip.index(check) < skip.index(mark)
+    assert PLUGIN.index("    skip(ctx, BODY_CHECK, FORWARDED)\n") < hand_over
+    assert PLUGIN.index("    skip(ctx, COLUMN_CHECK, DATA_API)\n") < hand_over
 
 
 def test_waf_turns_off_body_check_only_for_marked_calls_before_loading_crs():
@@ -143,6 +168,24 @@ def test_waf_turns_off_body_check_only_for_marked_calls_before_loading_crs():
         'SecRule REQUEST_HEADERS:X-SaigonOS-Waf-Body "@streq skip" '
         '"id:1002,phase:1,pass,nolog,ctl:requestBodyAccess=Off"'
     )
+    assert DIRECTIVES.index(rule) < DIRECTIVES.index("Include @owasp_crs/*.conf")
+
+
+def test_waf_drops_only_command_rules_for_column_names_of_marked_calls_before_loading_crs():
+    [rule] = [line for line in DIRECTIVES if "X-SaigonOS-Waf-Columns" in line]
+    condition, actions = rule.rsplit(' "', 1)
+
+    assert condition == 'SecRule REQUEST_HEADERS:X-SaigonOS-Waf-Columns "@streq skip"'
+    assert actions.removesuffix('"').split(",") == [
+        "id:1003",
+        "phase:1",
+        "pass",
+        "nolog",
+        "ctl:ruleRemoveTargetById=932000-932999;ARGS_GET:select",
+        "ctl:ruleRemoveTargetById=932000-932999;ARGS_GET:order",
+        "ctl:ruleRemoveTargetById=932000-932999;ARGS_GET:columns",
+        "ctl:ruleRemoveTargetById=932000-932999;ARGS_GET:on_conflict",
+    ]
     assert DIRECTIVES.index(rule) < DIRECTIVES.index("Include @owasp_crs/*.conf")
 
 

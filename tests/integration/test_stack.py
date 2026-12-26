@@ -1160,6 +1160,42 @@ def test_header_of_caller_does_not_turn_off_body_check(stack):
     assert waf_reply(reply) == (403, "application/json; charset=utf-8", "SGN04", WAF_BLOCKED)
 
 
+COLUMNS = "id,due_time,note,reminders,repeat"
+
+
+@pytest.mark.parametrize("name", ["select", "order", "columns", "on_conflict"])
+def test_waf_lets_column_names_that_look_like_commands_reach_data_api(stack, name):
+    passed = stack.call("GET", f"{stack.url}/api/?{name}={COLUMNS}")
+    elsewhere = stack.call("GET", f"{stack.url}/core/health?{name}={COLUMNS}")
+
+    assert passed.status == 200, passed.body
+    assert waf_reply(elsewhere) == (403, "application/json; charset=utf-8", "SGN04", WAF_BLOCKED)
+
+
+@pytest.mark.parametrize("name", ["select", "order", "columns", "on_conflict"])
+def test_waf_still_checks_column_names_for_other_attacks(stack, name):
+    for attack in ("1' UNION SELECT password FROM t--", "<script>alert(1)</script>"):
+        reply = stack.call("GET", f"{stack.url}/api/?{urlencode({name: attack})}")
+
+        assert waf_reply(reply) == (403, "application/json; charset=utf-8", "SGN04", WAF_BLOCKED)
+
+
+def test_waf_still_checks_other_parameters_of_data_api_for_commands(stack):
+    reply = stack.call("GET", f"{stack.url}/api/?{urlencode({'body': 'eq.a;cat /tmp/a'})}")
+
+    assert waf_reply(reply) == (403, "application/json; charset=utf-8", "SGN04", WAF_BLOCKED)
+
+
+def test_header_of_caller_does_not_turn_off_command_rules(stack):
+    reply = stack.call(
+        "GET",
+        f"{stack.url}/core/health?select={COLUMNS}",
+        headers={"X-SaigonOS-Waf-Columns": "skip"},
+    )
+
+    assert waf_reply(reply) == (403, "application/json; charset=utf-8", "SGN04", WAF_BLOCKED)
+
+
 def load_global_rules(stack, *options):
     return stack.compose_result("run", "--rm", "--no-deps", *options, "routes", timeout=180)
 

@@ -10,6 +10,7 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 ### Sửa
 
 - Lệnh `saigonos up` và `saigonos restore` thử khởi động các service thêm một lần khi lần đầu chưa xong. Trước khi thử lại, lệnh chờ các service ổn định, tối đa 90 giây. Service `jwks` thử lấy khóa ký của Keycloak tối đa 5 lần. Trước đây, khi máy chủ tải nặng, APISIX có thể thoát lúc ghi vào etcd hoặc Keycloak trả lời chậm, nên lệnh dừng giữa chừng và phải chạy lại bằng tay.
+- Tường lửa ứng dụng web không còn chặn nhầm danh sách cột trong lời gọi tới API dữ liệu. Các luật chèn lệnh không áp dụng cho bốn tham số `select`, `order`, `columns` và `on_conflict`, vì tên cột có thể trùng tên lệnh Unix. Trước đây, lời gọi có `select=due_time,note,reminders,repeat` hoặc `select=env,name` nhận mã 403.
 
 ## [1.6.0] - 2026-12-14
 
