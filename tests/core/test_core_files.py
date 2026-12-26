@@ -21,7 +21,7 @@ from saigonos_core.files import (
     FIND_SHARE,
     FINISH_UPLOAD,
     LIST_SHARES,
-    LOCK_PENDING,
+    LOCK_OWN,
     MB,
     NOT_DOWNLOADABLE,
     REMOVE_SHARE,
@@ -82,7 +82,7 @@ class FakeFiles:
         self.rows = {}
         self.shares = {}
         self.queries = []
-        self.taken_by_other = False
+        self.race = None
 
     async def open(self):
         pass
@@ -138,18 +138,19 @@ class FakeFiles:
             row |= {"created_at": datetime.now(UTC), "uploaded_at": None, "scanned_at": None}
             self.rows[row["id"]] = row
             return self.visible(row)
+        if query == LOCK_OWN and self.race:
+            self.race(self.rows, arguments[0])
         row = self.rows.get(arguments[0])
         if query == ACCESS:
             found = row is not None and self.readable(row, caller)
             return {"owned": row["owner"] == subject} if found else None
-        owned_only = query in {FIND_OWN, LOCK_PENDING}
+        owned_only = query in {FIND_OWN, LOCK_OWN}
         if row is None or (owned_only and row["owner"] != subject):
             return None
         if kind == CALLER and not self.readable(row, caller):
             return None
-        if query == LOCK_PENDING:
-            pending = row["status"] == "pending_upload" and not self.taken_by_other
-            return {"id": row["id"]} if pending else None
+        if query == LOCK_OWN:
+            return {"status": row["status"]}
         if query == FINISH_UPLOAD:
             row |= {"status": "pending_scan", "sha256": arguments[1]}
             row["uploaded_at"] = datetime.now(UTC)
@@ -394,7 +395,7 @@ def test_upload_puts_content_in_quarantine_and_waits_for_scan(client, files, sto
     assert storage.objects == {(QUARANTINE, file["id"]): (PNG, len(PNG), digest, "image/png")}
     assert files.queries[1:] == [
         (SERVICE, FIND_OWN),
-        (SERVICE, LOCK_PENDING),
+        (SERVICE, LOCK_OWN),
         (SERVICE, FINISH_UPLOAD),
     ]
 
@@ -486,13 +487,21 @@ def test_uploaded_file_cannot_be_replaced(client, storage, owner):
     assert storage.objects[QUARANTINE, file["id"]][0] == PNG
 
 
-def test_upload_that_loses_race_writes_nothing(client, files, storage, owner):
+@pytest.mark.parametrize(
+    ("race", "code", "message"),
+    [
+        (lambda rows, key: rows[key].update(status="pending_scan"), 409, "File đã được tải lên"),
+        (lambda rows, key: rows.pop(key), 404, "Không tìm thấy file"),
+    ],
+    ids=["da-tai-len", "da-bi-xoa"],
+)
+def test_upload_that_loses_race_writes_nothing(client, files, storage, owner, race, code, message):
     file = declared(client, owner)
-    files.taken_by_other = True
+    files.race = race
 
     reply = upload(client, owner, file)
 
-    assert reply.status_code == 409
+    assert (reply.status_code, reply.json()) == (code, {"detail": message})
     assert storage.objects == {}
 
 
