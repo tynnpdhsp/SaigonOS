@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 const ZONE = "Asia/Ho_Chi_Minh";
+const OFFSET = "+07:00";
 const NBSP = "\u00a0";
 const UNITS = ["byte", "KB", "MB", "GB", "TB"];
 const numbers = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
@@ -11,6 +12,11 @@ export function moment(value) {
   const at = new Date(value);
   return `${times.format(at)}${NBSP}${days.format(at)}`;
 }
+
+const local = new Intl.DateTimeFormat("sv-SE", { timeZone: ZONE, dateStyle: "short", timeStyle: "short" });
+
+export const toLocal = (value) => local.format(new Date(value)).replace(" ", "T");
+export const fromLocal = (value) => `${value}:00${OFFSET}`;
 
 export function today() {
   const now = new Date();

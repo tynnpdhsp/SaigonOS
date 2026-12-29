@@ -2,13 +2,13 @@
 import { h, icon } from "../components/dom.js";
 import { fullName } from "../utils/format.js";
 
-export function drawAccount(claims, logout) {
+export function drawAccount(claims, position, logout) {
   const name = fullName(claims);
   const button = h(
     "button",
     { type: "button", class: "account", "aria-haspopup": "true", "aria-expanded": "false", "aria-controls": "account-panel" },
     h("span", { class: "avatar" }, icon("account")),
-    h("span", { class: "account-text" }, h("strong", {}, name), h("span", {}, "Quản trị viên")),
+    h("span", { class: "account-text" }, h("strong", {}, name), h("span", {}, position)),
     icon("down"),
   );
   const panel = h(

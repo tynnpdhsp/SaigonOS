@@ -137,7 +137,7 @@ def test_gateway_and_core_refuse_calls_without_admin_and_otp(stack, console):
 
 def test_page_of_console_is_served_with_strict_policy(stack):
     page = stack.call("GET", f"{stack.url}/console/")
-    script = re.search(rb'src="(/console/js/[^"]+)"', page.body)[1].decode()
+    script = re.search(rb'src="(/console/assets/[^"]+)"', page.body)[1].decode()
 
     assert page.status == 200
     assert "default-src 'none'" in page.headers["Content-Security-Policy"]

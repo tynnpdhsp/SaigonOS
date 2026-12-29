@@ -441,6 +441,19 @@ progress::-moz-progress-bar {
   background: var(--primary);
 }
 
+.pager {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--line);
+}
+
+.pager .muted {
+  margin-right: auto;
+}
+
 .dialog {
   width: min(480px, calc(100vw - 24px));
   padding: 24px;
@@ -479,9 +492,18 @@ progress::-moz-progress-bar {
     min-width: 200px;
   }
 
+  th:first-child,
+  td:first-child {
+    padding-left: 16px;
+  }
+
   .panel-head,
   .panel-body {
     padding-right: 16px;
     padding-left: 16px;
+  }
+
+  .pager {
+    padding: 16px;
   }
 }

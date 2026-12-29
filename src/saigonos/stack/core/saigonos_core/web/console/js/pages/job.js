@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { h } from "../components/dom.js";
+import { h } from "../../../shared/js/components/dom.js";
 import { jobLog } from "../components/joblog.js";
-import { link, outside } from "../components/link.js";
-import { notice } from "../components/notice.js";
-import { facts, panel, tag } from "../components/panel.js";
-import { api } from "../services/api.js";
+import { link, outside } from "../../../shared/js/components/link.js";
+import { notice } from "../../../shared/js/components/notice.js";
+import { facts, panel, tag } from "../../../shared/js/components/panel.js";
+import { api } from "../../../shared/js/services/api.js";
 import { follow } from "../services/jobs.js";
-import { moment } from "../utils/format.js";
+import { moment } from "../../../shared/js/utils/format.js";
 import { actionOf, finished, stateOf } from "../utils/jobs.js";
 
 const RESULTS = {

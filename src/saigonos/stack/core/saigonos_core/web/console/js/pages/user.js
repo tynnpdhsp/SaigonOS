@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { h } from "../components/dom.js";
-import { button, outside } from "../components/link.js";
-import { notice } from "../components/notice.js";
-import { facts, panel, tag } from "../components/panel.js";
-import { api } from "../services/api.js";
+import { h } from "../../../shared/js/components/dom.js";
+import { button, outside } from "../../../shared/js/components/link.js";
+import { notice } from "../../../shared/js/components/notice.js";
+import { facts, panel, tag } from "../../../shared/js/components/panel.js";
+import { api } from "../../../shared/js/services/api.js";
 import { changeRoles, roleOf, rolesOf, userOf } from "../services/keycloak.js";
-import { fullName } from "../utils/format.js";
+import { fullName } from "../../../shared/js/utils/format.js";
 
 function choice(role, chosen) {
   return h(

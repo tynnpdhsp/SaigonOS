@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { call } from "./api.js";
+import { call } from "../../../shared/js/services/api.js";
 
 const REALM = "/auth/admin/realms/saigonos";
 

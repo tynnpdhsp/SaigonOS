@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import gzip
+import json
 import os
 from contextlib import asynccontextmanager
 
@@ -9,29 +10,44 @@ from fastapi.testclient import TestClient
 
 from saigonos_core import ui as ui_module
 from saigonos_core.main import create_app
-from saigonos_core.ui import FIND, POLICY
+from saigonos_core.ui import FIND, POLICY, STRICT
 
 INDEX = "<!doctype html><title>Nghỉ phép</title>\n"
 SCRIPT = "console.log('nghỉ phép');\n"
 LARGE = "console.log('đơn nghỉ phép số', 12);\n" * 200
 LARGE_PATH = "/apps/nghi-phep/thu-vien.js"
 MANIFEST = '{"name": "nghi-phep"}'
+ENTITY = {
+    "name": "phong",
+    "title": "Phòng",
+    "fields": [{"name": "ten", "title": "Tên"}],
+    "access": [{"roles": ["thiet-bi.quan-ly"], "allow": ["update"]}],
+}
 
 
 class FakeConnection:
     def __init__(self, database):
         self.database = database
 
-    async def fetchval(self, query, name):
+    async def fetchrow(self, query, name):
         self.database.queries.append((query, name))
         if self.database.down:
             raise asyncpg.CannotConnectNowError("the database system is starting up")
         return self.database.installed.get(name)
 
 
+def app_row(title, ui=None, entities=None):
+    modeled = entities is not None
+    return {"title": title, "ui": ui, "modeled": modeled, "entities": json.dumps(entities)}
+
+
 class FakeDatabase:
     def __init__(self):
-        self.installed = {"nghi-phep": "web/dist/", "khong-giao-dien": None}
+        self.installed = {
+            "nghi-phep": app_row("Nghỉ phép", "web/dist/"),
+            "khong-giao-dien": app_row("Không giao diện"),
+            "thiet-bi": app_row("Thiết bị & phòng", entities=[ENTITY]),
+        }
         self.queries = []
         self.down = False
 
@@ -346,3 +362,56 @@ def test_ui_routes_stay_out_of_api_document(client):
     paths = client.get("/openapi.json").json()["paths"]
 
     assert not [path for path in paths if path.startswith("/apps")]
+
+
+@pytest.mark.parametrize("path", ["", "du-lieu/phong", "du-lieu/phong/12/sua", "assets/model/js"])
+def test_app_with_entities_gets_pages_of_core(client, path):
+    reply = client.get(f"/apps/thiet-bi/{path}")
+
+    assert reply.status_code == 200
+    assert "<title>Thiết bị &amp; phòng</title>" in reply.text
+    assert 'src="/apps/thiet-bi/assets/model/js/app/main.js"' in reply.text
+    assert "{{" not in reply.text
+    assert reply.headers["Cache-Control"] == "no-store"
+    assert reply.headers["Content-Security-Policy"] == STRICT["Content-Security-Policy"]
+
+
+@pytest.mark.parametrize(
+    "path", ["assets/model/js/app/main.js", "assets/shared/css/base.css", "assets/shared/logo.svg"]
+)
+def test_pages_of_core_come_with_their_files(client, path):
+    reply = client.get(f"/apps/thiet-bi/{path}")
+
+    assert reply.status_code == 200
+    assert reply.headers["ETag"]
+    assert reply.headers["Content-Security-Policy"] == STRICT["Content-Security-Policy"]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "assets/console/js/app/main.js",
+        "assets/model/index.html",
+        "assets/khac.js",
+        "main.js",
+        "api/phong",
+        "assets/../ui.py",
+    ],
+)
+def test_other_files_of_core_are_not_served(client, path):
+    assert client.get(f"/apps/thiet-bi/{path}").status_code == 404
+
+
+def test_model_of_app_is_described_for_its_pages(client):
+    reply = client.get("/apps/thiet-bi/model.json")
+
+    assert reply.status_code == 200
+    assert reply.headers["Cache-Control"] == "no-store"
+    assert (reply.json()["name"], reply.json()["title"]) == ("thiet-bi", "Thiết bị & phòng")
+    [entity] = reply.json()["entities"]
+    assert (entity["name"], entity["label"]) == ("phong", "ten")
+    assert entity["access"][0]["allow"] == ["read", "update"]
+
+
+def test_app_with_its_own_ui_has_no_model_file(client):
+    assert client.get("/apps/nghi-phep/model.json").status_code == 404

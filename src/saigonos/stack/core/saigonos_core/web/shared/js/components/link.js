@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+import { BASE } from "../utils/site.js";
 import { h, icon } from "./dom.js";
 
 export function link(path, text, kind = "text-link") {
-  return h("a", { href: `/console/${path}`, class: kind, "data-page": true }, text);
+  return h("a", { href: `${BASE}${path}`, class: kind, "data-page": true }, text);
 }
 
 export function button(text, onclick, { kind = "primary", symbol = null, disabled = false } = {}) {

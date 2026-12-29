@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { h } from "../components/dom.js";
-import { button, link, outside } from "../components/link.js";
-import { panel, tag } from "../components/panel.js";
-import { lines, row, table } from "../components/table.js";
-import { api } from "../services/api.js";
+import { h } from "../../../shared/js/components/dom.js";
+import { button, link, outside } from "../../../shared/js/components/link.js";
+import { panel, tag } from "../../../shared/js/components/panel.js";
+import { lines, row, table } from "../../../shared/js/components/table.js";
+import { api } from "../../../shared/js/services/api.js";
 import { countUsers, rolesOf, users } from "../services/keycloak.js";
-import { fullName } from "../utils/format.js";
+import { fullName } from "../../../shared/js/utils/format.js";
 
 const PAGE_SIZE = 20;
 const KEYCLOAK = "/auth/admin/saigonos/console/#/saigonos/users";

@@ -1,23 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
+import { BASE } from "../utils/site.js";
 import { accessToken, login } from "./auth.js";
 
 const UNREACHABLE = "Không kết nối được tới máy chủ. Hãy kiểm tra mạng rồi thử lại.";
 const BUSY = "Máy chủ đang bận hoặc chưa sẵn sàng. Hãy thử lại sau ít giây.";
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, data = null) {
     super(message);
     this.status = status;
+    this.data = data;
   }
 }
 
-function messageOf(status, text) {
-  let data = null;
+function parsed(text) {
   try {
-    data = JSON.parse(text);
+    return JSON.parse(text);
   } catch {
-    data = null;
+    return null;
   }
+}
+
+function messageOf(status, text, data) {
   const found = data?.detail ?? data?.message ?? data?.errorMessage ?? data?.error_msg;
   if (typeof found === "string") {
     return /[.!?]$/.test(found) ? found : `${found}.`;
@@ -31,19 +35,19 @@ function messageOf(status, text) {
   return `Máy chủ trả lời lỗi ${status}.`;
 }
 
-export async function call(path, { method = "GET", json, content, signal } = {}) {
-  const headers = { Authorization: `Bearer ${await accessToken()}` };
+export async function send(path, { method = "GET", json, content, headers = {}, signal } = {}) {
+  const sent = { ...headers, Authorization: `Bearer ${await accessToken()}` };
   let body;
   if (json !== undefined) {
-    headers["Content-Type"] = "application/json";
+    sent["Content-Type"] = "application/json";
     body = JSON.stringify(json);
   } else if (content !== undefined) {
-    headers["Content-Type"] = "application/octet-stream";
+    sent["Content-Type"] = "application/octet-stream";
     body = content;
   }
   let reply;
   try {
-    reply = await fetch(path, { method, headers, body, signal });
+    reply = await fetch(path, { method, headers: sent, body, signal });
   } catch (error) {
     if (error.name === "AbortError") {
       throw error;
@@ -55,9 +59,12 @@ export async function call(path, { method = "GET", json, content, signal } = {})
   }
   const text = await reply.text();
   if (!reply.ok) {
-    throw new ApiError(reply.status, messageOf(reply.status, text));
+    const data = parsed(text);
+    throw new ApiError(reply.status, messageOf(reply.status, text, data), data);
   }
-  return text ? JSON.parse(text) : null;
+  return { reply, data: text ? JSON.parse(text) : null };
 }
 
-export const api = (path, options) => call(`/console/api/${path}`, options);
+export const call = async (path, options) => (await send(path, options)).data;
+
+export const api = (path, options) => call(`${BASE}api/${path}`, options);

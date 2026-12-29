@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { h } from "../components/dom.js";
+import { h } from "../../../shared/js/components/dom.js";
 import { jobLog } from "../components/joblog.js";
-import { button } from "../components/link.js";
-import { notice } from "../components/notice.js";
-import { facts, list, panel, tag } from "../components/panel.js";
-import { row, table } from "../components/table.js";
-import { api } from "../services/api.js";
+import { button } from "../../../shared/js/components/link.js";
+import { notice } from "../../../shared/js/components/notice.js";
+import { facts, list, panel, tag } from "../../../shared/js/components/panel.js";
+import { row, table } from "../../../shared/js/components/table.js";
+import { api } from "../../../shared/js/services/api.js";
 import { follow, request, upload } from "../services/jobs.js";
-import { size } from "../utils/format.js";
+import { size } from "../../../shared/js/utils/format.js";
 import { jobResult } from "./job.js";
 
 const LARGEST = 100 * 1024 * 1024;

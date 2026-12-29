@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { sha256 } from "../utils/sha256.js";
+import { BASE, CLIENT } from "../utils/site.js";
 
-const CLIENT = "console";
-const PAGE = "/console/";
 const ENDPOINT = "/auth/realms/saigonos/protocol/openid-connect";
 const REFRESH_MARGIN = 15_000;
-const TOKENS = "saigonos.console.tokens";
-const LOGIN = "saigonos.console.login";
+const TOKENS = `saigonos.${CLIENT}.tokens`;
+const LOGIN = `saigonos.${CLIENT}.login`;
 
 let session = null;
 let refreshing = null;
 
-const redirect = () => `${location.origin}${PAGE}`;
+const redirect = () => `${location.origin}${BASE}`;
 
 function base64url(bytes) {
   const text = Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
@@ -36,7 +35,7 @@ function claimsOf(token) {
 export async function login() {
   const verifier = randomText(48);
   const state = randomText(16);
-  const back = location.pathname.startsWith(PAGE) ? `${location.pathname}${location.search}` : PAGE;
+  const back = `${location.pathname}${location.search}`;
   sessionStorage.setItem(LOGIN, JSON.stringify({ verifier, state, back }));
   const query = new URLSearchParams({
     client_id: CLIENT,
@@ -75,7 +74,7 @@ async function exchange(form) {
 async function finishLogin(params) {
   const saved = JSON.parse(sessionStorage.getItem(LOGIN) ?? "null");
   sessionStorage.removeItem(LOGIN);
-  history.replaceState(null, "", saved?.back ?? PAGE);
+  history.replaceState(null, "", saved?.back ?? BASE);
   if (params.has("error")) {
     throw new Error(params.get("error_description") ?? "Đăng nhập không thành công.");
   }

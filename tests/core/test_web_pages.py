@@ -4,27 +4,36 @@ from pathlib import Path
 
 import pytest
 
-from saigonos_core.console import FOLDER
+from saigonos_core.ui import MODEL, SHARED, WEB
 
 LICENCE = "-".join(("SPDX", "License", "Identifier"))
-INDEX = (FOLDER / "index.html").read_text(encoding="utf-8")
-SCRIPTS = sorted((FOLDER / "js").rglob("*.js"))
-STYLES = sorted((FOLDER / "css").glob("*.css"))
+SITES = {"console": "/console/", MODEL: "/apps/{{name}}/"}
+SCRIPTS = sorted(WEB.rglob("*.js"))
+STYLES = sorted(WEB.rglob("*.css"))
 
 
 def name_of(path: Path) -> str:
-    return path.relative_to(FOLDER).as_posix()
+    return path.relative_to(WEB).as_posix()
 
 
-def test_index_loads_only_files_of_console_and_has_no_inline_code():
-    loaded = re.findall(r'(?:src|href)="([^"]+)"', INDEX)
+def site_of(path: Path) -> str:
+    return path.relative_to(WEB).parts[0]
+
+
+@pytest.mark.parametrize("site", SITES)
+def test_index_loads_only_files_of_core_and_has_no_inline_code(site):
+    index = (WEB / site / "index.html").read_text(encoding="utf-8")
+    loaded = re.findall(r'(?:src|href)="([^"]+)"', index)
+    start = f"{SITES[site]}assets/"
 
     assert loaded
     for url in loaded:
-        assert url.startswith("/console/")
-        assert (FOLDER / url.removeprefix("/console/")).is_file()
-    assert not re.search(r"<style|\sstyle=|\son[a-z]+=", INDEX)
-    assert re.findall(r"<script[^>]*>([^<]*)</script>", INDEX) == [""]
+        assert url.startswith(start)
+        path = WEB / url.removeprefix(start)
+        assert path.is_file()
+        assert site_of(path) in (site, SHARED)
+    assert not re.search(r"<style|\sstyle=|\son[a-z]+=", index)
+    assert re.findall(r"<script[^>]*>([^<]*)</script>", index) == [""]
 
 
 @pytest.mark.parametrize("path", SCRIPTS, ids=name_of)
@@ -35,6 +44,7 @@ def test_script_imports_existing_files_and_names(path):
         assert target.startswith("."), target
         source = (path.parent / target).resolve()
         assert source.is_file(), target
+        assert site_of(source) in (site_of(path), SHARED), target
         exported = source.read_text(encoding="utf-8")
         for name in filter(None, (item.strip() for item in names.split(","))):
             pattern = rf"^export (?:async )?(?:function|const|class) {name}\b"
@@ -47,14 +57,14 @@ def test_file_follows_policy_of_page(path):
     text = path.read_text(encoding="utf-8")
 
     assert f"{LICENCE}: Apache-2.0" in text.splitlines()[0]
-    assert "data:" not in text
+    assert "data:" not in re.sub(r"\bdata: [a-z]+\b", "", text)
     assert "eval(" not in text
     assert not re.search(r"https?://(?!www\.w3\.org/)", text)
     assert text.count("innerHTML") == (1 if path.name == "dom.js" else 0)
 
 
 def test_every_script_is_reached_from_main():
-    reached, waiting = set(), [FOLDER / "js" / "app" / "main.js"]
+    reached, waiting = set(), [WEB / site / "js" / "app" / "main.js" for site in SITES]
     while waiting:
         path = waiting.pop()
         if path in reached:

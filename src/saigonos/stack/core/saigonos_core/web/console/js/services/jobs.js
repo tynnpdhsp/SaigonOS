@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { finished } from "../utils/jobs.js";
-import { api, ApiError } from "./api.js";
+import { api, ApiError } from "../../../shared/js/services/api.js";
 
 const POLL = 1000;
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { h, icon } from "../components/dom.js";
 import { today } from "../utils/format.js";
+import { BASE } from "../utils/site.js";
 
 const node = (id) => document.getElementById(id);
 
@@ -27,15 +28,15 @@ export function drawFrame() {
   node("collapse").addEventListener("click", collapse);
 }
 
-export function drawMenu(items, current) {
+export function drawMenu(group, items, current) {
   toggleMenu(false);
   node("menu").replaceChildren(
-    h("p", { class: "menu-group" }, "Quản trị"),
+    ...(group ? [h("p", { class: "menu-group" }, group)] : []),
     ...items.map((item) =>
       h(
         "a",
         {
-          href: `/console/${item.path}`,
+          href: `${BASE}${item.path}`,
           class: "menu-item",
           title: item.label,
           "aria-current": item.path === current ? "page" : null,

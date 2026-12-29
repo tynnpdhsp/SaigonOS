@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { h } from "../components/dom.js";
-import { outside } from "../components/link.js";
-import { panel, tag, tile } from "../components/panel.js";
-import { lines, row, table } from "../components/table.js";
-import { api } from "../services/api.js";
-import { moment, size } from "../utils/format.js";
+import { h } from "../../../shared/js/components/dom.js";
+import { outside } from "../../../shared/js/components/link.js";
+import { panel, tag, tile } from "../../../shared/js/components/panel.js";
+import { lines, row, table } from "../../../shared/js/components/table.js";
+import { api } from "../../../shared/js/services/api.js";
+import { moment, size } from "../../../shared/js/utils/format.js";
 
 const LITTLE_SPACE = 0.1;
 

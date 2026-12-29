@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { confirm } from "../components/dialog.js";
-import { h } from "../components/dom.js";
-import { button, outside } from "../components/link.js";
-import { notice } from "../components/notice.js";
-import { facts, list, panel, tag } from "../components/panel.js";
-import { row, table } from "../components/table.js";
-import { api } from "../services/api.js";
+import { confirm } from "../../../shared/js/components/dialog.js";
+import { h } from "../../../shared/js/components/dom.js";
+import { button, outside } from "../../../shared/js/components/link.js";
+import { notice } from "../../../shared/js/components/notice.js";
+import { facts, list, panel, tag } from "../../../shared/js/components/panel.js";
+import { row, table } from "../../../shared/js/components/table.js";
+import { api } from "../../../shared/js/services/api.js";
 import { request } from "../services/jobs.js";
-import { moment } from "../utils/format.js";
+import { moment } from "../../../shared/js/utils/format.js";
 
 const REMOVAL =
   "Giao diện, API và quy trình của ứng dụng ngừng hoạt động. Dữ liệu, file và role được giữ lại. Cài đặt lại ứng dụng thì dùng tiếp dữ liệu này.";

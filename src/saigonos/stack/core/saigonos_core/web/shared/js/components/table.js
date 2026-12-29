@@ -5,7 +5,9 @@ export function table(headers, rows, empty) {
   if (rows.length === 0) {
     return h("p", { class: "empty" }, empty);
   }
-  const head = headers.map(([name, kind]) => h("th", { scope: "col", class: kind }, name));
+  const head = headers.map((header) =>
+    header instanceof HTMLTableCellElement ? header : h("th", { scope: "col", class: header[1] }, header[0]),
+  );
   return h(
     "div",
     { class: "table-wrap" },
