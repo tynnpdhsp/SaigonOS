@@ -703,7 +703,7 @@ def test_realm_service_restores_login_flow_and_client_of_operaton(stack):
     assert stack.admin("PUT", f"/clients/{client['id']}", changes).status == 204
 
     first = stack.up()
-    repaired = stack.logs("realm").splitlines()[-3:]
+    repaired = stack.logs("realm").splitlines()[-4:]
     second = stack.up()
 
     assert first.returncode == 0, first.stderr
@@ -712,6 +712,7 @@ def test_realm_service_restores_login_flow_and_client_of_operaton(stack):
         f"Luồng đăng nhập {FLOW} đã bị thay đổi nên được tạo lại",
         f"Đã tạo luồng đăng nhập {FLOW} của realm saigonos",
         "Đã cập nhật client operaton của realm saigonos",
+        "Đã cập nhật client console của realm saigonos",
     ]
     assert stack.logs("realm").splitlines()[-1] == "Realm saigonos không cần thay đổi"
     restored = operaton_client(stack)
