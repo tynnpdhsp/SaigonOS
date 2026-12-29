@@ -195,7 +195,7 @@ def app_info(row: Record, base: Path, keys: frozenset[str]) -> AppInfo:
         installed=installed,
         applied_at=row["applied_at"],
         removed_at=row["removed_at"],
-        ui=installed and manifest.get("ui") is not None,
+        ui=installed and bool(manifest.get("ui") or manifest.get("entities")),
         roles=[AppRole(**role) for role in manifest.get("roles", [])],
         processes=processes_of(base, row["name"], manifest.get("processes")) if installed else [],
         services=[

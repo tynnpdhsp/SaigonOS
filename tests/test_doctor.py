@@ -533,10 +533,10 @@ def test_doctor_reports_api_of_centrifugo_open_through_gateway(home, cli, docker
 GUARDED = "ứng dụng trả lời tại {path}, API đòi đăng nhập theo luật truy cập"
 
 
-def installed(home, name, ui=False):
+def installed(home, name, ui=False, **manifest):
     folder = home / "apps" / name
     folder.mkdir(parents=True)
-    manifest = {"name": name} | ({"ui": "ui"} if ui else {})
+    manifest |= {"name": name} | ({"ui": "ui"} if ui else {})
     (folder / "saigonos-app.json").write_text(json.dumps(manifest), encoding="utf-8")
 
 
@@ -557,6 +557,21 @@ def test_doctor_adds_one_line_for_each_installed_app(home, cli, docker, gateway)
         "API và giao diện của ứng dụng trả lời tại /apps/nghi-phep/",
         "Hệ thống hoạt động bình thường.",
     ]
+
+
+def test_doctor_opens_pages_built_from_model(home, cli, docker, gateway):
+    docker.services(SERVICES, HEALTHY)
+    installed(home, "thiet-bi", entities=[{"name": "phong"}])
+    cli("init", "--home", home, "--default-app", "thiet-bi")
+    gateway.routes["/apps/thiet-bi/api/", False] = (200, b"{}")
+    gateway.routes["/apps/thiet-bi/", False] = (200, b"<html>")
+    gateway.routes["/", False] = (302, b"", {"Location": "/apps/thiet-bi/"})
+
+    result = cli("doctor", "--home", home)
+
+    assert result.exit_code == 0, result.output
+    assert "API và giao diện của ứng dụng trả lời tại /apps/thiet-bi/" in result.output
+    assert "chuyển tới giao diện của ứng dụng thiet-bi" in result.output
 
 
 def test_doctor_reports_app_that_does_not_answer(home, cli, docker, gateway):

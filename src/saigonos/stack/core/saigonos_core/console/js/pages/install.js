@@ -38,6 +38,7 @@ function planPanels(plan) {
         ["Phiên bản", plan.version],
         ["Thay đổi", change(plan)],
         ["Giao diện", plan.ui ? `/apps/${plan.name}/` : "Không có"],
+        ["Mô hình dữ liệu", list(plan.model, "Không có thay đổi")],
         ["File SQL sẽ chạy", list(plan.sql, "Không có file mới")],
         ["Quy trình", list(plan.processes, "Không có")],
       ]),

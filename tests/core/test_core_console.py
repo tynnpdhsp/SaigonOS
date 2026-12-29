@@ -240,6 +240,18 @@ def test_apps_come_with_roles_processes_and_state_of_keys(client, admin):
     }
 
 
+def test_app_with_entities_has_pages_without_ui_folder(client, admin, database):
+    manifest = {key: MANIFEST[key] for key in ("name", "title", "version", "roles")}
+    database.apps = [
+        app_row(manifest=json.dumps(manifest | {"entities": [{"name": "loai_don"}]})),
+        app_row(name="don-la", manifest=json.dumps(manifest)),
+    ]
+
+    found = client.get("/console/api/apps", headers=admin).json()
+
+    assert [app["ui"] for app in found] == [True, False]
+
+
 def test_removed_app_stays_in_list_and_unfinished_app_does_not(client, admin, database):
     database.apps = [
         app_row(applied_at=None, removed_at=NOW),
