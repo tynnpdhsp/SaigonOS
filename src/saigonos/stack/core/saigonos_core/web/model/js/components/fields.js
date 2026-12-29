@@ -2,23 +2,23 @@
 import { h, icon } from "../../../shared/js/components/dom.js";
 import { fromLocal, toLocal } from "../../../shared/js/utils/format.js";
 import { localIn, localText } from "../utils/days.js";
+import { numberIn, numberText } from "../utils/numbers.js";
 import { picker } from "./picker.js";
 
 const NEEDED = "Hãy nhập giá trị.";
 const NOT_CHOSEN = "Hãy chọn một giá trị.";
 const DAY_SHAPE = ["ngày/tháng/năm", "Hãy nhập ngày theo dạng 31/12/2026."];
 const MOMENT_SHAPE = ["ngày/tháng/năm giờ:phút", "Hãy nhập theo dạng 31/12/2026 08:30."];
-const numbers = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 20 });
 
 class InvalidValue extends Error {}
 
 function rangeOf({ min = null, max = null }) {
   if (min === null) {
-    return `Giá trị lớn nhất là ${numbers.format(max)}.`;
+    return `Giá trị lớn nhất là ${numberText(max)}.`;
   }
   return max === null
-    ? `Giá trị nhỏ nhất là ${numbers.format(min)}.`
-    : `Giá trị phải từ ${numbers.format(min)} đến ${numbers.format(max)}.`;
+    ? `Giá trị nhỏ nhất là ${numberText(min)}.`
+    : `Giá trị phải từ ${numberText(min)} đến ${numberText(max)}.`;
 }
 
 function textBox(field, id, value) {
@@ -32,17 +32,25 @@ function textBox(field, id, value) {
 
 function numberBox(field, id, value) {
   const whole = field.type === "integer";
-  const input = h("input", { id, class: "input", type: "number", step: whole ? "1" : "any", value: value === null ? null : String(value) });
+  const input = h("input", {
+    id,
+    class: "input",
+    type: "text",
+    inputmode: whole ? "numeric" : "decimal",
+    autocomplete: "off",
+    value: value === null ? null : numberText(value),
+    onblur: () => {
+      const typed = numberIn(input.value);
+      input.value = typed === null ? input.value : numberText(typed);
+    },
+  });
   function read() {
-    if (input.validity.badInput) {
-      throw new InvalidValue(whole ? "Hãy nhập một số nguyên." : "Hãy nhập một số.");
-    }
-    if (input.value === "") {
+    if (input.value.trim() === "") {
       return null;
     }
-    const number = Number(input.value);
-    if (whole && !Number.isSafeInteger(number)) {
-      throw new InvalidValue("Hãy nhập một số nguyên.");
+    const number = numberIn(input.value);
+    if (number === null || (whole && !Number.isSafeInteger(number))) {
+      throw new InvalidValue(whole ? "Hãy nhập một số nguyên." : "Hãy nhập một số.");
     }
     if (number < (field.min ?? -Infinity) || number > (field.max ?? Infinity)) {
       throw new InvalidValue(rangeOf(field));

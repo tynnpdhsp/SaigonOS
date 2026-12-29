@@ -4,9 +4,9 @@ import { tag } from "../../../shared/js/components/panel.js";
 import { moment } from "../../../shared/js/utils/format.js";
 import { dayText } from "./days.js";
 import { alias } from "./model.js";
+import { numberText } from "./numbers.js";
 
 const HIDDEN = "Không có quyền xem";
-const numbers = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 20 });
 const NUMERIC = new Set(["integer", "number", "date", "datetime"]);
 
 export const isNumeric = (field) => NUMERIC.has(field.type);
@@ -25,7 +25,7 @@ export function shown(model, field, row) {
   switch (field.type) {
     case "integer":
     case "number":
-      return numbers.format(value);
+      return numberText(value);
     case "boolean":
       return value ? "Có" : "Không";
     case "date":
