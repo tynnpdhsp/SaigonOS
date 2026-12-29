@@ -75,7 +75,7 @@ Một ứng dụng có tối đa 40 thực thể.
 Mỗi trường có tên cột `name` dài tối đa 26 ký tự, tên hiển thị `title` và các tùy chọn chung sau:
 
 - `required`: trường phải có giá trị.
-- `unique`: hai dòng không được có cùng giá trị. Tùy chọn này không dùng được với `long_text` và `boolean`.
+- `unique`: hai dòng không được có cùng giá trị. Tùy chọn này không dùng được với `long_text` và `boolean`. Trường `text` có tùy chọn này dài tối đa 500 ký tự.
 - `default`: giá trị mặc định, không dùng được với `reference`. Ngày viết theo dạng `2026-12-30`, ngày giờ viết kèm múi giờ như `2026-12-30T08:00:00+07:00`.
 - `hint`: câu hướng dẫn hiện dưới ô nhập.
 
@@ -123,7 +123,7 @@ Menu có một mục cho mỗi thực thể mà người dùng được xem ho�
 
 ## Cột có sẵn và API
 
-Lõi tạo sẵn các cột sau trong mỗi bảng. Trường của thực thể không được trùng các tên này:
+Lõi tạo sẵn các cột sau trong mỗi bảng. Trường của thực thể không được trùng các tên này, và cũng không được trùng tham số của API là `select`, `order`, `limit`, `offset`, `columns`, `on_conflict`, `and`, `or` và `not`.
 
 | Cột | Ý nghĩa |
 |---|---|

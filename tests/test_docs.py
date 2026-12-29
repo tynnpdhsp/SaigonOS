@@ -32,6 +32,19 @@ from saigonos_core.app_keycloak import CLIENT_CREATED, DEFAULT_SCOPES, OWNER, RO
 from saigonos_core.app_processes import DEPLOYED
 from saigonos_core.deletions import DELAY, INTERVAL
 from saigonos_core.deliveries import MAX_ATTEMPTS, POLL, RETRY_DELAYS
+from saigonos_core.entities import (
+    ENTITIES,
+    ENTITY_LENGTH,
+    FIELD_LENGTH,
+    FIELDS,
+    LONG_TEXT_LENGTH,
+    LONGEST_UNIQUE,
+    QUERY_WORDS,
+    SYSTEM_FIELDS,
+    TEXT_LENGTH,
+    TYPES,
+    EntityField,
+)
 from saigonos_core.external import (
     BODY_LIMIT,
     COMPLETED,
@@ -74,6 +87,7 @@ from saigonos_core.patterns import ROLE_LENGTH, TITLE_LENGTH
 from saigonos_core.processes import rules_of
 from saigonos_core.smtp import NONE, PORTS, STARTTLS, TLS
 from saigonos_core.tasks import Task
+from saigonos_core.ui import WEB
 
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -529,6 +543,54 @@ def test_docs_lists_every_manifest_field():
         (field.alias or name, "Có" if field.is_required() else "Không")
         for name, field in Manifest.model_fields.items()
     ]
+
+
+def test_docs_example_of_entities_is_valid():
+    page = PAGES["docs/apps/entities.md"]
+    example = json.loads("{" + re.search(r"```json\n(.*?)```", page, re.S)[1] + "}")
+    roles = [
+        {"name": f"thiet-bi.{name}", "description": "Vai trò"} for name in ("quan-ly", "nhan-vien")
+    ]
+    app = {"name": "thiet-bi", "title": "Thiết bị", "version": "0.1.0", "roles": roles}
+
+    assert [entity.name for entity in Manifest.model_validate(app | example).entities] == [
+        "phong",
+        "bao_hong",
+    ]
+    choice = json.loads(re.findall(r"```json\n(.*?)```", page, re.S)[1])
+    assert EntityField.model_validate(choice).default == "tot"
+
+
+def test_docs_states_limits_of_entities():
+    page = PAGES["docs/apps/entities.md"]
+    types = re.findall(
+        r"^\| `([a-z_]+)` \|", section("docs/apps/entities.md", "Kiểu của trường"), re.M
+    )
+    columns = section("docs/apps/entities.md", "Cột có sẵn và API")
+
+    assert types == list(TYPES)
+    assert f"dài tối đa {ENTITY_LENGTH} ký tự" in page
+    assert f"tên cột `name` dài tối đa {FIELD_LENGTH} ký tự" in page
+    assert f"tối đa {FIELDS} trường" in page
+    assert f"Một ứng dụng có tối đa {ENTITIES} thực thể." in page
+    assert f"mặc định {TEXT_LENGTH}" in page
+    assert f"mặc định {LONG_TEXT_LENGTH}" in page
+    assert f"có tùy chọn này dài tối đa {LONGEST_UNIQUE} ký tự" in page
+    assert all(f"`{name}`" in columns for name in (*SYSTEM_FIELDS, *QUERY_WORDS))
+
+
+def test_docs_describes_screens_built_from_model():
+    page = PAGES["docs/apps/entities.md"]
+    scripts = WEB / "model" / "js"
+
+    def constant(file, name):
+        found = re.search(rf"const {name} = (\d+);", (scripts / file).read_text(encoding="utf-8"))
+        return int(found[1])
+
+    assert f"{constant('services/rows.js', 'PAGE_SIZE')} dòng mỗi trang" in page
+    assert f"tối đa {constant('components/rowtable.js', 'COLUMNS') - 1} trường khác" in page
+    filters = constant("pages/rows.js", "CHOICE_FILTERS")
+    assert f"lọc được theo {filters} trường `choice` hoặc `boolean` đầu tiên" in page
 
 
 def test_docs_lists_names_reserved_by_core():
