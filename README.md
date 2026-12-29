@@ -43,13 +43,19 @@ Lần chạy đầu tiên mất vài phút để tải các image. Hệ thống 
 
 ## Ứng dụng mẫu
 
-Ứng dụng mẫu quản lý việc đặt phòng máy của một trường học. Ứng dụng nằm trong thư mục `examples` của repo. Do đó, lệnh sau được chạy trong thư mục `SaigonOS` đã clone ở trên, hoặc trong thư mục giải nén từ file release, với môi trường `saigonos` đang được kích hoạt:
+Thư mục `examples` của repo có hai ứng dụng mẫu:
+
+- `phong-may` quản lý việc đặt phòng máy của một trường học, gồm file SQL, quy trình và giao diện.
+- `thiet-bi` quản lý thiết bị và chỉ có một file `saigonos-app.json`. Lõi sinh bảng, API và màn hình từ [mô hình dữ liệu](docs/apps/entities.md) trong file này.
+
+Các lệnh sau được chạy trong thư mục `SaigonOS` đã clone ở trên, hoặc trong thư mục giải nén từ file release, với môi trường `saigonos` đang được kích hoạt:
 
 ```bash
 saigonos apply examples/phong-may
+saigonos apply examples/thiet-bi
 ```
 
-Sau khi cài đặt, ứng dụng chạy tại http://localhost:9080/apps/phong-may/. Trang [Viết ứng dụng đầu tiên](docs/first-app.md) giải thích từng file của ứng dụng này và cách gán role cho người dùng.
+Sau khi cài đặt, ứng dụng chạy tại http://localhost:9080/apps/phong-may/ và http://localhost:9080/apps/thiet-bi/. Trang [Viết ứng dụng đầu tiên](docs/first-app.md) giải thích từng file của ứng dụng `phong-may` và cách gán role cho người dùng.
 
 ## Tham gia phát triển
 

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Tài liệu SaigonOS
 
-Repo SaigonOS gồm lõi và một ứng dụng mẫu quản lý việc đặt phòng máy của một trường học. Các trang dưới đây hướng dẫn cài đặt và quản trị lõi, rồi viết ứng dụng chạy trên lõi.
+Repo SaigonOS gồm lõi và hai ứng dụng mẫu: đặt phòng máy của một trường học và quản lý thiết bị. Các trang dưới đây hướng dẫn cài đặt và quản trị lõi, rồi viết ứng dụng chạy trên lõi.
 
 ## Bắt đầu
 
@@ -28,6 +28,7 @@ Repo SaigonOS gồm lõi và một ứng dụng mẫu quản lý việc đặt p
 ## Viết ứng dụng
 
 - [Bản khai báo và cài đặt ứng dụng](apps/manifest.md)
+- [Sinh ứng dụng từ mô hình dữ liệu](apps/entities.md)
 - [Dữ liệu và API](apps/database.md)
 - [Đăng nhập](apps/login.md)
 - [File](apps/files.md)

@@ -58,20 +58,19 @@ from saigonos_core.manifest import (
     RESERVED_KEY_PREFIXES,
     RESERVED_NAMES,
     RESERVED_PREFIX,
-    ROLE_LENGTH,
     RULE_COLUMNS,
     SEARCH_COLUMNS,
     SEARCH_TABLES,
     SERVICE_CALLS,
     SERVICES,
     TABLE_LENGTH,
-    TITLE_LENGTH,
     ExternalService,
     Manifest,
     SearchTable,
 )
 from saigonos_core.notifications import Notification
 from saigonos_core.outbound import CONNECT_TIMEOUT, REPLY_TIMEOUT
+from saigonos_core.patterns import ROLE_LENGTH, TITLE_LENGTH
 from saigonos_core.processes import rules_of
 from saigonos_core.smtp import NONE, PORTS, STARTTLS, TLS
 from saigonos_core.tasks import Task

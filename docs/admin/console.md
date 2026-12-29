@@ -14,7 +14,7 @@ Console tuân theo [luật truy cập của trang quản trị](access-rules.md#
 Ứng dụng được tải lên dưới dạng gói `.zip` hoặc `.tar.gz` của thư mục ứng dụng, tối đa 100 MB. File `saigonos-app.json` nằm ở thư mục gốc của gói hoặc trong một thư mục con duy nhất. Khi ứng dụng có bước build giao diện, build giao diện trước khi đóng gói. Các bước cài đặt gồm:
 
 1. Ở trang Ứng dụng, bấm Cài đặt ứng dụng rồi chọn gói. Lõi quét mã độc gói này trước khi đọc nội dung.
-2. Xem kế hoạch. Kế hoạch ghi phiên bản đang dùng và phiên bản mới, các file SQL sẽ chạy, role, quy trình và các lỗi của gói. Gói có lỗi thì không cài đặt được.
+2. Xem kế hoạch. Kế hoạch ghi phiên bản đang dùng và phiên bản mới, thay đổi của [mô hình dữ liệu](../apps/entities.md#thay-đổi-mô-hình), các file SQL sẽ chạy, role, quy trình và các lỗi của gói. Gói có lỗi thì không cài đặt được.
 3. Bấm Cài đặt ứng dụng hoặc Cập nhật ứng dụng. Trang hiện từng bước đã làm. Khi cài đặt lỗi, hệ thống giữ bản đang dùng trước đó.
 
 ![Kế hoạch cài đặt ứng dụng mẫu phong-may](../assets/console/console-plan.png)
