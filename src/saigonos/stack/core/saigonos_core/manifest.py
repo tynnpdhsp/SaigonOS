@@ -52,6 +52,7 @@ RESERVED_NAMES = frozenset(
         "authenticator",
         "broker",
         "centrifugo",
+        "console",
         "core",
         "core-service",
         "default-app",

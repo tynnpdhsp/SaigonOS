@@ -76,6 +76,8 @@ local REFERENCES = {
 
 local OPERATON = "operaton"
 local GRAFANA = "grafana"
+local CONSOLE = "console"
+local MANAGEMENT = "realm-management"
 local MONITORING = "monitoring"
 local PROFILE = "saigonos.profile"
 local OPERATON_FLOW = "saigonos operaton"
@@ -524,12 +526,35 @@ local function grafana_settings(flow_id)
     }
 end
 
+local function console_settings(flow_id)
+    local page = saigonos_url .. "/console/"
+    return {
+        protocol = "openid-connect",
+        publicClient = true,
+        standardFlowEnabled = true,
+        implicitFlowEnabled = false,
+        directAccessGrantsEnabled = false,
+        serviceAccountsEnabled = false,
+        fullScopeAllowed = false,
+        rootUrl = page,
+        baseUrl = page,
+        redirectUris = { page },
+        webOrigins = setmetatable({}, cjson.array_mt),
+        attributes = {
+            ["pkce.code.challenge.method"] = "S256",
+            ["post.logout.redirect.uris"] = page,
+        },
+        authenticationFlowBindingOverrides = { browser = flow_id },
+    }
+end
+
 local ADMIN_CLIENTS = {
     {
         client_id = OPERATON,
         name = "Operaton",
         description = "Cockpit, Tasklist và Admin của Operaton",
         settings = operaton_settings,
+        mapper = GROUPS_MAPPER,
     },
     {
         client_id = GRAFANA,
@@ -537,6 +562,15 @@ local ADMIN_CLIENTS = {
         description = "Bảng theo dõi, metrics và log của hệ thống",
         settings = grafana_settings,
         profile = MONITORING,
+        mapper = GROUPS_MAPPER,
+    },
+    {
+        client_id = CONSOLE,
+        name = "SaigonOS",
+        description = "Console quản trị của lõi",
+        settings = console_settings,
+        realm_roles = { "authenticated", "admin" },
+        management_roles = { "query-users", "view-users", "manage-users", "view-realm" },
     },
 }
 
@@ -661,6 +695,48 @@ local function setup_flow()
     return flow_id, true
 end
 
+local function setup_roles(path, wanted, find_role)
+    local missing, extra, names = {}, {}, {}
+    for _, name in ipairs(wanted) do
+        names[name] = true
+    end
+    for _, role in ipairs(call("GET", path)) do
+        if names[role.name] then
+            names[role.name] = nil
+        else
+            table.insert(extra, role)
+        end
+    end
+    for name in pairs(names) do
+        table.insert(missing, find_role(name))
+    end
+    if #extra > 0 then
+        call("DELETE", path, extra)
+    end
+    if #missing > 0 then
+        call("POST", path, missing)
+    end
+    return #extra + #missing > 0
+end
+
+local function setup_scope(spec)
+    if not spec.realm_roles then
+        return false
+    end
+    local path = REALM .. "/clients/" .. find_client(spec.client_id).id .. "/scope-mappings/"
+    local management = find_client(MANAGEMENT).id
+    local changed = setup_roles(path .. "realm", spec.realm_roles, function(name)
+        return call("GET", REALM .. "/roles/" .. name)
+    end)
+    changed = setup_roles(path .. "clients/" .. management, spec.management_roles, function(name)
+        return call("GET", REALM .. "/clients/" .. management .. "/roles/" .. name)
+    end) or changed
+    if changed then
+        print("Đã đặt các role trong access token của client " .. spec.client_id)
+    end
+    return changed
+end
+
 local function setup_client(spec, flow_id, rebuilt)
     local client = find_client(spec.client_id)
     local changed = rebuilt
@@ -672,13 +748,15 @@ local function setup_client(spec, flow_id, rebuilt)
         settings.clientId = spec.client_id
         settings.name = spec.name
         settings.description = spec.description
-        settings.protocolMappers = { GROUPS_MAPPER }
+        settings.protocolMappers = spec.mapper and { spec.mapper }
         call("POST", REALM .. "/clients", settings)
         print("Đã tạo client " .. spec.client_id .. " của realm " .. REALM)
         return true
     end
 
-    client.secret = call("GET", REALM .. "/clients/" .. client.id .. "/client-secret").value
+    if settings.secret then
+        client.secret = call("GET", REALM .. "/clients/" .. client.id .. "/client-secret").value
+    end
     if not changed then
         for key, value in pairs(settings) do
             if differs(client[key], value) then
@@ -691,9 +769,9 @@ local function setup_client(spec, flow_id, rebuilt)
         call("PUT", REALM .. "/clients/" .. client.id, settings)
         print("Đã cập nhật client " .. spec.client_id .. " của realm " .. REALM)
     end
-    if not find(client.protocolMappers, GROUPS_MAPPER.name) then
-        call("POST", REALM .. "/clients/" .. client.id .. "/protocol-mappers/models", GROUPS_MAPPER)
-        print("Đã thêm mapper " .. GROUPS_MAPPER.name .. " vào client " .. spec.client_id)
+    if spec.mapper and not find(client.protocolMappers, spec.mapper.name) then
+        call("POST", REALM .. "/clients/" .. client.id .. "/protocol-mappers/models", spec.mapper)
+        print("Đã thêm mapper " .. spec.mapper.name .. " vào client " .. spec.client_id)
         changed = true
     end
     return changed
@@ -717,6 +795,7 @@ local function setup_admin_clients()
             changed = remove_client(spec) or changed
         else
             changed = setup_client(spec, flow_id, rebuilt) or changed
+            changed = setup_scope(spec) or changed
         end
     end
     return changed
