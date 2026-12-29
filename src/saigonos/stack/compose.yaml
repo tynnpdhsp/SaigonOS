@@ -500,6 +500,7 @@ services:
       SMTP_FROM_NAME: ${SMTP_FROM_NAME:-}
       LAKE_TIMEZONE: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       SERVICE_NETWORKS: ${SAIGONOS_SERVICE_NETWORKS:-}
+      SAIGONOS_PROFILES: ${COMPOSE_PROFILES:-}
     env_file:
       - ./app-keys.env
     volumes:
@@ -510,6 +511,49 @@ services:
       - scan
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 30s
+      retries: 3
+      start_period: 600s
+      start_interval: 2s
+
+  installer:
+    build: ./core
+    pull_policy: build
+    restart: unless-stopped
+    dns_search: .
+    init: true
+    user: ${SAIGONOS_OWNER:?}
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    entrypoint: ["python", "-m", "saigonos_core.installer"]
+    environment:
+      TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
+      JWT_ISSUER: ${SAIGONOS_URL:?}/auth/realms/saigonos
+      JWKS_URL: http://keycloak:8080/auth/realms/saigonos/protocol/openid-connect/certs
+      PGHOST: postgres
+      PGDATABASE: saigonos
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      KEYCLOAK_URL: http://keycloak:8080/auth
+      KEYCLOAK_ADMIN_USERNAME: admin
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      SAIGONOS_URL: ${SAIGONOS_URL:?}
+      APISIX_ADMIN_URL: http://apisix:9180
+      APISIX_ADMIN_KEY: ${APISIX_ADMIN_KEY:?}
+      OPERATON_URL: http://operaton:8080/operaton/engine-rest
+      CORE_OPERATON_PASSWORD: ${CORE_OPERATON_PASSWORD:?}
+    volumes:
+      - ./apps:/apps
+      - ./backups:/backups:ro
+    tmpfs:
+      - /run/installer
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/run/installer/alive') > 90)"]
       interval: 30s
       timeout: 30s
       retries: 3

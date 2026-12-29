@@ -21,6 +21,7 @@ SETTING_KEYS = [
     "SAIGONOS_SEAWEEDFS_PORT",
     "SAIGONOS_CENTRIFUGO_PORT",
     "SAIGONOS_MAX_FILE_SIZE",
+    "SAIGONOS_OWNER",
     *SECRET_KEYS,
 ]
 HTTPS_URL = "https://dx.example.com"
@@ -151,13 +152,24 @@ def test_env_defines_exactly_the_variables_required_by_compose(home):
     assert set(re.findall(r"\$\{(\w+):\?\}", compose)) == set(read_env(home))
 
 
+def test_env_has_account_that_owns_work_folder(home):
+    init("--home", home)
+    append_env(home, "SAIGONOS_OWNER=1:1")
+
+    init("--home", home)
+
+    assert read_env(home)["SAIGONOS_OWNER"] == f"{os.getuid()}:{os.getgid()}"
+
+
 def test_env_is_private_and_config_is_readable_under_strict_umask(home, strict_umask):
     init("--home", home)
 
     paths = [path for path in home.rglob("*") if path.name not in {".env", "app-keys.env"}]
     assert mode(home / ".env") == 0o600
     assert mode(home / "app-keys.env") == 0o600
-    assert {mode(path) for path in paths if path.is_dir()} == {0o755}
+    assert mode(home / "backups") == 0o700
+    folders = [path for path in paths if path.is_dir() and path.name != "backups"]
+    assert {mode(path) for path in folders} == {0o755}
     assert {mode(path) for path in paths if path.is_file()} == {0o644}
 
 

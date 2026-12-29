@@ -105,6 +105,10 @@ def listing(folder):
     )
 
 
+def installed(home):
+    return sorted(path.name for path in (home / "apps").iterdir() if path.name != ".lock")
+
+
 def mode(path):
     return stat.S_IMODE(path.lstat().st_mode)
 
@@ -200,6 +204,7 @@ def test_apply_checks_copies_declared_parts_and_plugs_app(home, source, cli, ste
     assert listing(app) == COPIED
     assert listing(home / "apps") == [
         ".",
+        "./.lock",
         "./nghi-phep",
         *(f"./nghi-phep{p[1:]}" for p in COPIED[1:]),
     ]
@@ -208,6 +213,7 @@ def test_apply_checks_copies_declared_parts_and_plugs_app(home, source, cli, ste
     assert mode(app) == 0o755
     assert (steps.directory / "apps-during-apply").read_text(encoding="utf-8").splitlines() == [
         ".",
+        "./.lock",
         "./nghi-phep",
         *(f"./nghi-phep{p[1:]}" for p in COPIED[1:]),
     ]
@@ -222,7 +228,7 @@ def test_apply_replaces_previous_version_when_it_succeeds(home, source, cli, ste
     assert listing(home / "apps" / "nghi-phep") == COPIED
     during = (steps.directory / "apps-during-apply").read_text(encoding="utf-8").splitlines()
     assert "./.nghi-phep.old/database/0000_cu.sql" in during
-    assert sorted(path.name for path in (home / "apps").iterdir()) == ["nghi-phep"]
+    assert installed(home) == ["nghi-phep"]
 
 
 def test_failed_apply_keeps_last_good_version(home, source, cli, steps):
@@ -233,7 +239,7 @@ def test_failed_apply_keeps_last_good_version(home, source, cli, steps):
 
     assert result.exit_code == 1
     assert listing(home / "apps" / "nghi-phep") == kept
-    assert sorted(path.name for path in (home / "apps").iterdir()) == ["nghi-phep"]
+    assert installed(home) == ["nghi-phep"]
 
 
 def test_failed_first_apply_leaves_no_folder(home, source, cli, steps):
@@ -242,7 +248,7 @@ def test_failed_first_apply_leaves_no_folder(home, source, cli, steps):
     result = cli("apply", source, "--home", home)
 
     assert result.exit_code == 3
-    assert list((home / "apps").iterdir()) == []
+    assert installed(home) == []
 
 
 def test_failed_check_copies_nothing(home, source, cli, steps):
@@ -272,7 +278,7 @@ def test_last_good_version_left_by_interrupted_apply_is_restored_first(
 
     assert result.exit_code == 1
     assert listing(apps / "nghi-phep") == kept
-    assert sorted(path.name for path in apps.iterdir()) == ["nghi-phep"]
+    assert installed(home) == ["nghi-phep"]
 
 
 @pytest.mark.parametrize(
@@ -297,7 +303,7 @@ def test_interrupted_apply_restores_last_good_version(
 
     assert result.exit_code == 1
     assert listing(home / "apps" / "nghi-phep") == kept
-    assert sorted(path.name for path in (home / "apps").iterdir()) == ["nghi-phep"]
+    assert installed(home) == ["nghi-phep"]
 
 
 def test_missing_apps_folder_is_created(home, source, cli, steps):
@@ -321,7 +327,7 @@ def test_copy_failure_leaves_previous_version_untouched(home, source, cli, steps
     assert f"Không chép được ứng dụng vào {home / 'apps'}:" in result.output
     assert steps.calls == [run_call(home, source)]
     assert listing(home / "apps" / "nghi-phep") == kept
-    assert sorted(path.name for path in (home / "apps").iterdir()) == ["nghi-phep"]
+    assert installed(home) == ["nghi-phep"]
 
 
 @pytest.mark.parametrize(

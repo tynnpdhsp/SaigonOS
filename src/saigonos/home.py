@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import os
 import secrets
 import string
 from importlib.resources import files
@@ -37,8 +38,10 @@ OPTIONAL_SERVICES = {
 BYTECODE_FOLDER = "__pycache__"
 PROCESS_FOLDER = Path("config", "operaton", "processes")
 APPS_FOLDER = Path("apps")
+BACKUP_FOLDER = Path("backups")
 KEY_FILE = Path("app-keys.env")
-WORK_FOLDERS = (PROCESS_FOLDER, APPS_FOLDER)
+OWNER_KEY = "SAIGONOS_OWNER"
+WORK_FOLDERS = {PROCESS_FOLDER: 0o755, APPS_FOLDER: 0o755, BACKUP_FOLDER: 0o700}
 SECRET_KEYS = (
     "POSTGRES_PASSWORD",
     "KEYCLOAK_DB_PASSWORD",
@@ -250,6 +253,7 @@ def init_home(
         "SAIGONOS_SEAWEEDFS_PORT": str(seaweedfs_port or old_seaweedfs_port),
         "SAIGONOS_CENTRIFUGO_PORT": str(centrifugo_port or old_centrifugo_port),
         "SAIGONOS_MAX_FILE_SIZE": str(max_file_size or old_max_file_size),
+        OWNER_KEY: f"{os.getuid()}:{os.getgid()}",
     }
     missing = [key for key in SECRET_KEYS if not current.get(key)]
     for key in SECRET_KEYS:
@@ -289,9 +293,9 @@ def init_home(
     write_private(home / ".env", "\n".join(lines) + "\n")
 
     copy_tree(files("saigonos").joinpath("stack"), home)
-    for folder in WORK_FOLDERS:
+    for folder, mode in WORK_FOLDERS.items():
         (home / folder).mkdir(exist_ok=True)
-        (home / folder).chmod(0o755)
+        (home / folder).chmod(mode)
     listen = listen_address(new_http_host, new_http_port)
     return Initialized(
         url=url,

@@ -123,12 +123,40 @@ def test_core_reads_local_networks_that_external_services_may_reach():
     assert "SERVICE_NETWORKS: ${SAIGONOS_SERVICE_NETWORKS:-}" in services()["core"]
 
 
-def test_only_apps_service_gets_admin_secrets_for_installing_apps():
+@pytest.mark.parametrize("name", ["apps", "installer"])
+def test_only_services_that_install_apps_get_admin_secrets(name):
     secrets = ("POSTGRES_PASSWORD", "KEYCLOAK_ADMIN_PASSWORD", "APISIX_ADMIN_KEY")
 
     for secret in secrets:
-        assert any(f"${{{secret}:?}}" in line for line in services()["apps"])
+        assert any(f"${{{secret}:?}}" in line for line in services()[name])
         assert not any(secret in line for line in services()["core"])
+
+
+def test_installer_has_no_port_no_privileges_and_writes_only_apps_folder():
+    installer = services()["installer"]
+
+    assert "ports:" not in installer
+    assert "env_file:" not in installer
+    assert "read_only: true" in installer
+    assert 'cap_drop: ["ALL"]' in installer
+    assert 'security_opt: ["no-new-privileges:true"]' in installer
+    assert "user: ${SAIGONOS_OWNER:?}" in installer
+    assert block("installer", "volumes") == ["- ./apps:/apps", "- ./backups:/backups:ro"]
+    assert [name for name, lines in services().items() if "- ./apps:/apps" in lines] == [
+        "installer"
+    ]
+
+
+def test_installer_and_apps_service_install_with_same_settings():
+    def settings(name):
+        lines = services()[name]
+        return {line for line in lines if re.match(r"[A-Z_]+: ", line)}
+
+    assert settings("installer") - settings("apps") == {
+        "JWT_ISSUER: ${SAIGONOS_URL:?}/auth/realms/saigonos",
+        "JWKS_URL: http://keycloak:8080/auth/realms/saigonos/protocol/openid-connect/certs",
+    }
+    assert settings("apps") <= settings("installer")
 
 
 def image_of(name):

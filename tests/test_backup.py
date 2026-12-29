@@ -78,6 +78,19 @@ def test_backup_packs_database_files_env_and_apps_with_hashes(home, cli, docker)
     ]
 
 
+def test_backup_leaves_out_packages_being_installed(home, cli):
+    (home / "apps" / ".packages" / "7").mkdir(parents=True)
+    (home / "apps" / ".packages" / "7" / "package").write_bytes(b"goi")
+    (home / "apps" / ".nghi-phep.old").mkdir()
+
+    assert cli("backup", "--home", home).exit_code == 0
+
+    [bundle] = (home / "backups").iterdir()
+    with tarfile.open(fileobj=io.BytesIO(read_bundle(bundle)["apps.tar"])) as apps:
+        assert "./.nghi-phep.old" in apps.getnames()
+        assert not any(".packages" in name for name in apps.getnames())
+
+
 def test_backup_adds_caddy_certificates_when_caddy_has_data(home, cli, docker):
     (home / "data" / "caddy").mkdir(parents=True)
     docker.reply("run", output="du-lieu")

@@ -298,7 +298,7 @@ def test_remove_runs_apps_service_then_deletes_copy(home, cli, docker):
 
     assert result.exit_code == 0
     assert docker.calls == [f"{home.resolve()}: compose run --rm apps remove nghi-phep"]
-    assert sorted(path.name for path in (home / "apps").iterdir()) == ["khac"]
+    assert sorted(path.name for path in (home / "apps").iterdir()) == [".lock", "khac"]
 
 
 def test_remove_passes_purge_and_yes(home, cli, docker):

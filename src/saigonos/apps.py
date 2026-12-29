@@ -11,7 +11,7 @@ MANIFEST = "saigonos-app.json"
 FOLDER_KEYS = ("database", "processes", "ui")
 NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 FOLDER = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*/?")
-LOCK_FILE = ".apps.lock"
+LOCK_FILE = Path("apps", ".lock")
 
 
 class AppFolderError(Exception):
@@ -54,6 +54,7 @@ def copy_app(source: Path, target: Path) -> None:
 
 @contextmanager
 def locked(home: Path, waiting: Callable[[], None]) -> Iterator[None]:
+    (home / LOCK_FILE).parent.mkdir(mode=0o755, exist_ok=True)
     with (home / LOCK_FILE).open("a") as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
