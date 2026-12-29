@@ -1,0 +1,83 @@
+{
+  "$schema": "https://raw.githubusercontent.com/tynnpdhsp/SaigonOS/main/schemas/saigonos-app.schema.json",
+  "name": "thiet-bi",
+  "title": "Quản lý thiết bị",
+  "version": "0.1.0",
+  "roles": [
+    { "name": "thiet-bi.quan-ly", "description": "Quản lý phòng, thiết bị và mọi phiếu báo hỏng" },
+    { "name": "thiet-bi.nhan-vien", "description": "Xem thiết bị, gửi và sửa phiếu báo hỏng của mình" }
+  ],
+  "entities": [
+    {
+      "name": "thiet_bi",
+      "title": "Thiết bị",
+      "label": "ten",
+      "fields": [
+        { "name": "ma", "title": "Mã", "required": true, "unique": true, "max_length": 20, "hint": "Mã dán trên thiết bị, ví dụ TB-001." },
+        { "name": "ten", "title": "Tên thiết bị", "required": true },
+        {
+          "name": "loai",
+          "title": "Loại",
+          "type": "choice",
+          "required": true,
+          "choices": [
+            { "value": "may_tinh", "title": "Máy tính" },
+            { "value": "may_in", "title": "Máy in" },
+            { "value": "may_chieu", "title": "Máy chiếu" },
+            { "value": "khac", "title": "Khác" }
+          ]
+        },
+        { "name": "phong", "title": "Phòng", "type": "reference", "entity": "phong" },
+        {
+          "name": "tinh_trang",
+          "title": "Tình trạng",
+          "type": "choice",
+          "required": true,
+          "default": "tot",
+          "choices": [
+            { "value": "tot", "title": "Tốt", "color": "green" },
+            { "value": "hong", "title": "Hỏng", "color": "red" },
+            { "value": "thanh_ly", "title": "Đã thanh lý" }
+          ]
+        },
+        { "name": "ngay_mua", "title": "Ngày mua", "type": "date" },
+        { "name": "gia", "title": "Giá mua (đồng)", "type": "number", "min": 0 },
+        { "name": "ghi_chu", "title": "Ghi chú", "type": "long_text" }
+      ],
+      "access": [
+        { "roles": ["thiet-bi.quan-ly"], "allow": ["read", "create", "update", "delete"] },
+        { "roles": ["thiet-bi.nhan-vien"], "allow": ["read"] }
+      ]
+    },
+    {
+      "name": "phong",
+      "title": "Phòng",
+      "label": "ten",
+      "fields": [
+        { "name": "ma", "title": "Mã phòng", "required": true, "unique": true, "max_length": 20 },
+        { "name": "ten", "title": "Tên phòng", "required": true },
+        { "name": "tang", "title": "Tầng", "type": "integer", "min": 0, "max": 100 }
+      ],
+      "access": [
+        { "roles": ["thiet-bi.quan-ly"], "allow": ["read", "create", "update", "delete"] },
+        { "roles": ["thiet-bi.nhan-vien"], "allow": ["read"] }
+      ]
+    },
+    {
+      "name": "bao_hong",
+      "title": "Phiếu báo hỏng",
+      "label": "tom_tat",
+      "fields": [
+        { "name": "tom_tat", "title": "Tóm tắt", "required": true },
+        { "name": "thiet_bi", "title": "Thiết bị", "type": "reference", "entity": "thiet_bi", "required": true },
+        { "name": "phat_hien_luc", "title": "Phát hiện lúc", "type": "datetime", "required": true },
+        { "name": "mo_ta", "title": "Mô tả", "type": "long_text" },
+        { "name": "da_xu_ly", "title": "Đã xử lý", "type": "boolean", "required": true, "default": false }
+      ],
+      "access": [
+        { "roles": ["thiet-bi.quan-ly"], "allow": ["read", "create", "update", "delete"] },
+        { "roles": ["thiet-bi.nhan-vien"], "allow": ["read", "create", "update"], "own": true }
+      ]
+    }
+  ]
+}
