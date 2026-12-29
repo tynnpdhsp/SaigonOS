@@ -47,6 +47,7 @@ class FakeDatabase:
             "nghi-phep": app_row("Nghỉ phép", "web/dist/"),
             "khong-giao-dien": app_row("Không giao diện"),
             "thiet-bi": app_row("Thiết bị & phòng", entities=[ENTITY]),
+            "ca-hai": app_row("Cả hai", "ui", [ENTITY]),
         }
         self.queries = []
         self.down = False
@@ -413,5 +414,10 @@ def test_model_of_app_is_described_for_its_pages(client):
     assert entity["access"][0]["allow"] == ["read", "update"]
 
 
-def test_app_with_its_own_ui_has_no_model_file(client):
+def test_app_with_entities_and_its_own_ui_uses_its_own_ui(client, apps):
+    (apps / "ca-hai" / "ui").mkdir(parents=True)
+    (apps / "ca-hai" / "ui" / "index.html").write_text(INDEX, encoding="utf-8")
+
+    assert client.get("/apps/ca-hai/du-lieu/phong").text == INDEX
+    assert client.get("/apps/ca-hai/model.json").status_code == 404
     assert client.get("/apps/nghi-phep/model.json").status_code == 404

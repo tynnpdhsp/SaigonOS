@@ -18,6 +18,13 @@ STAFF = "thiet-bi.nhan-vien"
 PLACES = ["Phòng Đào tạo", "Phòng Dự án", "Phòng Kế toán", "Phòng Ăn"]
 IN_ORDER = ["Phòng Ăn", "Phòng Dự án", "Phòng Đào tạo", "Phòng Kế toán"]
 KEEP = {"Prefer": "return=representation"}
+VIEW = """
+CREATE VIEW so_thiet_bi WITH (security_invoker = true) AS
+SELECT phong.ten, count(thiet_bi.id) AS so_luong
+FROM phong LEFT JOIN thiet_bi ON thiet_bi.phong = phong.id
+GROUP BY phong.ten;
+GRANT SELECT ON so_thiet_bi TO thiet_bi_user;
+"""
 
 
 def call(stack, user, method, path, body=None):
@@ -220,6 +227,22 @@ def test_new_model_keeps_old_data(stack, devices):
     install(stack, devices.folder)
 
     assert rows(stack, devices.manager, "thiet_bi", select="ghi_chu") == before
+
+
+def test_sql_file_builds_on_tables_of_model(stack, devices):
+    manifest = devices.folder / "saigonos-app.json"
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    (devices.folder / "database").mkdir()
+    (devices.folder / "database" / "0001_so_thiet_bi.sql").write_text(VIEW, encoding="utf-8")
+    manifest.write_text(json.dumps(data | {"database": "database"}), encoding="utf-8")
+
+    assert "Đã chạy file 0001_so_thiet_bi.sql.\n" in install(stack, devices.folder)
+
+    deadline = time.monotonic() + 30
+    while (seen := call(stack, devices.staff, "GET", "so_thiet_bi?so_luong=gt.0")).status != 200:
+        assert time.monotonic() < deadline, seen.body
+        time.sleep(0.5)
+    assert json.loads(seen.body) == [{"ten": "Phòng Kế toán", "so_luong": 1}]
 
 
 def test_change_that_loses_data_stops_before_anything_happens(stack, devices):
