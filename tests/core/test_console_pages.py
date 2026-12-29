@@ -6,6 +6,7 @@ import pytest
 
 from saigonos_core.console import FOLDER
 
+LICENCE = "-".join(("SPDX", "License", "Identifier"))
 INDEX = (FOLDER / "index.html").read_text(encoding="utf-8")
 SCRIPTS = sorted((FOLDER / "js").rglob("*.js"))
 STYLES = sorted((FOLDER / "css").glob("*.css"))
@@ -45,7 +46,7 @@ def test_script_imports_existing_files_and_names(path):
 def test_file_follows_policy_of_page(path):
     text = path.read_text(encoding="utf-8")
 
-    assert "SPDX-License-Identifier: Apache-2.0" in text.splitlines()[0]
+    assert f"{LICENCE}: Apache-2.0" in text.splitlines()[0]
     assert "data:" not in text
     assert "eval(" not in text
     assert not re.search(r"https?://(?!www\.w3\.org/)", text)
