@@ -97,7 +97,7 @@ def test_working_system_lists_every_service(pages, storage, clamav):
         "postgrest",
         "seaweedfs",
     }
-    assert states(found)["clamav"][1] == "Đang chạy, mẫu nhận diện ngày 28/12/2026"
+    assert states(found)["clamav"][1] == "mẫu nhận diện ngày 28/12/2026"
     assert (found.disk_free, found.disk_total) == (5, 9)
     assert [backup.name for backup in found.backups] == ["saigonos-1.tar.gz"]
     assert [link.url for link in found.links] == [
@@ -119,8 +119,8 @@ def test_service_that_does_not_answer_comes_first(pages, storage, clamav):
         "operaton",
         "seaweedfs",
     ]
-    assert states(found)["operaton"] == (False, "Không trả lời")
-    assert states(found)["installer"] == (False, "Không báo trạng thái trong 90 giây qua")
+    assert states(found)["operaton"] == (False, "không trả lời")
+    assert states(found)["installer"] == (False, "không báo trạng thái trong 90 giây qua")
     assert sum(service.ok for service in found.services) == 8
 
 
@@ -130,8 +130,8 @@ def test_refused_connection_and_unknown_signatures(pages, storage, clamav, monke
 
     found = read(storage, clamav, None)
 
-    assert states(found)["etcd"] == (False, "Không trả lời")
-    assert states(found)["clamav"] == (True, "Đang chạy")
+    assert states(found)["etcd"] == (False, "không trả lời")
+    assert states(found)["clamav"] == (True, None)
     assert states(found)["installer"][0] is False
     assert (found.disk_free, found.backups) == (None, [])
 
@@ -143,5 +143,5 @@ def test_grafana_is_checked_and_linked_only_when_monitoring_is_on(
 
     found = read(storage, clamav)
 
-    assert states(found)["grafana"] == (True, "Đang chạy")
+    assert states(found)["grafana"] == (True, None)
     assert found.links[-1].url == "/grafana/"

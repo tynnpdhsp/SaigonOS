@@ -23,7 +23,6 @@ TIMEOUT = 5
 INSTALLER_SILENCE = timedelta(seconds=90)
 STATE = "SELECT seen_at, disk_free, disk_total, backups FROM core.installer_state"
 MONITORING = "monitoring"
-RUNNING = "Đang chạy"
 
 
 logger = logging.getLogger(__name__)
@@ -33,7 +32,7 @@ class ServiceState(BaseModel):
     name: str
     purpose: str
     ok: bool
-    detail: str
+    detail: str | None = None
 
 
 class Backup(BaseModel):
@@ -116,13 +115,13 @@ async def state_of(name: str, purpose: str, check: Callable[[], str | None]) -> 
         detail = await run_in_threadpool(check)
     except (OSError, HTTPException, ClamAVUnavailableError, StorageError) as error:
         logger.warning("Service %s không trả lời: %s", name, error)
-        return ServiceState(name=name, purpose=purpose, ok=False, detail="Không trả lời")
-    return ServiceState(name=name, purpose=purpose, ok=True, detail=detail or RUNNING)
+        return ServiceState(name=name, purpose=purpose, ok=False, detail="không trả lời")
+    return ServiceState(name=name, purpose=purpose, ok=True, detail=detail)
 
 
 def signatures(clamav: ClamAV) -> str | None:
     moment = clamav.signatures()
-    return f"Đang chạy, mẫu nhận diện ngày {moment:%d/%m/%Y}" if moment else None
+    return f"mẫu nhận diện ngày {moment:%d/%m/%Y}" if moment else None
 
 
 def installer_state(row: Record | None) -> ServiceState:
@@ -132,7 +131,7 @@ def installer_state(row: Record | None) -> ServiceState:
         name="installer",
         purpose="Cài đặt và gỡ ứng dụng",
         ok=alive,
-        detail=RUNNING if alive else "Không báo trạng thái trong 90 giây qua",
+        detail=None if alive else "không báo trạng thái trong 90 giây qua",
     )
 
 
@@ -146,10 +145,7 @@ async def system_of(request: Request, row: Record | None) -> System:
         state_of("clamav", "Quét mã độc", partial(signatures, state.clamav)),
     ]
     services = [
-        *(
-            ServiceState(name=name, purpose=purpose, ok=True, detail=RUNNING)
-            for name, purpose in ANSWERED
-        ),
+        *(ServiceState(name=name, purpose=purpose, ok=True) for name, purpose in ANSWERED),
         *await asyncio.gather(*checks),
         installer_state(row),
     ]
