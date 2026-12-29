@@ -38,11 +38,11 @@ function planPanels(plan) {
         ["Phiên bản", plan.version],
         ["Thay đổi", change(plan)],
         ["Giao diện", plan.ui ? `/apps/${plan.name}/` : "Không có"],
-        ...(plan.model.length > 0 ? [["Mô hình dữ liệu", list(plan.model)]] : []),
         ["File SQL sẽ chạy", list(plan.sql, "Không có file mới")],
         ["Quy trình", list(plan.processes, "Không có")],
       ]),
     ),
+    ...(plan.model.length > 0 ? [panel("Thay đổi của mô hình dữ liệu", list(plan.model))] : []),
     panel("Role", table([["Tên"], ["Mô tả"], ["Thay đổi"]], roles, "Ứng dụng không có role riêng."), { flush: true }),
   ];
 }
