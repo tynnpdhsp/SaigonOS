@@ -18,6 +18,10 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Hàm SQL `core.full_name()` trả về họ tên của người gọi.
 - Ứng dụng mẫu `examples/thiet-bi` chỉ có một file `saigonos-app.json`.
 
+### Thay đổi
+
+- Hàm tìm kiếm của mục `search` trả về `null` ở cột mà role của ứng dụng không đọc được. Trước đây, lời gọi nhận mã 403.
+
 ## [1.8.0] - 2026-12-30
 
 ### Thêm

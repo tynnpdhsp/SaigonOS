@@ -191,7 +191,10 @@ def test_every_change_of_row_reaches_audit_log(stack, devices):
 def test_new_model_keeps_old_data(stack, devices):
     manifest = devices.folder / "saigonos-app.json"
     first = json.loads(manifest.read_text(encoding="utf-8"))
-    second = json.loads(json.dumps(first)) | {"version": "0.2.0"}
+    second = json.loads(json.dumps(first)) | {
+        "version": "0.2.0",
+        "search": [{"table": "thiet_bi", "columns": ["ten"]}],
+    }
     fields = [field for field in second["entities"][0]["fields"] if field["name"] != "ghi_chu"]
     count = {"name": "so_luong", "title": "Số lượng", "type": "integer", "required": True}
     second["entities"][0]["fields"] = [*fields, count | {"min": 1, "default": 1}]
@@ -221,12 +224,18 @@ def test_new_model_keeps_old_data(stack, devices):
     hidden = call(stack, devices.manager, "GET", f"{path}&select=ghi_chu")
     assert refusal(hidden)[:2] == (403, "42501")
     assert stack.sql("SELECT ghi_chu FROM thiet_bi.thiet_bi") == [["Còn bảo hành"]]
+    [found] = rows(stack, devices.manager, "rpc/search_thiet_bi", q="may in")
+    assert (found["ma"], found["so_luong"], found["ghi_chu"]) == ("TB-1", 1, None)
 
-    back = json.dumps(first | {"version": "0.3.0"})
+    back = json.dumps(first | {"version": "0.3.0", "search": second["search"]})
     manifest.write_text(back, encoding="utf-8")
-    install(stack, devices.folder)
+    assert "Đã cập nhật tìm kiếm của bảng thiet_bi.\n" in install(stack, devices.folder)
 
     assert rows(stack, devices.manager, "thiet_bi", select="ghi_chu") == before
+    deadline = time.monotonic() + 30
+    while rows(stack, devices.manager, "rpc/search_thiet_bi", q="may in")[0]["ghi_chu"] is None:
+        assert time.monotonic() < deadline, "Tìm kiếm chưa thấy trường vừa hiện lại"
+        time.sleep(0.5)
 
 
 def test_sql_file_builds_on_tables_of_model(stack, devices):
