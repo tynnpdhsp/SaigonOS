@@ -1,0 +1,280 @@
+# SPDX-License-Identifier: Apache-2.0
+import json
+
+import pytest
+
+from saigonos_core.entities import ENTITY_LENGTH, FIELD_LENGTH, Entity
+from saigonos_core.model_sql import ACCENTED, PLAIN, STORED, Stored, model_change
+
+MANAGER, STAFF = "thiet-bi.quan-ly", "thiet-bi.nhan-vien"
+ALL = [{"roles": [MANAGER], "allow": ["read", "create", "update", "delete"]}]
+CHOICES = [{"value": "tot", "title": "Tốt"}, {"value": "hong", "title": "Hỏng"}]
+
+
+def field(name="ten", **changes):
+    return {"name": name, "title": "Tên"} | changes
+
+
+def entity(*fields, name="phong", access=ALL, **changes):
+    values = {"name": name, "title": "Phòng", "fields": list(fields) or [field()]}
+    return Entity.model_validate(values | {"access": access} | changes)
+
+
+def change(old, new):
+    return model_change("thiet_bi_user", [Stored(entity=item) for item in old], new)
+
+
+def altered(before, after):
+    found = change([entity(*before)], [entity(*after)])
+    assert found.problems == []
+    return [statement for statement in found.statements if statement.startswith("ALTER")], found
+
+
+def test_new_entity_gets_table_rules_rights_and_triggers():
+    rooms = entity(field("ma", required=True, unique=True, max_length=20), field(), name="phong")
+    broken = entity(
+        field("tom_tat", required=True),
+        field("phong", type="reference", entity="phong"),
+        field("muc", type="choice", choices=CHOICES, default="tot"),
+        field("so", type="integer", min=1, max=5),
+        name="bao_hong",
+        access=[
+            {"roles": [MANAGER], "allow": ["read", "update"]},
+            {"roles": [MANAGER, STAFF], "allow": ["create", "delete"], "own": True},
+        ],
+    )
+
+    found = change([], [broken, rooms])
+    script = ";\n".join(found.statements)
+
+    assert found.problems == []
+    assert found.lines == [
+        "Thêm bảng bao_hong (Phòng) có 4 trường.",
+        "Thêm bảng phong (Phòng) có 2 trường.",
+    ]
+    assert found.state == [Stored(entity=broken), Stored(entity=rooms)]
+    for expected in (
+        '"ma" text NOT NULL,',
+        'CONSTRAINT "phong_ma_unique" UNIQUE ("ma")',
+        """CHECK ("ma" = btrim("ma") AND "ma" <> '' AND length("ma") <= 20)""",
+        """CONSTRAINT "bao_hong_muc_choice" CHECK ("muc" IN ('tot', 'hong'))""",
+        """"muc" text DEFAULT 'tot'::text,""",
+        'CONSTRAINT "bao_hong_so_range" CHECK ("so" >= 1 AND "so" <= 5)',
+        'ALTER TABLE "bao_hong" ENABLE ROW LEVEL SECURITY',
+        'ON "phong" FOR EACH ROW EXECUTE FUNCTION core.audit()',
+        'ON "phong" FOR EACH ROW EXECUTE FUNCTION core.touch_row()',
+        'GRANT INSERT ("tom_tat", "phong", "muc", "so") ON "bao_hong" TO "thiet_bi_user"',
+        'GRANT UPDATE ("ma", "ten") ON "phong" TO "thiet_bi_user"',
+        'GRANT SELECT ON "phong" TO "thiet_bi_user"',
+    ):
+        assert expected in script
+    link = script.index('REFERENCES "phong" (id)')
+    assert script.index('CREATE TABLE "phong"') < link
+
+
+def test_policies_join_rules_and_keep_own_rows():
+    access = [
+        {"roles": [MANAGER], "allow": ["read"]},
+        {"roles": [MANAGER, STAFF], "allow": ["create", "delete"], "own": True},
+    ]
+    statements = change([], [entity(access=access)]).statements
+    both = f"((SELECT core.has_role('{MANAGER}')) OR (SELECT core.has_role('{STAFF}')))"
+    own = f"({both} AND owner = (SELECT core.uid()))"
+
+    policies = [item for item in statements if item.startswith("CREATE POLICY")]
+
+    assert policies == [
+        'CREATE POLICY model_read ON "phong" FOR SELECT '
+        f"USING ((SELECT core.has_role('{MANAGER}')) OR {own})",
+        f'CREATE POLICY model_create ON "phong" FOR INSERT WITH CHECK ({own})',
+        f'CREATE POLICY model_delete ON "phong" FOR DELETE USING ({own})',
+    ]
+    assert not any("GRANT UPDATE" in item for item in statements)
+
+
+def test_unchanged_model_has_no_statement():
+    found = change([entity()], [entity()])
+
+    assert (found.statements, found.lines, found.problems) == ([], [], [])
+    assert found.state == [Stored(entity=entity())]
+
+
+def test_text_in_statements_is_quoted():
+    [create, *_] = change([], [entity(field(default="Phòng 'A'"))]).statements
+
+    assert """DEFAULT 'Phòng ''A'''::text""" in create
+
+
+def test_changed_title_is_stored_without_statement():
+    found = change([entity()], [entity(title="Phòng học")])
+
+    assert (found.statements, found.lines) == ([], [])
+    assert found.state[0].entity.title == "Phòng học"
+
+
+def test_new_field_is_added_with_its_default_and_enters_search():
+    statements, found = altered([field()], [field(), field("mo_ta", required=True, default="Chưa")])
+
+    assert statements[0] == (
+        """ALTER TABLE "phong" ADD COLUMN "mo_ta" text NOT NULL DEFAULT 'Chưa'::text"""
+    )
+    assert "phong_mo_ta_text" in statements[1]
+    assert statements[2] == 'ALTER TABLE "phong" DROP COLUMN search_text'
+    assert """coalesce("ten", '') || ' ' || coalesce("mo_ta", '')""" in statements[3]
+    assert found.lines == ["Thêm trường mo_ta (Tên) vào bảng phong."]
+
+
+def test_required_field_added_to_existing_table_needs_default():
+    found = change([entity()], [entity(field(), field("ma", required=True))])
+
+    assert found.problems == [
+        "Trường ma là bắt buộc nhưng bảng phong đã có từ trước. "
+        "Hãy khai default cho trường này để các dòng cũ có giá trị."
+    ]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        (
+            {"type": "integer", "default": 1},
+            {"type": "number", "default": 1.5},
+            ["TYPE numeric", "SET DEFAULT 1.5"],
+        ),
+        (
+            {"max_length": 10},
+            {"max_length": 20},
+            ['DROP CONSTRAINT "phong_ten_text"', 'ADD CONSTRAINT "phong_ten_text"'],
+        ),
+        ({"unique": True}, {}, ['DROP CONSTRAINT "phong_ten_unique"']),
+        ({"required": True}, {}, ["DROP NOT NULL"]),
+        ({"default": "a"}, {}, ["DROP DEFAULT"]),
+        (
+            {},
+            {"type": "long_text"},
+            [
+                'DROP CONSTRAINT "phong_ten_text"',
+                'ADD CONSTRAINT "phong_ten_text"',
+                "DROP COLUMN search_text",
+                "ADD COLUMN search_text",
+            ],
+        ),
+    ],
+    ids=["integer-sang-number", "dai-hon", "bo-unique", "bo-bat-buoc", "bo-mac-dinh", "long-text"],
+)
+def test_changed_rules_alter_column(old, new, expected):
+    statements, found = altered([field(**old)], [field(**new)])
+
+    assert len(statements) == len(expected)
+    assert all(part in statement for part, statement in zip(expected, statements, strict=True))
+    assert found.lines == ["Đổi quy tắc của trường ten trong bảng phong."]
+
+
+def test_field_that_becomes_required_fills_old_rows_first():
+    found = change([entity()], [entity(field(required=True, default="Chưa rõ"))])
+
+    assert found.statements == [
+        """ALTER TABLE "phong" ALTER COLUMN "ten" SET DEFAULT 'Chưa rõ'::text""",
+        """UPDATE "phong" SET "ten" = 'Chưa rõ'::text WHERE "ten" IS NULL""",
+        'ALTER TABLE "phong" ALTER COLUMN "ten" SET NOT NULL',
+    ]
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "reason"),
+    [
+        ({}, {"type": "integer"}, "đang có kiểu text, không đổi được sang integer."),
+        ({"type": "number"}, {"type": "integer"}, "đang có kiểu number, không đổi được sang "),
+        (
+            {"type": "reference", "entity": "phong"},
+            {"type": "reference", "entity": "tang"},
+            "đang trỏ tới phong, không đổi được sang tang.",
+        ),
+    ],
+    ids=["text-sang-integer", "number-sang-integer", "doi-thuc-the"],
+)
+def test_change_that_loses_data_is_refused(old, new, reason):
+    floors = entity(name="tang")
+
+    found = change([entity(field(**old)), floors], [entity(field(**new)), floors])
+
+    assert len(found.problems) == 1
+    assert found.problems[0].startswith(f"Trường ten của bảng phong {reason}")
+    assert found.problems[0].endswith("Hãy thêm một trường mới.")
+
+
+def test_dropped_field_is_hidden_and_comes_back_with_its_data():
+    note = field("ghi_chu", required=True, default="Trống")
+    hidden = change([entity(field(), note)], [entity(field())])
+
+    assert hidden.lines == ["Ẩn trường ghi_chu của bảng phong khỏi API, dữ liệu được giữ lại."]
+    assert 'ALTER TABLE "phong" ALTER COLUMN "ghi_chu" DROP NOT NULL' in hidden.statements
+    assert not any('DROP COLUMN "' in statement for statement in hidden.statements)
+    assert (
+        "GRANT SELECT (id, owner, owner_name, created_at, updated_at, search_text, "
+        '"ten") ON "phong" TO "thiet_bi_user"'
+    ) in hidden.statements
+    assert [item.name for item in hidden.state[0].hidden_fields] == ["ghi_chu"]
+
+    shown = model_change("thiet_bi_user", hidden.state, [entity(field(), note)])
+
+    assert shown.lines == ["Hiện lại trường ghi_chu của bảng phong cùng dữ liệu cũ."]
+    assert (
+        """UPDATE "phong" SET "ghi_chu" = 'Trống'::text WHERE "ghi_chu" IS NULL"""
+        in shown.statements
+    )
+    assert 'GRANT SELECT ON "phong" TO "thiet_bi_user"' in shown.statements
+    assert not any('ADD COLUMN "' in statement for statement in shown.statements)
+    assert shown.state == [Stored(entity=entity(field(), note))]
+
+
+def test_dropped_entity_is_hidden_and_comes_back_with_its_data():
+    hidden = change([entity(), entity(name="tang")], [entity()])
+
+    assert hidden.lines == ["Ẩn bảng tang khỏi API, dữ liệu được giữ lại."]
+    assert hidden.statements[-1] == 'REVOKE ALL ON "tang" FROM "thiet_bi_user"'
+    assert not any("DROP TABLE" in statement for statement in hidden.statements)
+    assert model_change("thiet_bi_user", hidden.state, [entity()]).state == hidden.state
+
+    shown = model_change("thiet_bi_user", hidden.state, [entity(), entity(name="tang")])
+
+    assert shown.lines == ["Hiện lại bảng tang cùng dữ liệu cũ."]
+    assert 'GRANT SELECT ON "tang" TO "thiet_bi_user"' in shown.statements
+    assert not any("CREATE TABLE" in statement for statement in shown.statements)
+
+
+def test_changed_access_replaces_policies():
+    access = [{"roles": [STAFF], "allow": ["read"]}]
+
+    found = change([entity()], [entity(access=access)])
+
+    assert found.lines == ["Đổi quyền của bảng phong."]
+    assert found.statements == [
+        *(f'DROP POLICY IF EXISTS model_{right} ON "phong"' for right in ("read", "create")),
+        *(f'DROP POLICY IF EXISTS model_{right} ON "phong"' for right in ("update", "delete")),
+        'REVOKE ALL ON "phong" FROM "thiet_bi_user"',
+        'CREATE POLICY model_read ON "phong" FOR SELECT '
+        f"USING ((SELECT core.has_role('{STAFF}')))",
+        'GRANT SELECT ON "phong" TO "thiet_bi_user"',
+    ]
+
+
+def test_longest_names_fit_postgresql():
+    name, column = "b" * ENTITY_LENGTH, "t" * FIELD_LENGTH
+
+    statements = change([], [entity(field(column, unique=True), name=name)]).statements
+
+    assert f'"{name}_{column}_unique"' in "\n".join(statements)
+    assert len(f"{name}_{column}_unique") <= 63
+
+
+def test_stored_model_survives_json():
+    state = change([entity(field(), field("so", type="integer"))], [entity()]).state
+
+    assert STORED.validate_json(STORED.dump_json(state, exclude_defaults=True)) == state
+    assert json.loads(STORED.dump_json(state, exclude_defaults=True))[0]["hidden_fields"]
+
+
+def test_search_folds_every_accented_letter():
+    assert len(ACCENTED) == len(PLAIN) == 67
+    assert set(PLAIN) == set("aeiouyd")
