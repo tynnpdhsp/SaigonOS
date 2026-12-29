@@ -104,6 +104,10 @@ def test_every_type_takes_its_options(problems, found):
             field(type="choice", choices=[{"value": "Tốt", "title": "Tốt"}]),
             f"{FIELD}.choices[0].value: {NAME_RULE}dang_dung.",
         ),
+        (
+            field(type="choice", choices=[CHOICE[0] | {"color": "tím"}]),
+            f"{FIELD}.choices[0].color: Màu của lựa chọn phải là gray, blue, green, gold hoặc red.",
+        ),
     ],
     ids=[
         "ten-co-dau",
@@ -119,6 +123,7 @@ def test_every_type_takes_its_options(problems, found):
         "min-lon-hon-max",
         "lua-chon-lap",
         "gia-tri-lua-chon-co-dau",
+        "mau-la",
     ],
 )
 def test_each_invalid_field_has_its_own_message(problems, found, expected):
@@ -248,3 +253,21 @@ def test_schema_describes_defaults_and_columns_of_core():
     assert str(LONG_TEXT_LENGTH) in described["max_length"]["description"]
     assert described["type"]["enum"] == list(TYPES)
     assert {"id", "owner", "owner_name", "created_at", "updated_at"} < set(SYSTEM_FIELDS)
+
+
+def test_description_for_pages_spells_out_limits_and_rights():
+    access = [{"roles": ["thiet-bi.quan-ly"], "allow": ["update"], "own": True}]
+    fields = [field(), field(name="muc", type="choice", choices=CHOICE)]
+    data = APP | {"entities": [entity(*fields, access=access)]}
+
+    [found] = [item.described() for item in Manifest.model_validate(data).entities]
+
+    assert (found["name"], found["title"], found["label"]) == ("phong", "Phòng", "ten")
+    assert found["fields"][0] == {
+        **{"name": "ten", "title": "Tên", "type": "text", "required": False, "unique": False},
+        "max_length": TEXT_LENGTH,
+    }
+    assert found["fields"][1]["choices"][0] == CHOICE[0] | {"color": "gray"}
+    assert found["access"] == [
+        {"roles": ["thiet-bi.quan-ly"], "allow": ["read", "update"], "own": True}
+    ]

@@ -27,7 +27,8 @@ def change(old, new):
 def altered(before, after):
     found = change([entity(*before)], [entity(*after)])
     assert found.problems == []
-    return [statement for statement in found.statements if statement.startswith("ALTER")], found
+    rights = ("DROP POLICY", "CREATE POLICY", "GRANT", "REVOKE")
+    return [item for item in found.statements if not item.startswith(rights)], found
 
 
 def test_new_entity_gets_table_rules_rights_and_triggers():
@@ -54,8 +55,8 @@ def test_new_entity_gets_table_rules_rights_and_triggers():
     ]
     assert found.state == [Stored(entity=broken), Stored(entity=rooms)]
     for expected in (
-        '"ma" text NOT NULL,',
-        'CONSTRAINT "phong_ma_unique" UNIQUE ("ma")',
+        '"ma" text COLLATE "vi-x-icu" NOT NULL,',
+        'CREATE UNIQUE INDEX "phong_ma_unique" ON "phong" ("ma" COLLATE "C")',
         """CHECK ("ma" = btrim("ma") AND "ma" <> '' AND length("ma") <= 20)""",
         """CONSTRAINT "bao_hong_muc_choice" CHECK ("muc" IN ('tot', 'hong'))""",
         """"muc" text DEFAULT 'tot'::text,""",
@@ -116,7 +117,8 @@ def test_new_field_is_added_with_its_default_and_enters_search():
     statements, found = altered([field()], [field(), field("mo_ta", required=True, default="Chưa")])
 
     assert statements[0] == (
-        """ALTER TABLE "phong" ADD COLUMN "mo_ta" text NOT NULL DEFAULT 'Chưa'::text"""
+        """ALTER TABLE "phong" ADD COLUMN "mo_ta" text COLLATE "vi-x-icu" """
+        """NOT NULL DEFAULT 'Chưa'::text"""
     )
     assert "phong_mo_ta_text" in statements[1]
     assert statements[2] == 'ALTER TABLE "phong" DROP COLUMN search_text'
@@ -146,7 +148,8 @@ def test_required_field_added_to_existing_table_needs_default():
             {"max_length": 20},
             ['DROP CONSTRAINT "phong_ten_text"', 'ADD CONSTRAINT "phong_ten_text"'],
         ),
-        ({"unique": True}, {}, ['DROP CONSTRAINT "phong_ten_unique"']),
+        ({"unique": True}, {}, ['DROP INDEX "phong_ten_unique"']),
+        ({}, {"unique": True}, ['CREATE UNIQUE INDEX "phong_ten_unique"']),
         ({"required": True}, {}, ["DROP NOT NULL"]),
         ({"default": "a"}, {}, ["DROP DEFAULT"]),
         (
@@ -160,7 +163,15 @@ def test_required_field_added_to_existing_table_needs_default():
             ],
         ),
     ],
-    ids=["integer-sang-number", "dai-hon", "bo-unique", "bo-bat-buoc", "bo-mac-dinh", "long-text"],
+    ids=[
+        "integer-sang-number",
+        "dai-hon",
+        "bo-unique",
+        "them-unique",
+        "bo-bat-buoc",
+        "bo-mac-dinh",
+        "long-text",
+    ],
 )
 def test_changed_rules_alter_column(old, new, expected):
     statements, found = altered([field(**old)], [field(**new)])

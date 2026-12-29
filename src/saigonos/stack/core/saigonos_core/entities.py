@@ -78,6 +78,9 @@ ENTITY_RULES = {
 }
 ENTITY_LITERALS = {
     ("entities", "fields", "type"): f"Kiểu của trường phải là {', '.join(TYPES)}.",
+    ("entities", "fields", "choices", "color"): (
+        "Màu của lựa chọn phải là gray, blue, green, gold hoặc red."
+    ),
     ("entities", "access", "allow"): "Quyền phải là read, create, update hoặc delete.",
 }
 ENTITY_ERRORS = frozenset(
@@ -108,6 +111,7 @@ FieldType = Literal[
     "reference",
 ]
 Right = Literal["read", "create", "update", "delete"]
+Color = Literal["gray", "blue", "green", "gold", "red"]
 Title = Annotated[str, Field(pattern=TEXT_PATTERN, max_length=TITLE_LENGTH)]
 EntityName = Annotated[str, Field(pattern=SQL_NAME_PATTERN, max_length=ENTITY_LENGTH)]
 FieldName = Annotated[str, Field(pattern=SQL_NAME_PATTERN, max_length=FIELD_LENGTH)]
@@ -118,6 +122,9 @@ class Choice(BaseModel):
 
     value: FieldName = Field(description="Giá trị được lưu. Ví dụ: dang_dung.")
     title: Title = Field(description="Chữ hiện trên màn hình. Ví dụ: Đang dùng.")
+    color: Color = Field(
+        "gray", description="Màu của nhãn trên màn hình: gray, blue, green, gold hoặc red."
+    )
 
 
 def default_problem(field: "EntityField") -> str | None:
@@ -281,6 +288,19 @@ class Entity(BaseModel):
     def label_field(self) -> str:
         texts = (field.name for field in self.fields if field.type == "text")
         return self.label or next(texts, "id")
+
+    def described(self) -> dict[str, Any]:
+        fields = [
+            field.model_dump(exclude_none=True)
+            | ({"max_length": field.longest} if field.type in OPTIONS["max_length"] else {})
+            for field in self.fields
+        ]
+        access = [
+            {"roles": rule.roles, "allow": sorted(rule.rights), "own": rule.own}
+            for rule in self.access
+        ]
+        names = {"name": self.name, "title": self.title, "label": self.label_field}
+        return names | {"fields": fields, "access": access}
 
 
 def problem(

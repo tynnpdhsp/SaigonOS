@@ -19,6 +19,8 @@ COLUMN_TYPES = {
     "reference": "bigint",
 }
 WIDER = {("text", "long_text"), ("integer", "number")}
+VIETNAMESE = 'COLLATE "vi-x-icu"'
+BYTES = 'COLLATE "C"'
 RIGHTS = ("read", "create", "update", "delete")
 ACCENTED = "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ"
 PLAIN = "".join(unicodedata.normalize("NFD", letter)[0] for letter in ACCENTED).replace("đ", "d")
@@ -107,13 +109,22 @@ def rules_of(field: EntityField) -> dict[str, str]:
     ]
     if bounds:
         rules["range"] = f"CHECK ({' AND '.join(bounds)})"
-    if field.unique:
-        rules["unique"] = f"UNIQUE ({column})"
     return rules
+
+
+def unique_index(entity: Entity, field: EntityField) -> str:
+    column = quoted(field.name)
+    if COLUMN_TYPES[field.type] == "text":
+        column += f" {BYTES}"
+    return (
+        f"CREATE UNIQUE INDEX {named(entity, field, 'unique')} ON {quoted(entity.name)} ({column})"
+    )
 
 
 def column_of(field: EntityField) -> str:
     parts = [quoted(field.name), COLUMN_TYPES[field.type]]
+    if field.type == "text":
+        parts.append(VIETNAMESE)
     if field.required:
         parts.append("NOT NULL")
     default = literal(field)
@@ -176,6 +187,7 @@ class Builder:
             f"CREATE TRIGGER touch BEFORE UPDATE ON {table} "
             "FOR EACH ROW EXECUTE FUNCTION core.touch_row()",
         ]
+        self.tables += [unique_index(entity, field) for field in entity.fields if field.unique]
         for field in entity.fields:
             self.link(entity, field)
         self.grant(entity, [])
@@ -235,6 +247,8 @@ class Builder:
             f"ALTER TABLE {table} ADD CONSTRAINT {named(entity, field, kind)} {rule}"
             for kind, rule in rules_of(field).items()
         ]
+        if field.unique:
+            self.columns.append(unique_index(entity, field))
         self.link(entity, field)
         self.lines.append(
             FIELD_ADDED.format(field=field.name, title=field.title, table=entity.name)
@@ -280,6 +294,10 @@ class Builder:
             for kind in changed
             if kind in after
         ]
+        if old.unique and not new.unique:
+            statements.append(f"DROP INDEX {named(entity, old, 'unique')}")
+        if new.unique and not old.unique:
+            statements.append(unique_index(entity, new))
         self.columns += statements
         return bool(statements)
 
