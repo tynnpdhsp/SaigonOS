@@ -10,6 +10,8 @@ from typing import NamedTuple
 
 from saigonos_core.app_database import (
     ApplyError,
+    UnreachableError,
+    app_state,
     apply_database,
     installed_apps,
     known_app,
@@ -26,10 +28,14 @@ from saigonos_core.app_processes import (
     suspend_processes,
 )
 from saigonos_core.manifest import NAME_PATTERN, Manifest, Problem, check_app, schema_text
+from saigonos_core.plans import plan_of, steps_of
 
 APPS = Path("/apps")
 INSTALLED = "Đã cài đặt ứng dụng {name} {version}."
 NOTHING_CHANGED = "Không có gì thay đổi."
+PLANNED = "Kế hoạch cài đặt:"
+NOTHING_PLANNED = "Kế hoạch cài đặt: bảng, file SQL và role không có gì thay đổi."
+NO_PLAN = "Chưa lập được kế hoạch cài đặt vì hệ thống chưa chạy."
 NO_APPS = "Chưa có ứng dụng nào được cài đặt."
 NOT_INSTALLED = "Ứng dụng {name} chưa được cài đặt."
 REMOVED = "Đã gỡ ứng dụng {name}. Schema, dữ liệu, role và việc gán role vẫn được giữ lại."
@@ -75,6 +81,9 @@ def parser() -> argparse.ArgumentParser:
         ),
     )
     check.add_argument("folder", metavar="THƯ_MỤC", help="Thư mục của ứng dụng trong thư mục apps.")
+    check.add_argument(
+        "--plan", action="store_true", help="In những gì sẽ thay đổi khi cài đặt vào hệ thống."
+    )
     apply = actions.add_parser(
         "apply",
         help="Cài đặt một ứng dụng vào hệ thống.",
@@ -121,7 +130,28 @@ def warn(warnings: tuple[Problem, ...], say: Say = print) -> None:
             say(f"- {warning}")
 
 
-def check(folder: str) -> int:
+def show_plan(manifest: Manifest, folder: Path) -> int:
+    try:
+        plan = plan_of(manifest, folder, asyncio.run(app_state(manifest.name)))
+    except UnreachableError:
+        print(NO_PLAN)
+        return 0
+    except ApplyError as error:
+        print(error)
+        return 1
+    if plan.problems:
+        print("Ứng dụng chưa cài đặt được:")
+        for problem in plan.problems:
+            print(f"- {problem}")
+        return 1
+    for warning in plan.warnings:
+        print(warning)
+    steps = steps_of(plan)
+    print("\n- ".join([PLANNED, *steps]) if steps else NOTHING_PLANNED)
+    return 0
+
+
+def check(folder: str, plan: bool = False) -> int:
     path = APPS / folder
     if not path.is_dir():
         print(f"Không tìm thấy thư mục {folder}.")
@@ -131,7 +161,7 @@ def check(folder: str) -> int:
     if manifest is None:
         return report(problems)
     print(f"Ứng dụng {manifest.name} {manifest.version} không có lỗi.")
-    return 0
+    return show_plan(manifest, path) if plan else 0
 
 
 def admin_settings() -> Services:
@@ -279,7 +309,7 @@ def main(argv: list[str] | None = None) -> int:
         return apply_all() if arguments.all else apply(arguments.name)
     if arguments.command == "remove":
         return remove(arguments.name, arguments.purge, arguments.yes)
-    return check(arguments.folder)
+    return check(arguments.folder, arguments.plan)
 
 
 if __name__ == "__main__":

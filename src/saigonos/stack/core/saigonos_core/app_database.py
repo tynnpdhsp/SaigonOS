@@ -53,6 +53,10 @@ class ApplyError(Exception):
     pass
 
 
+class UnreachableError(ApplyError):
+    pass
+
+
 class SqlFile(NamedTuple):
     name: str
     checksum: str
@@ -151,7 +155,7 @@ async def connect(
             server_settings=settings,
         )
     except UNREACHABLE as error:
-        raise ApplyError(
+        raise UnreachableError(
             f"Không kết nối được PostgreSQL: {error}. "
             "Hãy khởi động hệ thống bằng lệnh saigonos up rồi chạy lại."
         ) from error

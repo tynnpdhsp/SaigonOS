@@ -13,6 +13,12 @@ NEW_KEY = (
     "rồi chạy lệnh saigonos up."
 )
 
+REINSTALLED = "Cài đặt lại ứng dụng đã gỡ, dữ liệu cũ được dùng tiếp."
+FIRST_TIME = "Cài đặt mới ứng dụng."
+UPDATED = "Đổi từ phiên bản {installed} sang {version}."
+FILE_RUN = "Chạy file {name}."
+ROLE_ADDED = "Thêm role {name}."
+
 
 class PlannedRole(BaseModel):
     name: str
@@ -82,3 +88,17 @@ def plan_of(manifest: Manifest, folder: Path, state: AppState | None) -> Plan:
         if service.key is not None and service.key not in keys
     ]
     return plan
+
+
+def steps_of(plan: Plan) -> list[str]:
+    steps = []
+    if plan.removed:
+        steps.append(REINSTALLED)
+    elif plan.installed is None:
+        steps.append(FIRST_TIME)
+    elif plan.installed != plan.version:
+        steps.append(UPDATED.format(installed=plan.installed, version=plan.version))
+    steps += plan.model
+    steps += [FILE_RUN.format(name=name) for name in plan.sql]
+    steps += [ROLE_ADDED.format(name=role.name) for role in plan.roles if role.new]
+    return steps

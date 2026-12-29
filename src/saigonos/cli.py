@@ -389,7 +389,10 @@ def install(ctx: click.Context, home: Path, folder: Path) -> None:
 @click.option(
     "--check",
     is_flag=True,
-    help="Chỉ kiểm tra ứng dụng, không cài đặt vào hệ thống. Hệ thống không cần đang chạy.",
+    help=(
+        "Kiểm tra ứng dụng và in kế hoạch cài đặt, không thay đổi hệ thống. "
+        "Khi hệ thống chưa chạy, lệnh chỉ kiểm tra ứng dụng."
+    ),
 )
 @click.argument("folder", metavar="THƯ_MỤC", type=click.Path(resolve_path=True, path_type=Path))
 @click.pass_context
@@ -415,6 +418,7 @@ def apply(ctx: click.Context, home: Path, check: bool, folder: Path) -> None:
         f"{folder}:{CHECK_FOLDER}:ro",
         "apps",
         "check",
+        *(["--plan"] if check else []),
         CHECK_FOLDER,
     )
     if not check:

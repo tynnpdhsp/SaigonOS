@@ -86,11 +86,11 @@ def fail(steps, step, code=1):
     (steps.directory / f"{step}.code").write_text(str(code), encoding="utf-8")
 
 
-def run_call(home, folder):
+def run_call(home, folder, options=""):
     user = f"{os.getuid()}:{os.getgid()}"
     return (
         f"{home.resolve()}: compose run --rm --no-deps --user {user} "
-        f"--volume {folder.resolve()}:/check:ro apps check /check"
+        f"--volume {folder.resolve()}:/check:ro apps check {options}/check"
     )
 
 
@@ -127,7 +127,7 @@ def test_check_runs_apps_service_on_folder_mounted_read_only(home, folder, cli, 
     result = cli("apply", "--check", folder, "--home", home)
 
     assert result.exit_code == 0
-    assert docker.calls == [run_call(home, folder)]
+    assert docker.calls == [run_call(home, folder, "--plan ")]
 
 
 def test_check_returns_exit_code_of_apps_service(home, folder, cli, docker):
@@ -143,7 +143,7 @@ def test_check_mounts_real_path_of_folder(home, folder, tmp_path, cli, docker, m
     result = cli("apply", "--check", "lien-ket", "--home", home)
 
     assert result.exit_code == 0
-    assert docker.calls == [run_call(home, folder)]
+    assert docker.calls == [run_call(home, folder, "--plan ")]
 
 
 def test_check_needs_existing_folder(home, tmp_path, cli, docker):
