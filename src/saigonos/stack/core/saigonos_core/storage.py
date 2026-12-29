@@ -90,6 +90,10 @@ class Storage:
                 raise StorageError(f"Kho file chỉ gửi {size} trong {expected} byte của nội dung")
         return digest.hexdigest()
 
+    def check(self, bucket: str) -> None:
+        with self.send("HEAD", f"/{bucket}", EMPTY_SHA256):
+            pass
+
     def delete(self, bucket: str, key: str) -> None:
         with self.send("DELETE", f"/{bucket}/{key}", EMPTY_SHA256):
             pass

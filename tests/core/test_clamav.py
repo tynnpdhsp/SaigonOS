@@ -2,6 +2,7 @@
 import io
 import socket
 import struct
+from datetime import datetime
 from threading import Event, Thread
 
 import pytest
@@ -125,6 +126,20 @@ def test_refused_connection_means_unavailable():
 
     with pytest.raises(ClamAVUnavailableError, match="Không kết nối được ClamAV"):
         ClamAV("127.0.0.1", port).ping()
+
+
+@pytest.mark.parametrize(
+    ("reply", "moment"),
+    [
+        ("ClamAV 1.5.4/27863/Mon Dec 28 08:30:15 2026", datetime(2026, 12, 28, 8, 30, 15)),
+        ("ClamAV 1.5.4", None),
+    ],
+    ids=["co-mau", "chua-co-mau"],
+)
+def test_signatures_give_time_of_newest_update(clamd, reply, moment):
+    clamd.replies[b"zVERSION"] = [reply.encode() + b"\0"]
+
+    assert clamd.client().signatures() == moment
 
 
 def test_ping_accepts_pong(clamd):

@@ -16,16 +16,13 @@ import asyncpg
 from saigonos_core import apps
 from saigonos_core.app_database import ApplyError, app_state, connect
 from saigonos_core.app_folders import keep_new, locked, put_in_place, remove_copy, restore_old
-from saigonos_core.callers import realm_roles_of
+from saigonos_core.callers import administers
 from saigonos_core.manifest import check_app
 from saigonos_core.packages import PackageError, unpack
 from saigonos_core.plans import Plan, plan_of
 from saigonos_core.tokens import InvalidTokenError, KeysUnavailableError, TokenVerifier
 
 CHANNEL = "app_jobs"
-CLIENT = "console"
-ADMIN = "admin"
-OTP = "otp"
 BEAT = 30
 FLUSH = 0.5
 RETRY = 5
@@ -120,14 +117,7 @@ def check_requester(verifier: TokenVerifier, job: Job) -> None:
         raise RefusedError(REFUSED) from None
     except KeysUnavailableError:
         raise RefusedError(NO_KEYS) from None
-    methods = claims.get("amr")
-    if (
-        claims["sub"] != job.requested_by
-        or claims.get("azp") != CLIENT
-        or ADMIN not in realm_roles_of(claims)
-        or not isinstance(methods, list)
-        or OTP not in methods
-    ):
+    if claims["sub"] != job.requested_by or not administers(claims):
         raise RefusedError(REFUSED)
 
 

@@ -4,6 +4,9 @@ from typing import Any
 
 ANON = "anon"
 AUTHENTICATED = "authenticated"
+ADMIN = "admin"
+OTP = "otp"
+CONSOLE = "console"
 
 
 @dataclass(frozen=True)
@@ -26,6 +29,16 @@ def realm_roles_of(claims: dict[str, Any]) -> frozenset[str]:
     if not isinstance(roles, list):
         return frozenset()
     return frozenset(role for role in roles if isinstance(role, str))
+
+
+def administers(claims: dict[str, Any]) -> bool:
+    methods = claims.get("amr")
+    return (
+        claims.get("azp") == CONSOLE
+        and ADMIN in realm_roles_of(claims)
+        and isinstance(methods, list)
+        and OTP in methods
+    )
 
 
 def caller_of(claims: dict[str, Any] | None) -> Caller:
