@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from urllib.parse import urlencode
@@ -74,6 +75,8 @@ class Gateway:
         self.routes["/api/", True] = (401, b"")
         self.routes["/core/health", False] = (200, b'{"status": "ok"}')
         self.routes["/core/me", True] = (401, b"")
+        self.routes["/console/", False] = (200, b"<!doctype html>")
+        self.routes["/console/api/apps", False] = (401, b"")
         self.routes[WAF_PROBE_PATH, False] = (403, b'{"code": "SGN04"}')
         callback = f"{seen_url or self.url}/operaton/login/oauth2/code/operaton"
         query = urlencode({"client_id": "operaton", "redirect_uri": callback})
@@ -88,6 +91,13 @@ class Gateway:
 @pytest.fixture(autouse=True)
 def no_home_variable(monkeypatch):
     monkeypatch.delenv("SAIGONOS_HOME", raising=False)
+
+
+@pytest.fixture
+def closed_url():
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        return f"http://127.0.0.1:{listener.getsockname()[1]}"
 
 
 @pytest.fixture

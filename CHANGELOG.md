@@ -7,6 +7,20 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+### Thêm
+
+- Console quản trị tại `/console/`, chỉ dành cho tài khoản có realm role `admin` và luôn đăng nhập bằng mật khẩu và mã OTP. Trang `docs/admin/console.md` hướng dẫn cách dùng.
+- Trang Ứng dụng của console cài đặt, cập nhật ứng dụng từ gói `.zip` hoặc `.tar.gz`. Trước khi cài đặt, trang hiện kế hoạch gồm phiên bản, file SQL sẽ chạy, role, quy trình và các lỗi của gói. Gói được quét mã độc. Trang cũng gỡ ứng dụng và giữ lại dữ liệu.
+- Trang Người dùng của console gán và gỡ role của từng ứng dụng.
+- Trang Hệ thống của console cho biết trạng thái các service, dung lượng ổ cứng còn trống và các bản sao lưu.
+- Service `installer` thực hiện yêu cầu cài đặt và gỡ ứng dụng của console. Service này giữ các mật khẩu quản trị, không mở cổng nào và tự kiểm tra access token của người yêu cầu. Service `core` vẫn không có mật khẩu quản trị.
+- Lệnh `saigonos doctor` kiểm tra console.
+
+### Thay đổi
+
+- Lệnh `saigonos init` ghi tài khoản sở hữu thư mục làm việc vào biến `SAIGONOS_OWNER` của file `.env` và tạo sẵn thư mục `backups`.
+- Tên ứng dụng không được là `console`.
+
 ## [1.7.0] - 2026-12-26
 
 ### Thêm

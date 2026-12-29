@@ -94,6 +94,7 @@ BÌNH THƯỜNG    core          đang chạy
 BÌNH THƯỜNG    databases     đã chạy xong
 BÌNH THƯỜNG    etcd          đang chạy
 BÌNH THƯỜNG    freshclam     đang chạy
+BÌNH THƯỜNG    installer     đang chạy
 BÌNH THƯỜNG    jwks          đã chạy xong
 BÌNH THƯỜNG    keycloak      đang chạy
 BÌNH THƯỜNG    migrate       đã chạy xong
@@ -111,6 +112,7 @@ BÌNH THƯỜNG    zoneinfo      đã chạy xong
 BÌNH THƯỜNG    Đăng nhập     Keycloak trả lời tại http://localhost:9080/auth
 BÌNH THƯỜNG    API           PostgREST trả lời, access token không hợp lệ bị từ chối
 BÌNH THƯỜNG    Core API      service core trả lời, access token không hợp lệ bị từ chối
+BÌNH THƯỜNG    Console       trang quản trị trả lời tại /console/, API đòi đăng nhập
 BÌNH THƯỜNG    Operaton      Operaton chuyển tới trang đăng nhập, REST của Operaton bị chặn
 BÌNH THƯỜNG    Centrifugo    Centrifugo nhận kết nối WebSocket, API của Centrifugo bị chặn
 BÌNH THƯỜNG    Tường lửa     API Gateway chặn lời gọi có dấu hiệu tấn công
@@ -126,6 +128,7 @@ Với cấu hình mặc định, hệ thống chỉ truy cập được từ ch�
 
 | Địa chỉ | Nội dung | Đăng nhập |
 |---|---|---|
+| http://localhost:9080/console/ | [Console quản trị](admin/console.md), dùng để cài đặt ứng dụng, gán role và xem trạng thái hệ thống | Tài khoản quản trị của realm `saigonos`, có mã OTP |
 | http://localhost:9080/auth/admin/saigonos/console/ | Admin Console của realm `saigonos`, dùng để quản lý người dùng và role | Tài khoản quản trị của realm `saigonos`, có mã OTP |
 | http://localhost:9080/operaton/ | Cockpit, Tasklist và Admin của [Operaton](admin/operaton.md) | Tài khoản quản trị của realm `saigonos`, có mã OTP |
 | http://localhost:9080/grafana/ | Grafana, khi bật [giám sát](admin/monitoring.md) | Tài khoản quản trị của realm `saigonos`, có mã OTP |

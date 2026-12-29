@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
 import re
-import socket
 import ssl
 
 import pytest
@@ -66,13 +65,6 @@ def home(tmp_path, cli, gateway):
 
 
 @pytest.fixture
-def closed_url():
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        return f"http://127.0.0.1:{listener.getsockname()[1]}"
-
-
-@pytest.fixture
 def caddy_home(tmp_path, cli, docker, gateway):
     path = tmp_path / "home"
     cli("init", "--home", path, "--url", gateway.url.replace("http://", "https://"), "--caddy")
@@ -103,6 +95,7 @@ def test_doctor_passes_when_everything_works(home, cli, docker, gateway, array):
         f"BÌNH THƯỜNG    Đăng nhập     Keycloak trả lời tại {gateway.url}/auth",
         "BÌNH THƯỜNG    API           PostgREST trả lời, access token không hợp lệ bị từ chối",
         "BÌNH THƯỜNG    Core API      service core trả lời, access token không hợp lệ bị từ chối",
+        "BÌNH THƯỜNG    Console       trang quản trị trả lời tại /console/, API đòi đăng nhập",
         f"BÌNH THƯỜNG    Operaton      {OPERATON_OK}",
         f"BÌNH THƯỜNG    Centrifugo    {REALTIME_OK}",
         f"BÌNH THƯỜNG    Tường lửa     {WAF_OK}",
@@ -154,7 +147,7 @@ def test_doctor_reports_unreachable_gateway(tmp_path, cli, docker, closed_url):
     assert f"LỖI            Core API      không kết nối được tới {closed_url}: " in result.output
     assert f"LỖI            Centrifugo    không kết nối được tới {closed_url}: " in result.output
     assert f"LỖI            Tường lửa     không kết nối được tới {closed_url}: " in result.output
-    assert result.output.endswith("Có 6 mục lỗi.\n")
+    assert result.output.endswith("Có 7 mục lỗi.\n")
 
 
 def test_doctor_stops_when_compose_fails(home, cli, docker):
@@ -309,10 +302,34 @@ def test_doctor_reports_core_service_that_fails_through_gateway(
     assert result.output.endswith("Có 1 mục lỗi.\n")
 
 
+@pytest.mark.parametrize(
+    ("path", "status", "detail"),
+    [
+        ("/console/", 404, "lời gọi /console/ nhận mã 404, đúng ra là 200"),
+        (
+            "/console/api/apps",
+            200,
+            "lời gọi API không có access token nhận mã 200, đúng ra là 401",
+        ),
+    ],
+    ids=["mat-trang", "api-mo"],
+)
+def test_doctor_reports_console_that_is_missing_or_open(
+    home, cli, docker, gateway, path, status, detail
+):
+    docker.services(SERVICES, HEALTHY)
+    gateway.routes[path, False] = (status, b"")
+
+    result = cli("doctor", "--home", home)
+
+    assert result.exit_code == 1
+    assert f"LỖI            Console       {detail}\n" in result.output
+
+
 def test_gateway_checks_use_tls_for_https_address(gateway):
     checks = gateway_checks(gateway.url.replace("http://", "https://"))
 
-    assert [check.ok for check in checks] == [False] * 6
+    assert [check.ok for check in checks] == [False] * 7
     assert all("không kết nối được" in check.detail for check in checks)
 
 
@@ -323,7 +340,7 @@ def test_doctor_trusts_root_certificate_of_caddy(caddy_home, cli, docker, truste
 
     assert "BÌNH THƯỜNG    caddy         đang chạy\n" in result.output
     assert docker.calls[-1] == f"{caddy_home.resolve()}: {READ_ROOT_CERTIFICATE}"
-    assert trusted == ["chứng chỉ gốc\n"] * 6
+    assert trusted == ["chứng chỉ gốc\n"] * 7
 
 
 @pytest.mark.parametrize("reply", [{"output": ""}, {"error": "No such file\n", "code": 1}])

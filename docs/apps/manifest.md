@@ -86,7 +86,7 @@ docker compose run --rm apps check phong-may
 
 ## Cài đặt ứng dụng
 
-Khi hệ thống đang chạy, lệnh sau cài đặt ứng dụng mẫu vào hệ thống:
+Ứng dụng được cài đặt bằng một lệnh trên máy chủ, hoặc bằng gói `.zip`, `.tar.gz` ở [console quản trị](../admin/console.md#cài-đặt-và-cập-nhật-ứng-dụng). Hai cách cho kết quả giống nhau. Khi hệ thống đang chạy, lệnh sau cài đặt ứng dụng mẫu vào hệ thống:
 
 ```bash
 saigonos apply examples/phong-may

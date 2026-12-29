@@ -158,7 +158,7 @@ saigonos apply --check examples/phong-may
 saigonos apply examples/phong-may
 ```
 
-Kết quả của hai lệnh được trình bày ở trang [Bản khai báo và cài đặt ứng dụng](apps/manifest.md#cài-đặt-ứng-dụng). Cũng có thể cài đặt bằng Docker Compose:
+Kết quả của hai lệnh được trình bày ở trang [Bản khai báo và cài đặt ứng dụng](apps/manifest.md#cài-đặt-ứng-dụng). Để cài đặt mà không dùng dòng lệnh, nén thư mục `phong-may` thành file `.zip` rồi tải lên [console quản trị](admin/console.md#cài-đặt-và-cập-nhật-ứng-dụng). Cũng có thể cài đặt bằng Docker Compose:
 
 ```bash
 cp -r examples/phong-may ~/saigonos/apps/
@@ -168,7 +168,7 @@ docker compose run --rm apps apply phong-may
 
 ## Gán role cho người dùng
 
-Người dùng cần một role của ứng dụng để dùng ứng dụng. Để gán role trong Admin Console của realm `saigonos`, chọn Users, chọn người dùng, mở thẻ Role mapping, bấm Assign role rồi chọn role. Role cũng gán được bằng dòng lệnh. Ví dụ, các lệnh sau tạo tài khoản `giaovien1` có role giáo viên:
+Người dùng cần một role của ứng dụng để dùng ứng dụng. Role được gán ở trang Người dùng của [console quản trị](admin/console.md#gán-role-cho-người-dùng). Role cũng gán được bằng dòng lệnh. Ví dụ, các lệnh sau tạo tài khoản `giaovien1` có role giáo viên:
 
 ```bash
 cd ~/saigonos
