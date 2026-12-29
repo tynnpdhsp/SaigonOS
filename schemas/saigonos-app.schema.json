@@ -144,6 +144,284 @@
       "title": "ArchiveTable",
       "type": "object"
     },
+    "Choice": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "description": "Giá trị được lưu. Ví dụ: dang_dung.",
+          "maxLength": 26,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        },
+        "title": {
+          "description": "Chữ hiện trên màn hình. Ví dụ: Đang dùng.",
+          "maxLength": 100,
+          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "title"
+      ],
+      "title": "Choice",
+      "type": "object"
+    },
+    "Entity": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Tên bảng trong schema của ứng dụng. Ví dụ: thiet_bi.",
+          "maxLength": 28,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        },
+        "title": {
+          "description": "Tên hiện trên màn hình. Ví dụ: Thiết bị.",
+          "maxLength": 100,
+          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trường dùng làm tên của mỗi dòng, khi thực thể khác trỏ tới. Mặc định là trường text đầu tiên."
+        },
+        "fields": {
+          "description": "Các trường của thực thể.",
+          "items": {
+            "$ref": "#/$defs/EntityField"
+          },
+          "maxItems": 60,
+          "minItems": 1,
+          "type": "array"
+        },
+        "access": {
+          "description": "Quyền của các role trên thực thể.",
+          "items": {
+            "$ref": "#/$defs/EntityAccess"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "fields",
+        "access"
+      ],
+      "title": "Entity",
+      "type": "object"
+    },
+    "EntityAccess": {
+      "additionalProperties": false,
+      "properties": {
+        "roles": {
+          "description": "Các role có quyền.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "allow": {
+          "description": "Các quyền: read là xem, create là thêm, update là sửa, delete là xóa. Quyền update và delete gồm cả quyền read.",
+          "items": {
+            "enum": [
+              "read",
+              "create",
+              "update",
+              "delete"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "own": {
+          "default": false,
+          "description": "Chỉ áp dụng cho các dòng do chính người đó tạo.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "roles",
+        "allow"
+      ],
+      "title": "EntityAccess",
+      "type": "object"
+    },
+    "EntityField": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Tên cột. Ví dụ: ngay_mua.",
+          "maxLength": 26,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        },
+        "title": {
+          "description": "Tên hiện trên màn hình. Ví dụ: Ngày mua.",
+          "maxLength": 100,
+          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+          "type": "string"
+        },
+        "type": {
+          "default": "text",
+          "description": "Kiểu của trường: text là một dòng chữ, long_text là đoạn văn bản, integer là số nguyên, number là số, boolean là có hoặc không, date là ngày, datetime là ngày và giờ, choice là một trong các lựa chọn, reference là một dòng của thực thể khác.",
+          "enum": [
+            "text",
+            "long_text",
+            "integer",
+            "number",
+            "boolean",
+            "date",
+            "datetime",
+            "choice",
+            "reference"
+          ],
+          "type": "string"
+        },
+        "required": {
+          "default": false,
+          "description": "Trường bắt buộc phải có giá trị.",
+          "type": "boolean"
+        },
+        "unique": {
+          "default": false,
+          "description": "Hai dòng không được có cùng giá trị.",
+          "type": "boolean"
+        },
+        "hint": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Câu hướng dẫn hiện dưới ô nhập."
+        },
+        "max_length": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Số ký tự tối đa. Mặc định là 200 với text và 5000 với long_text."
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Giá trị nhỏ nhất của integer, number."
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Giá trị lớn nhất của integer, number."
+        },
+        "choices": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Choice"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Các lựa chọn của kiểu choice."
+        },
+        "entity": {
+          "anyOf": [
+            {
+              "maxLength": 28,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tên thực thể mà kiểu reference trỏ tới. Ví dụ: phong."
+        },
+        "default": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Giá trị mặc định. Trường bắt buộc thêm vào thực thể đã có phải khai giá trị này, để các dòng cũ có giá trị."
+        }
+      },
+      "required": [
+        "name",
+        "title"
+      ],
+      "title": "EntityField",
+      "type": "object"
+    },
     "ExternalService": {
       "additionalProperties": false,
       "properties": {
@@ -517,6 +795,14 @@
         "$ref": "#/$defs/Role"
       },
       "minItems": 1,
+      "type": "array"
+    },
+    "entities": {
+      "description": "Mô hình dữ liệu của ứng dụng. Khi cài đặt, lõi tạo bảng, Row-Level Security và API cho mỗi thực thể. Ứng dụng không có thư mục ui thì lõi phục vụ màn hình danh sách và nhập liệu sinh từ mô hình.",
+      "items": {
+        "$ref": "#/$defs/Entity"
+      },
+      "maxItems": 40,
       "type": "array"
     },
     "database": {

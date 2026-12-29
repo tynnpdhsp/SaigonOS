@@ -25,15 +25,25 @@ from pydantic.json_schema import GenerateJsonSchema
 from pydantic_core import InitErrorDetails, PydanticCustomError, core_schema
 
 from saigonos_core.bpmn import Finding, check_processes
+from saigonos_core.entities import (
+    ENTITIES,
+    ENTITY_ERRORS,
+    ENTITY_LITERALS,
+    ENTITY_RULES,
+    Entity,
+    entity_errors,
+)
+from saigonos_core.patterns import (
+    NAME_PATTERN,
+    SQL_NAME_PATTERN,
+    TEXT_PATTERN,
+    TITLE_LENGTH,
+    RoleName,
+)
 
 MANIFEST = "saigonos-app.json"
 DIALECT = "https://json-schema.org/draft/2020-12/schema"
-WORD = "[a-z][a-z0-9]*(?:-[a-z0-9]+)*"
-NAME_PATTERN = f"^{WORD}$"
-ROLE_PATTERN = rf"^{WORD}\.{WORD}$"
 NAME_LENGTH = 32
-ROLE_LENGTH = 64
-TITLE_LENGTH = 100
 DESCRIPTION_LENGTH = 255
 VERSION_LENGTH = 64
 FOLDER_LENGTH = 255
@@ -75,8 +85,6 @@ RESERVED_NAMES = frozenset(
         "workflow",
     }
 )
-CONTROL = r"\x00-\x1f\x7f-\x9f"
-TEXT_PATTERN = rf"^[^\s{CONTROL}](?:[^{CONTROL}]*[^\s{CONTROL}])?$"
 NUMBER = "(?:0|[1-9][0-9]*)"
 IDENTIFIER = f"(?:{NUMBER}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
 VERSION_PATTERN = (
@@ -88,7 +96,6 @@ ACCESS_PATH_PATTERN = r"^/[A-Za-z0-9_.*/-]*$"
 ACCESS_PATH_LENGTH = 200
 ACCESS_RULES = 20
 LABEL_LENGTH = 256
-SQL_NAME_PATTERN = "^[a-z_][a-z0-9_]*$"
 TABLE_LENGTH = 47
 COLUMN_LENGTH = 63
 SEARCH_TABLES = 20
@@ -235,6 +242,7 @@ RULES = {
         "không dấu, chữ số, dấu chấm, dấu gạch ngang, dấu gạch dưới, dấu / và dấu *. "
         "Ví dụ: /chat/completions hoặc /models/**."
     ),
+    **ENTITY_RULES,
 }
 MESSAGES = {
     "missing": "Thiếu trường bắt buộc.",
@@ -277,6 +285,7 @@ CUSTOM_ERRORS = {
     "duplicate_call",
     "key_prefix",
     "key_reserved",
+    *ENTITY_ERRORS,
 }
 JSON_MESSAGES = {
     "Expecting value": "thiếu giá trị",
@@ -291,7 +300,6 @@ JSON_MESSAGES = {
 }
 
 Folder = Annotated[str, Field(pattern=FOLDER_PATTERN, max_length=FOLDER_LENGTH)]
-RoleName = Annotated[str, Field(pattern=ROLE_PATTERN, max_length=ROLE_LENGTH)]
 AccessPath = Annotated[str, Field(pattern=ACCESS_PATH_PATTERN, max_length=ACCESS_PATH_LENGTH)]
 Method = Literal["GET", "POST", "PATCH", "PUT", "DELETE"]
 ColumnName = Annotated[str, Field(pattern=SQL_NAME_PATTERN, max_length=COLUMN_LENGTH)]
@@ -749,6 +757,15 @@ class Manifest(BaseModel):
         description="Phiên bản của ứng dụng theo Semantic Versioning, ví dụ 1.0.0.",
     )
     roles: list[Role] = Field(min_length=1, description="Các realm role của ứng dụng.")
+    entities: list[Entity] = Field(
+        default_factory=list,
+        max_length=ENTITIES,
+        description=(
+            "Mô hình dữ liệu của ứng dụng. Khi cài đặt, lõi tạo bảng, Row-Level Security và API "
+            "cho mỗi thực thể. Ứng dụng không có thư mục ui thì lõi phục vụ màn hình danh sách "
+            "và nhập liệu sinh từ mô hình."
+        ),
+    )
     database: Folder | None = Field(
         None, description="Thư mục chứa file SQL, tính từ thư mục ứng dụng."
     )
@@ -801,6 +818,10 @@ class Manifest(BaseModel):
             "trong file .env vào lời gọi, nên khóa không tới trình duyệt."
         ),
     )
+
+    @property
+    def has_pages(self) -> bool:
+        return self.ui is not None or bool(self.entities)
 
     @field_validator("name")
     @classmethod
@@ -870,6 +891,16 @@ class Manifest(BaseModel):
         if errors:
             raise ValidationError.from_exception_data("access", errors)
         return access
+
+    @field_validator("entities")
+    @classmethod
+    def entities_fit_together(cls, entities: list[Entity], info: ValidationInfo) -> list[Entity]:
+        roles = info.data.get("roles")
+        names = None if roles is None else {role.name for role in roles}
+        errors = entity_errors(entities, names)
+        if errors:
+            raise ValidationError.from_exception_data("entities", errors)
+        return entities
 
     @field_validator("search")
     @classmethod
@@ -978,10 +1009,11 @@ def message(error: Any) -> str:
         return error["msg"]
     if kind == "model_type" and not error["loc"]:
         return "Nội dung của bản khai báo phải là một đối tượng JSON."
+    path = tuple(part for part in without_rule_kind(error["loc"]) if isinstance(part, str))
     if kind == "string_pattern_mismatch":
-        return RULES[
-            tuple(part for part in without_rule_kind(error["loc"]) if isinstance(part, str))
-        ]
+        return RULES[path]
+    if kind == "literal_error" and path in ENTITY_LITERALS:
+        return ENTITY_LITERALS[path]
     return MESSAGES.get(kind, "Giá trị không hợp lệ.").format(**error.get("ctx", {}))
 
 

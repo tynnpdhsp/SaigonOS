@@ -1,0 +1,250 @@
+# SPDX-License-Identifier: Apache-2.0
+import json
+
+import pytest
+
+from saigonos_core.entities import (
+    CHOICES,
+    ENTITIES,
+    ENTITY_LENGTH,
+    FIELD_LENGTH,
+    FIELDS,
+    LONG_TEXT_LENGTH,
+    SYSTEM_FIELDS,
+    TEXT_LENGTH,
+    TYPES,
+    EntityAccess,
+)
+from saigonos_core.manifest import MANIFEST, Manifest, check_app, schema_text
+
+ROLES = [
+    {"name": "thiet-bi.quan-ly", "description": "Quản lý thiết bị"},
+    {"name": "thiet-bi.nhan-vien", "description": "Xem thiết bị"},
+]
+APP = {"name": "thiet-bi", "title": "Quản lý thiết bị", "version": "0.1.0", "roles": ROLES}
+ACCESS = [{"roles": ["thiet-bi.quan-ly"], "allow": ["read", "create", "update", "delete"]}]
+CHOICE = [{"value": "tot", "title": "Tốt"}, {"value": "hong", "title": "Hỏng"}]
+NAME_RULE = (
+    "Tên gồm chữ thường không dấu, chữ số và dấu gạch dưới, bắt đầu bằng chữ cái "
+    "hoặc dấu gạch dưới. Ví dụ: "
+)
+TITLE_RULE = (
+    "Giá trị không được để trống, không có khoảng trắng ở đầu hoặc cuối "
+    "và không chứa ký tự điều khiển."
+)
+FIELD = "entities[0].fields[0]"
+
+
+def field(**changes):
+    return {"name": "ten", "title": "Tên"} | changes
+
+
+def entity(*fields, **changes):
+    values = {"name": "phong", "title": "Phòng", "fields": list(fields) or [field()]}
+    return values | {"access": ACCESS} | changes
+
+
+@pytest.fixture
+def problems(tmp_path):
+    def found(*entities, **changes):
+        data = APP | {"entities": list(entities)} | changes
+        (tmp_path / MANIFEST).write_text(json.dumps(data), encoding="utf-8")
+        return [str(problem) for problem in check_app(tmp_path).problems]
+
+    return found
+
+
+@pytest.mark.parametrize(
+    "found",
+    [
+        field(required=True, unique=True, max_length=20, hint="Ví dụ: P101.", default="P101"),
+        field(type="long_text", max_length=10_000, default="Chưa có"),
+        field(type="integer", min=0, max=9, unique=True, default=3),
+        field(type="number", min=0.5, max=99.5, default=1),
+        field(type="boolean", required=True, default=False),
+        field(type="date", default="2026-12-30"),
+        field(type="datetime", default="2026-12-30T08:00:00+07:00"),
+        field(type="choice", choices=CHOICE, default="tot"),
+        field(type="reference", entity="phong", unique=True),
+    ],
+    ids=TYPES,
+)
+def test_every_type_takes_its_options(problems, found):
+    assert problems(entity(found)) == []
+
+
+@pytest.mark.parametrize(
+    ("found", "expected"),
+    [
+        (field(name="Tên"), f"{FIELD}.name: {NAME_RULE}ngay_mua."),
+        (field(title=" "), f"{FIELD}.title: {TITLE_RULE}"),
+        (field(hint=""), f"{FIELD}.hint: {TITLE_RULE}"),
+        (field(type="money"), f"{FIELD}.type: Kiểu của trường phải là {', '.join(TYPES)}."),
+        (
+            field(name="search_text"),
+            f'{FIELD}: Lõi đã tạo sẵn trường "search_text". Hãy đặt tên khác.',
+        ),
+        (field(min=1), f"{FIELD}: Kiểu text không dùng được min."),
+        (field(type="boolean", unique=True), f"{FIELD}: Kiểu boolean không dùng được unique."),
+        (field(type="choice"), f"{FIELD}: Kiểu choice cần có choices."),
+        (field(type="reference"), f"{FIELD}: Kiểu reference cần có entity."),
+        (
+            field(type="reference", entity="toa_nha"),
+            f'{FIELD}.entity: Không có thực thể "toa_nha" trong entities.',
+        ),
+        (
+            field(type="integer", min=5, max=1),
+            f"{FIELD}: Giá trị min phải nhỏ hơn hoặc bằng max.",
+        ),
+        (
+            field(type="choice", choices=[*CHOICE, CHOICE[0]]),
+            f'{FIELD}: Lựa chọn "tot" được khai báo hai lần.',
+        ),
+        (
+            field(type="choice", choices=[{"value": "Tốt", "title": "Tốt"}]),
+            f"{FIELD}.choices[0].value: {NAME_RULE}dang_dung.",
+        ),
+    ],
+    ids=[
+        "ten-co-dau",
+        "tieu-de-trong",
+        "goi-y-trong",
+        "kieu-la",
+        "ten-cot-co-san",
+        "min-cua-text",
+        "unique-cua-boolean",
+        "choice-thieu-lua-chon",
+        "reference-thieu-thuc-the",
+        "thuc-the-khong-co",
+        "min-lon-hon-max",
+        "lua-chon-lap",
+        "gia-tri-lua-chon-co-dau",
+    ],
+)
+def test_each_invalid_field_has_its_own_message(problems, found, expected):
+    assert problems(entity(found)) == [expected]
+
+
+@pytest.mark.parametrize(
+    ("found", "expected"),
+    [
+        (field(default=5), "Giá trị mặc định phải là một chuỗi không trống, "),
+        (field(default=" a"), "Giá trị mặc định phải là một chuỗi không trống, "),
+        (field(default="abc", max_length=2), "Giá trị mặc định dài tối đa 2 ký tự."),
+        (field(type="integer", default=1.5), "Giá trị mặc định phải là một số nguyên."),
+        (field(type="integer", default=True), "Giá trị mặc định phải là một số."),
+        (field(type="number", default=9, max=5), "Giá trị mặc định nằm ngoài khoảng từ min "),
+        (field(type="boolean", default="co"), "Giá trị mặc định phải là true hoặc false."),
+        (field(type="date", default="30/12/2026"), "Giá trị mặc định phải có dạng 2026-12-30."),
+        (field(type="datetime", default="2026-12-30T08:00:00"), "Giá trị mặc định phải có dạng "),
+        (field(type="choice", choices=CHOICE, default="cu"), "Giá trị mặc định phải là một trong "),
+        (field(type="reference", entity="phong", default=1), "Kiểu reference không dùng được "),
+    ],
+    ids=[
+        "so-cho-text",
+        "khoang-trang-o-dau",
+        "dai-qua",
+        "so-le-cho-integer",
+        "true-cho-integer",
+        "ngoai-khoang",
+        "chu-cho-boolean",
+        "ngay-sai-dang",
+        "gio-thieu-mui",
+        "ngoai-lua-chon",
+        "mac-dinh-cua-reference",
+    ],
+)
+def test_default_must_fit_type(problems, found, expected):
+    [message] = problems(entity(found))
+
+    assert message.startswith(f"{FIELD}: {expected}")
+
+
+def test_names_are_declared_once_and_label_is_a_field(problems):
+    assert problems(entity(field(), field()), entity(label="ma"), entity(name="Phòng")) == [
+        f"entities[2].name: {NAME_RULE}thiet_bi."
+    ]
+    assert problems(entity(field(), field()), entity(label="ma")) == [
+        'entities[1].name: Thực thể "phong" được khai báo hai lần.',
+        'entities[0].fields[1].name: Trường "ten" được khai báo hai lần.',
+        'entities[1].label: Thực thể không có trường "ma".',
+    ]
+
+
+def test_access_names_known_roles_and_rights(problems):
+    strange = [{"roles": ["thiet-bi.khach"], "allow": ["read"]}]
+    wrong = [{"roles": ["quan-ly"], "allow": ["read"]}]
+    unknown = [{"roles": ["thiet-bi.quan-ly"], "allow": ["xem"]}]
+
+    assert problems(entity(access=strange)) == [
+        'entities[0].access[0].roles[0]: Role "thiet-bi.khach" chưa được khai báo trong roles '
+        "của ứng dụng."
+    ]
+    assert problems(entity(access=wrong)) == [
+        "entities[0].access[0].roles[0]: Tên role có dạng <tên ứng dụng>.<vai trò>. "
+        "Ví dụ: thiet-bi.quan-ly."
+    ]
+    assert problems(entity(access=unknown)) == [
+        "entities[0].access[0].allow[0]: Quyền phải là read, create, update hoặc delete."
+    ]
+
+
+def test_role_check_waits_for_valid_roles(problems):
+    assert problems(entity(), roles=[]) == ["roles: Danh sách phải có ít nhất 1 phần tử."]
+
+
+def test_lists_and_names_have_limits(problems):
+    fields = [field(name=f"truong_{index}") for index in range(FIELDS + 1)]
+    many = [entity(name=f"bang_{index}") for index in range(ENTITIES + 1)]
+    choices = [{"value": f"so_{index}", "title": "Số"} for index in range(CHOICES + 1)]
+
+    assert problems(entity(*fields)) == [
+        f"entities[0].fields: Danh sách có tối đa {FIELDS} phần tử."
+    ]
+    assert problems(*many) == [f"entities: Danh sách có tối đa {ENTITIES} phần tử."]
+    assert problems(entity(field(type="choice", choices=choices))) == [
+        f"{FIELD}.choices: Danh sách có tối đa {CHOICES} phần tử."
+    ]
+    assert problems(entity(field(name="t" * (FIELD_LENGTH + 1)))) == [
+        f"{FIELD}.name: Giá trị dài tối đa {FIELD_LENGTH} ký tự."
+    ]
+    assert problems(entity(name="t" * (ENTITY_LENGTH + 1))) == [
+        f"entities[0].name: Giá trị dài tối đa {ENTITY_LENGTH} ký tự."
+    ]
+
+
+def test_label_is_first_text_field_unless_declared():
+    fields = [field(name="tang", type="integer"), field(name="ma"), field(name="ten")]
+    data = APP | {"entities": [entity(*fields), entity(*fields, name="b", label="ten")]}
+    data["entities"].append(entity(fields[0], name="c"))
+
+    labels = [item.label_field for item in Manifest.model_validate(data).entities]
+
+    assert labels == ["ma", "ten", "id"]
+
+
+@pytest.mark.parametrize(
+    ("allow", "rights"),
+    [
+        (["create"], {"create"}),
+        (["update"], {"read", "update"}),
+        (["delete"], {"read", "delete"}),
+    ],
+    ids=["chi-them", "sua-gom-xem", "xoa-gom-xem"],
+)
+def test_changing_a_row_needs_reading_it(allow, rights):
+    assert EntityAccess(roles=["thiet-bi.quan-ly"], allow=allow).rights == rights
+
+
+def test_app_with_entities_has_pages_without_ui_folder():
+    assert Manifest.model_validate(APP | {"entities": [entity()]}).has_pages is True
+    assert Manifest.model_validate(APP).has_pages is False
+
+
+def test_schema_describes_defaults_and_columns_of_core():
+    described = json.loads(schema_text())["$defs"]["EntityField"]["properties"]
+
+    assert str(TEXT_LENGTH) in described["max_length"]["description"]
+    assert str(LONG_TEXT_LENGTH) in described["max_length"]["description"]
+    assert described["type"]["enum"] == list(TYPES)
+    assert {"id", "owner", "owner_name", "created_at", "updated_at"} < set(SYSTEM_FIELDS)
