@@ -169,4 +169,4 @@ Mọi thay đổi của mô hình nằm trong một transaction. Mỗi lần đ�
 
 ## Dùng cùng file SQL
 
-Ứng dụng có `entities` vẫn dùng được các phần khác của bản khai báo. Các file trong thư mục `database` chạy sau khi mô hình đã được áp dụng, nên thêm được trigger, hàm và view cho các bảng của mô hình. File SQL không nên sửa cột, quy tắc và quyền do lõi tạo, vì lõi không biết các thay đổi này. View nên ghi rõ tên cột thay cho `SELECT *`, vì cột `search_text` được tạo lại khi các trường `text` thay đổi.
+Ứng dụng có `entities` vẫn dùng được các phần khác của bản khai báo. Các file trong thư mục `database` chạy sau khi mô hình đã được áp dụng, nên thêm được trigger, hàm và view cho các bảng của mô hình. File SQL không nên sửa cột, quy tắc và quyền do lõi tạo, vì lõi không biết các thay đổi này. View cần ghi rõ tên cột thay cho `SELECT *`. Lõi tạo lại cột `search_text` khi các trường `text` thay đổi, và việc này bị PostgreSQL từ chối khi có view đang dùng cột đó.
