@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { h } from "../../../shared/js/components/dom.js";
 import { link } from "../../../shared/js/components/link.js";
 import { tag } from "../../../shared/js/components/panel.js";
 import { moment } from "../../../shared/js/utils/format.js";
@@ -11,13 +12,18 @@ const NUMERIC = new Set(["integer", "number", "date", "datetime"]);
 
 export const isNumeric = (field) => NUMERIC.has(field.type);
 
-function reference(model, field, row) {
+function reference(model, field, row, detailed) {
   const target = model.entity(field.entity);
   const found = row[alias(field)];
-  return found ? link(target.path(found.id), target.nameOf(found)) : HIDDEN;
+  if (!found) {
+    return HIDDEN;
+  }
+  const place = link(target.path(found.id), target.nameOf(found));
+  const code = detailed ? target.codeOf(found) : null;
+  return code === null ? place : [place, h("span", { class: "code" }, String(code))];
 }
 
-export function shown(model, field, row) {
+export function shown(model, field, row, detailed = false) {
   const value = row[field.name];
   if (value === null || value === undefined) {
     return null;
@@ -37,7 +43,7 @@ export function shown(model, field, row) {
       return tag(choice?.title ?? value, choice?.color ?? "gray");
     }
     case "reference":
-      return reference(model, field, row);
+      return reference(model, field, row, detailed);
     default:
       return value;
   }

@@ -44,7 +44,7 @@ export function picker(target, id, start) {
   }
 
   function choose(row) {
-    chosen = row && { id: row.id, name: target.nameOf(row) };
+    chosen = row && { id: row.id, name: target.fullNameOf(row) };
     input.value = chosen?.name ?? "";
     close();
     input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -55,7 +55,12 @@ export function picker(target, id, start) {
     list.replaceChildren(
       ...(rows.length > 0
         ? rows.map((row, index) =>
-            h("li", { id: `${id}-${index}`, role: "option", "aria-selected": "false", onmousedown: (event) => pick(event, row) }, target.nameOf(row)),
+            h(
+              "li",
+              { id: `${id}-${index}`, role: "option", "aria-selected": "false", onmousedown: (event) => pick(event, row) },
+              target.nameOf(row),
+              target.codeOf(row) === null ? null : h("span", { class: "code" }, String(target.codeOf(row))),
+            ),
           )
         : [h("li", { class: "options-empty" }, "Không tìm thấy.")]),
     );

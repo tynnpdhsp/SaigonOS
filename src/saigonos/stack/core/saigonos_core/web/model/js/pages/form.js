@@ -67,7 +67,7 @@ async function startOf(model, field, query, signal) {
   }
   const target = model.entity(field.entity);
   const row = await rowOf(model, target, id, signal);
-  return { id: row.id, name: target.nameOf(row) };
+  return { id: row.id, name: target.fullNameOf(row) };
 }
 
 export async function newPage(context) {
@@ -95,7 +95,7 @@ export async function editPage(context) {
   }
   const controls = entity.fields.map((field) => {
     const found = field.entity && row[alias(field)];
-    const linked = row[field.name] === null || !field.entity ? null : { id: row[field.name], name: model.entity(field.entity).nameOf(found || { id: row[field.name] }) };
+    const linked = row[field.name] === null || !field.entity ? null : { id: row[field.name], name: model.entity(field.entity).fullNameOf(found || { id: row[field.name] }) };
     return control(model, field, row[field.name], linked);
   });
 

@@ -14,9 +14,8 @@ function linked(model, entity) {
     .filter((field) => field.entity && model.entity(field.entity).can("read"))
     .map((field) => {
       const target = model.entity(field.entity);
-      const columns = target.label === "id" ? "id" : `id,${target.label}`;
       const source = target === entity ? field.name : `${target.name}!${entity.name}_${field.name}_ref`;
-      return `${alias(field)}:${source}(${columns})`;
+      return `${alias(field)}:${source}(${target.naming})`;
     });
 }
 
@@ -59,9 +58,9 @@ export async function rowOf(model, entity, id, signal) {
 }
 
 export async function options(entity, typed, signal) {
-  const query = new URLSearchParams({ select: entity.label === "id" ? "id" : `id,${entity.label}`, limit: "20" });
+  const query = new URLSearchParams({ select: entity.naming, limit: "20" });
   typed.split(/\s+/).filter(Boolean).forEach((word) => query.append("search_text", `ilike.${pattern(word)}`));
-  query.set("order", `${entity.label}.asc`);
+  query.set("order", [...new Set([entity.label, entity.code, "id"].filter(Boolean))].join(","));
   return api(`${entity.name}?${query}`, { signal });
 }
 

@@ -115,7 +115,7 @@ Menu có một mục cho mỗi thực thể mà người dùng được xem ho�
 
 - Danh sách: 20 dòng mỗi trang, hiện trường `label` và tối đa 5 trường khác theo thứ tự khai báo. Bấm vào tên cột để sắp xếp. Danh sách lọc được theo 3 trường `choice` hoặc `boolean` đầu tiên và tìm được trong các trường `text`, gõ có dấu hay không dấu đều được.
 - Chi tiết: mọi trường của dòng, người tạo, thời điểm tạo và sửa, cùng các dòng của thực thể khác đang trỏ tới dòng này.
-- Thêm và sửa: mỗi trường có ô nhập theo kiểu của trường. Khi hai người cùng sửa một dòng, người lưu sau nhận thông báo và phải mở lại trang.
+- Thêm và sửa: mỗi trường có ô nhập theo kiểu của trường. Ô của trường `reference` tìm dòng theo các trường `text` và hiện kèm trường `unique` của dòng, ví dụ mã thiết bị. Khi hai người cùng sửa một dòng, người lưu sau nhận thông báo và phải mở lại trang.
 
 ![Chi tiết một phòng cùng các thiết bị trong phòng](../assets/entities/detail.png)
 

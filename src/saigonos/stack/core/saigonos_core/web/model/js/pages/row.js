@@ -19,7 +19,7 @@ function details(model, entity, row) {
   const short = entity.fields.filter((field) => field.type !== "long_text");
   const long = entity.fields.filter((field) => field.type === "long_text" && row[field.name]);
   return [
-    facts(short.map((field) => [field.title, shown(model, field, row) ?? h("span", { class: "muted" }, NOTHING)])),
+    facts(short.map((field) => [field.title, shown(model, field, row, true) ?? h("span", { class: "muted" }, NOTHING)])),
     long.map((field) => h("div", { class: "passage" }, h("h3", {}, field.title), h("p", {}, row[field.name]))),
     h("p", { class: "origin" }, `${row.owner_name ? `${row.owner_name} tạo` : "Tạo"} lúc ${moment(row.created_at)}, sửa lần cuối lúc ${moment(row.updated_at)}.`),
   ];

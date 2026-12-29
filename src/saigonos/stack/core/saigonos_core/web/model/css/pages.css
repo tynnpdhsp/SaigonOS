@@ -152,6 +152,20 @@ textarea.input {
   list-style: none;
 }
 
+.code {
+  margin-left: 10px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.facts .text-link {
+  margin-right: 10px;
+}
+
+.facts .code {
+  margin-left: 0;
+}
+
 .options li {
   padding: 5px 12px;
   border-radius: 4px;

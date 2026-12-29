@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 const NAME_LENGTH = 80;
+const CODES = new Set(["text", "integer"]);
 
 function shortened(text) {
   const [first] = text.split("\n");
@@ -11,6 +12,8 @@ class Entity {
     Object.assign(this, data);
     this.person = person;
     this.rules = data.access.filter((rule) => rule.roles.some((role) => person.roles.has(role)));
+    this.code = data.fields.find((field) => field.unique && field.name !== data.label && CODES.has(field.type))?.name;
+    this.naming = [...new Set(["id", data.label, this.code].filter(Boolean))].join(",");
   }
 
   can(right, row = null) {
@@ -30,6 +33,15 @@ class Entity {
   nameOf(row) {
     const name = this.label === "id" ? null : row[this.label];
     return name ? shortened(name) : `${this.title} số ${row.id}`;
+  }
+
+  codeOf(row) {
+    return this.code ? (row[this.code] ?? null) : null;
+  }
+
+  fullNameOf(row) {
+    const code = this.codeOf(row);
+    return code === null ? this.nameOf(row) : `${this.nameOf(row)} (${code})`;
   }
 
   mention(row) {
