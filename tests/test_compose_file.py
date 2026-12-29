@@ -142,6 +142,7 @@ def test_installer_has_no_port_no_privileges_and_writes_only_apps_folder():
     assert 'security_opt: ["no-new-privileges:true"]' in installer
     assert "user: ${SAIGONOS_OWNER:?}" in installer
     assert block("installer", "volumes") == ["- ./apps:/apps", "- ./backups:/backups:ro"]
+    assert block("installer", "tmpfs") == ["- /tmp"]
     assert [name for name, lines in services().items() if "- ./apps:/apps" in lines] == [
         "installer"
     ]

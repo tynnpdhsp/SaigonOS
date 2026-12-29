@@ -8,6 +8,7 @@ from collections.abc import Callable
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from tempfile import gettempdir
 from typing import Any, NamedTuple
 from uuid import UUID
 
@@ -30,7 +31,7 @@ LONGEST_WAIT = timedelta(minutes=10)
 BACKUPS = Path("/backups")
 BACKUPS_SHOWN = 20
 WORK = ".packages"
-ALIVE = Path("/run/installer/alive")
+ALIVE = Path(gettempdir()) / "installer"
 
 BREAK = """
 UPDATE core.app_jobs SET status = 'failed', finished_at = now(), lines = lines || $1::text
