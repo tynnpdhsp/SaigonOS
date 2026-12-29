@@ -150,6 +150,11 @@ textarea {
   color: var(--primary);
 }
 
+.menu-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .menu-item svg {
   flex-shrink: 0;
   width: 18px;
