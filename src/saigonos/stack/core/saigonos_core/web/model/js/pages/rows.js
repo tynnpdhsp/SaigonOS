@@ -53,7 +53,7 @@ function choiceFilter(field, filters, open) {
     "select",
     { class: "input", "aria-label": field.title, onchange: () => open(input.value) },
     h("option", { value: "" }, `${field.title}: tất cả`),
-    choices.map((choice) => h("option", { value: choice.value, selected: choice.value === current }, `${field.title}: ${inner(choice.title)}`)),
+    choices.map((choice) => h("option", { value: choice.value, selected: choice.value === current }, `${field.title}: ${choice.title}`)),
   );
   return input;
 }

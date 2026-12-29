@@ -107,8 +107,11 @@ export function picker(target, id, start) {
   input.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       close();
-    } else if (event.key === "Enter" && !list.hidden && shown[active]) {
-      pick(event, shown[active]);
+    } else if (event.key === "Enter" && !list.hidden) {
+      event.preventDefault();
+      if (shown[active]) {
+        choose(shown[active]);
+      }
     } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && !list.hidden && shown.length > 0) {
       event.preventDefault();
       const step = event.key === "ArrowDown" ? 1 : -1;

@@ -100,7 +100,7 @@ export async function editPage(context) {
   });
 
   async function store(values) {
-    const changed = Object.entries(values).filter(([key, value]) => !same(value, row[key]));
+    const changed = Object.entries(values).filter(([name, value]) => !same(entity.field(name), value, row[name]));
     if (changed.length > 0) {
       await updateRow(entity, row, Object.fromEntries(changed));
     }
@@ -110,12 +110,9 @@ export async function editPage(context) {
   return formPage(context, { controls, title: `Sửa ${entity.mention(row)}`, back: [entity.path(id), entity.nameOf(row)], store });
 }
 
-function same(typed, stored) {
-  if (typed === stored) {
-    return true;
-  }
-  const times = typeof typed === "string" && typeof stored === "string" && typed.includes("T") && stored.includes("T");
-  return times && toMinute(typed) === toMinute(stored);
-}
-
 const toMinute = (value) => Math.floor(new Date(value).getTime() / 60_000);
+
+function same(field, typed, stored) {
+  const timed = field.type === "datetime" && typed && stored;
+  return timed ? toMinute(typed) === toMinute(stored) : typed === stored;
+}

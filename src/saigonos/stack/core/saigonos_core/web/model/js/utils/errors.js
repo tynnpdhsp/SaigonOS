@@ -36,7 +36,8 @@ export function explained(error, model, entity) {
     return field ? { field, text: NEEDED } : { field: null, text: error.message };
   }
   if (code === "23503" || code === "23505" || code === "23514") {
-    const rule = ruleOf(model, RULE.exec(message)?.[1]);
+    const [, name] = RULE.exec(message) ?? [];
+    const rule = ruleOf(model, name);
     if (code === "23503" && message.startsWith("update or delete")) {
       const place = rule ? `${rule.entity.title}` : null;
       return { field: null, text: place ? `Dữ liệu này đang được dùng ở phần ${inner(place)} nên chưa xóa được.` : IN_USE };
@@ -44,6 +45,7 @@ export function explained(error, model, entity) {
     if (rule && rule.entity === entity) {
       return { field: rule.field, text: MESSAGES[rule.kind] };
     }
+    return { field: null, text: `Dữ liệu không đạt quy tắc ${name} của ứng dụng.` };
   }
   return { field: null, text: error.message };
 }

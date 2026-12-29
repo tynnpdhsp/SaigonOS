@@ -31,7 +31,8 @@ function orderOf(model, entity, sort) {
   if (!field) {
     return "id.desc";
   }
-  const column = field.entity ? `${alias(field)}(${model.entity(field.entity).label})` : name;
+  const target = field.entity && model.entity(field.entity);
+  const column = target?.can("read") ? `${alias(field)}(${target.label})` : name;
   return `${column}.${sort.startsWith("-") ? "desc" : "asc"}.nullslast,id.desc`;
 }
 
