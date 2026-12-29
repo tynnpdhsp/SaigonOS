@@ -135,8 +135,10 @@ def column_of(field: EntityField) -> str:
 
 def search_column(entity: Entity) -> str:
     texts = [quoted(field.name) for field in entity.fields if field.type == "text"]
-    joined = " || ' ' || ".join(f"coalesce({name}, '')" for name in texts) or "''"
-    folded = f"translate(lower(normalize({joined}, NFC)), {text(ACCENTED)}, {text(PLAIN)})"
+    folded = "''::text"
+    if texts:
+        joined = " || ' ' || ".join(f"coalesce({name}, '')" for name in texts)
+        folded = f"translate(lower(normalize({joined}, NFC)), {text(ACCENTED)}, {text(PLAIN)})"
     return f"{SEARCH_FIELD} text GENERATED ALWAYS AS ({folded}) VIRTUAL"
 
 

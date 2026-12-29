@@ -289,3 +289,9 @@ def test_stored_model_survives_json():
 def test_search_folds_every_accented_letter():
     assert len(ACCENTED) == len(PLAIN) == 67
     assert set(PLAIN) == set("aeiouyd")
+
+
+def test_table_without_text_has_empty_search_column():
+    [create, *_] = change([], [entity(field("ky", type="date"))]).statements
+
+    assert "search_text text GENERATED ALWAYS AS (''::text) VIRTUAL" in create
