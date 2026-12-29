@@ -77,7 +77,7 @@ local REFERENCES = {
 local OPERATON = "operaton"
 local GRAFANA = "grafana"
 local CONSOLE = "console"
-local MANAGEMENT = "realm-management"
+local ADMIN_API_SCOPE = "kc-admin-api"
 local MONITORING = "monitoring"
 local PROFILE = "saigonos.profile"
 local OPERATON_FLOW = "saigonos operaton"
@@ -570,7 +570,7 @@ local ADMIN_CLIENTS = {
         description = "Console quản trị của lõi",
         settings = console_settings,
         realm_roles = { "authenticated", "admin" },
-        management_roles = { "query-users", "view-users", "manage-users", "view-realm" },
+        client_scope = ADMIN_API_SCOPE,
     },
 }
 
@@ -695,7 +695,7 @@ local function setup_flow()
     return flow_id, true
 end
 
-local function setup_roles(path, wanted, find_role)
+local function setup_roles(path, wanted)
     local missing, extra, names = {}, {}, {}
     for _, name in ipairs(wanted) do
         names[name] = true
@@ -708,7 +708,7 @@ local function setup_roles(path, wanted, find_role)
         end
     end
     for name in pairs(names) do
-        table.insert(missing, find_role(name))
+        table.insert(missing, call("GET", REALM .. "/roles/" .. name))
     end
     if #extra > 0 then
         call("DELETE", path, extra)
@@ -719,20 +719,18 @@ local function setup_roles(path, wanted, find_role)
     return #extra + #missing > 0
 end
 
-local function setup_scope(spec)
+local function setup_token(spec)
     if not spec.realm_roles then
         return false
     end
-    local path = REALM .. "/clients/" .. find_client(spec.client_id).id .. "/scope-mappings/"
-    local management = find_client(MANAGEMENT).id
-    local changed = setup_roles(path .. "realm", spec.realm_roles, function(name)
-        return call("GET", REALM .. "/roles/" .. name)
-    end)
-    changed = setup_roles(path .. "clients/" .. management, spec.management_roles, function(name)
-        return call("GET", REALM .. "/clients/" .. management .. "/roles/" .. name)
-    end) or changed
+    local path = REALM .. "/clients/" .. find_client(spec.client_id).id
+    local changed = setup_roles(path .. "/scope-mappings/realm", spec.realm_roles)
+    if not find(call("GET", path .. "/default-client-scopes"), spec.client_scope) then
+        call("PUT", path .. "/default-client-scopes/" .. find_scope(spec.client_scope).id)
+        changed = true
+    end
     if changed then
-        print("Đã đặt các role trong access token của client " .. spec.client_id)
+        print("Đã đặt role và client scope trong access token của client " .. spec.client_id)
     end
     return changed
 end
@@ -795,7 +793,7 @@ local function setup_admin_clients()
             changed = remove_client(spec) or changed
         else
             changed = setup_client(spec, flow_id, rebuilt) or changed
-            changed = setup_scope(spec) or changed
+            changed = setup_token(spec) or changed
         end
     end
     return changed

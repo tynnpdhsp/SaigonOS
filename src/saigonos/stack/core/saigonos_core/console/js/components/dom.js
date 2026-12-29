@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: Apache-2.0
+const SVG = "http://www.w3.org/2000/svg";
+const ICONS = {
+  apps: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  users:
+    '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 3-5.5 6.5-5.5s6.5 1.9 6.5 5.5"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18 14.9c2.2.7 3.5 2.4 3.5 5.1"/>',
+  system:
+    '<rect x="3" y="4" width="18" height="7" rx="1"/><rect x="3" y="13" width="18" height="7" rx="1"/><line x1="7" y1="7.5" x2="7.01" y2="7.5"/><line x1="7" y1="16.5" x2="7.01" y2="16.5"/>',
+  account: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+  settings:
+    '<path d="M10.50 4.96 L10.83 2.47 L13.17 2.47 L13.50 4.96 L15.92 5.96 L17.91 4.44 L19.56 6.09 L18.04 8.08 L19.04 10.50 L21.53 10.83 L21.53 13.17 L19.04 13.50 L18.04 15.92 L19.56 17.91 L17.91 19.56 L15.92 18.04 L13.50 19.04 L13.17 21.53 L10.83 21.53 L10.50 19.04 L8.08 18.04 L6.09 19.56 L4.44 17.91 L5.96 15.92 L4.96 13.50 L2.47 13.17 L2.47 10.83 L4.96 10.50 L5.96 8.08 L4.44 6.09 L6.09 4.44 L8.08 5.96 Z"/><circle cx="12" cy="12" r="3"/>',
+  logout: '<path d="M14 4h5v16h-5"/><polyline points="10 8 6 12 10 16"/><line x1="6" y1="12" x2="15" y2="12"/>',
+  plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  open: '<path d="M14 4h6v6"/><line x1="20" y1="4" x2="11" y2="13"/><path d="M18 14v6H4V6h6"/>',
+  back: '<polyline points="15 6 9 12 15 18"/>',
+  down: '<polyline points="6 9 12 15 18 9"/>',
+  close: '<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>',
+  menu: '<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>',
+};
+
+export function h(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === undefined || value === null || value === false) {
+      continue;
+    }
+    if (key === "class") {
+      node.className = value;
+    } else if (key.startsWith("on")) {
+      node.addEventListener(key.slice(2), value);
+    } else {
+      node.setAttribute(key, value === true ? "" : value);
+    }
+  }
+  node.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false));
+  return node;
+}
+
+export function icon(name) {
+  const node = document.createElementNS(SVG, "svg");
+  node.setAttribute("viewBox", "0 0 24 24");
+  node.setAttribute("aria-hidden", "true");
+  node.innerHTML = ICONS[name];
+  return node;
+}
