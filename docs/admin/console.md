@@ -17,6 +17,8 @@ Console tuân theo [luật truy cập của trang quản trị](access-rules.md#
 2. Xem kế hoạch. Kế hoạch ghi phiên bản đang dùng và phiên bản mới, các file SQL sẽ chạy, role, quy trình và các lỗi của gói. Gói có lỗi thì không cài đặt được.
 3. Bấm Cài đặt ứng dụng hoặc Cập nhật ứng dụng. Trang hiện từng bước đã làm. Khi cài đặt lỗi, hệ thống giữ bản đang dùng trước đó.
 
+![Kế hoạch cài đặt ứng dụng mẫu phong-may](../assets/console/console-plan.png)
+
 Để cập nhật một ứng dụng, tải lên gói của phiên bản mới theo cùng các bước. Ứng dụng có dùng [service bên ngoài](../apps/external-services.md) cần khóa trong file `.env`. Kế hoạch ghi tên các khóa mới. Khóa được thêm trên máy chủ, rồi chạy lại `saigonos up`.
 
 Kết quả giống khi [cài đặt bằng lệnh trên máy chủ](../apps/manifest.md#cài-đặt-ứng-dụng). Hai cách dùng chung được với nhau.
@@ -34,6 +36,8 @@ Trang Người dùng tìm người dùng theo tên, email hoặc tên đăng nh�
 Console chỉ gán các role của ứng dụng. Việc tạo tài khoản, đặt lại mật khẩu và gán role `admin` được thực hiện trong Admin Console của Keycloak. Nút Tạo tài khoản ở Keycloak mở trang này.
 
 ## Trạng thái hệ thống
+
+![Trang Hệ thống của console](../assets/console/console-system.png)
 
 Trang Hệ thống có các thông tin sau:
 
