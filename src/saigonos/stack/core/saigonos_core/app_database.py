@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from fnmatch import fnmatchcase
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import asyncpg
 
@@ -27,6 +27,7 @@ LAKE = "SELECT core.apply_lake($1, $2::jsonb, $3::jsonb)"
 WAS_REMOVED = "SELECT removed_at IS NOT NULL FROM core.apps WHERE name = $1"
 INSTALLED = "SELECT name FROM core.apps WHERE applied_at IS NOT NULL ORDER BY name"
 KNOWN = "SELECT EXISTS (SELECT FROM core.apps WHERE name = $1)"
+STATE = "SELECT version, manifest, removed_at IS NOT NULL AS removed FROM core.apps WHERE name = $1"
 REMOVE = "SELECT core.remove_app($1)"
 PURGE = "SELECT core.purge_app($1)"
 CONNECT_TIMEOUT = 10
@@ -55,6 +56,14 @@ class SqlFile(NamedTuple):
     text: str
 
 
+class AppState(NamedTuple):
+    version: str | None
+    removed: bool
+    roles: frozenset[str]
+    keys: frozenset[str]
+    applied: dict[str, str]
+
+
 def schema_of(app: str) -> str:
     return app.replace("-", "_")
 
@@ -73,6 +82,13 @@ def sql_files(folder: Path, manifest: Manifest) -> list[SqlFile]:
             raise ApplyError(f"File {entry.name} phải được lưu bằng bảng mã UTF-8.") from None
         files.append(SqlFile(entry.name, hashlib.sha256(content).hexdigest(), text))
     return files
+
+
+def changed_file(name: str) -> str:
+    return (
+        f"File {name} đã được chạy trước đó nhưng nội dung đã thay đổi. "
+        "Mỗi thay đổi của cơ sở dữ liệu cần được viết thành một file SQL mới."
+    )
 
 
 def new_password() -> str:
@@ -188,10 +204,7 @@ async def apply_database(
         applied = dict(await admin.fetch(APPLIED, app))
         for file in files:
             if applied.get(file.name, file.checksum) != file.checksum:
-                raise ApplyError(
-                    f"File {file.name} đã được chạy trước đó nhưng nội dung đã thay đổi. "
-                    "Mỗi thay đổi của cơ sở dữ liệu cần được viết thành một file SQL mới."
-                )
+                raise ApplyError(changed_file(file.name))
         pending = [file for file in files if file.name not in applied]
         if pending:
             await run_files(admin, app, pending, say)
@@ -214,6 +227,27 @@ async def apply_database(
 async def installed_apps() -> list[str]:
     async with admin_connection() as admin:
         return [row["name"] for row in await admin.fetch(INSTALLED)]
+
+
+def declared(manifest: dict[str, Any], field: str, key: str) -> frozenset[str]:
+    items = manifest.get(field) or []
+    return frozenset(item[key] for item in items if item.get(key) is not None)
+
+
+async def app_state(app: str) -> AppState | None:
+    async with admin_connection() as admin:
+        row = await admin.fetchrow(STATE, app)
+        if row is None:
+            return None
+        applied = dict(await admin.fetch(APPLIED, app))
+    manifest = json.loads(row["manifest"] or "{}")
+    return AppState(
+        row["version"],
+        row["removed"],
+        declared(manifest, "roles", "name"),
+        declared(manifest, "services", "key"),
+        applied,
+    )
 
 
 async def known_app(app: str) -> bool:
