@@ -10,6 +10,7 @@ from saigonos_core.entities import (
     FIELD_LENGTH,
     FIELDS,
     LONG_TEXT_LENGTH,
+    LONGEST_UNIQUE,
     SYSTEM_FIELDS,
     TEXT_LENGTH,
     TYPES,
@@ -84,6 +85,14 @@ def test_every_type_takes_its_options(problems, found):
             field(name="search_text"),
             f'{FIELD}: Lõi đã tạo sẵn trường "search_text". Hãy đặt tên khác.',
         ),
+        (
+            field(name="order"),
+            f'{FIELD}: Tên "order" trùng tham số của API. Hãy đặt tên khác.',
+        ),
+        (
+            field(unique=True, max_length=LONGEST_UNIQUE + 1),
+            f"{FIELD}: Trường unique có max_length tối đa {LONGEST_UNIQUE}.",
+        ),
         (field(min=1), f"{FIELD}: Kiểu text không dùng được min."),
         (field(type="boolean", unique=True), f"{FIELD}: Kiểu boolean không dùng được unique."),
         (field(type="choice"), f"{FIELD}: Kiểu choice cần có choices."),
@@ -115,6 +124,8 @@ def test_every_type_takes_its_options(problems, found):
         "goi-y-trong",
         "kieu-la",
         "ten-cot-co-san",
+        "ten-trung-tham-so",
+        "unique-qua-dai",
         "min-cua-text",
         "unique-cua-boolean",
         "choice-thieu-lua-chon",
@@ -137,7 +148,9 @@ def test_each_invalid_field_has_its_own_message(problems, found, expected):
         (field(default=" a"), "Giá trị mặc định phải là một chuỗi không trống, "),
         (field(default="abc", max_length=2), "Giá trị mặc định dài tối đa 2 ký tự."),
         (field(type="integer", default=1.5), "Giá trị mặc định phải là một số nguyên."),
+        (field(type="integer", default=2**63), "Giá trị mặc định phải là một số nguyên."),
         (field(type="integer", default=True), "Giá trị mặc định phải là một số."),
+        (field(type="number", default=float("nan")), "Giá trị mặc định phải là một số."),
         (field(type="number", default=9, max=5), "Giá trị mặc định nằm ngoài khoảng từ min "),
         (field(type="boolean", default="co"), "Giá trị mặc định phải là true hoặc false."),
         (field(type="date", default="30/12/2026"), "Giá trị mặc định phải có dạng 2026-12-30."),
@@ -150,7 +163,9 @@ def test_each_invalid_field_has_its_own_message(problems, found, expected):
         "khoang-trang-o-dau",
         "dai-qua",
         "so-le-cho-integer",
+        "integer-qua-lon",
         "true-cho-integer",
+        "nan",
         "ngoai-khoang",
         "chu-cho-boolean",
         "ngay-sai-dang",
@@ -163,6 +178,13 @@ def test_default_must_fit_type(problems, found, expected):
     [message] = problems(entity(found))
 
     assert message.startswith(f"{FIELD}: {expected}")
+
+
+@pytest.mark.parametrize("bound", ["min", "max"])
+def test_bound_must_be_finite(problems, bound):
+    [message] = problems(entity(field(type="number", **{bound: float("inf")})))
+
+    assert message.startswith(f"{FIELD}.{bound}")
 
 
 def test_names_are_declared_once_and_label_is_a_field(problems):

@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 import math
-import re
 from collections.abc import Iterable
 from datetime import date, datetime
 from typing import Annotated, Any, Literal, Self
@@ -19,8 +18,20 @@ HINT_LENGTH = 200
 TEXT_LENGTH = 200
 LONG_TEXT_LENGTH = 5000
 LONGEST_TEXT = 100_000
+LONGEST_UNIQUE = 500
 SEARCH_FIELD = "search_text"
 SYSTEM_FIELDS = ("id", "owner", "owner_name", "created_at", "updated_at", SEARCH_FIELD)
+QUERY_WORDS = (
+    "select",
+    "order",
+    "limit",
+    "offset",
+    "columns",
+    "on_conflict",
+    "and",
+    "or",
+    "not",
+)
 TYPES = {
     "text": "một dòng chữ",
     "long_text": "đoạn văn bản",
@@ -52,7 +63,6 @@ OPTIONS = {
 }
 NEEDED = {"choice": "choices", "reference": "entity"}
 LABELS = ("text", "long_text")
-WHOLE = re.compile(r"-?(?:0|[1-9][0-9]*)")
 LARGEST_WHOLE = 2**63 - 1
 
 NAME_RULE = (
@@ -91,6 +101,8 @@ ENTITY_ERRORS = frozenset(
         "field_default",
         "field_range",
         "field_reserved",
+        "field_query_word",
+        "field_unique_length",
         "duplicate_field",
         "duplicate_choice",
         "duplicate_entity",
@@ -115,6 +127,7 @@ FieldType = Literal[
 Right = Literal["read", "create", "update", "delete"]
 Color = Literal["gray", "blue", "green", "gold", "red"]
 Title = Annotated[str, Field(pattern=TEXT_PATTERN, max_length=TITLE_LENGTH)]
+Number = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 EntityName = Annotated[str, Field(pattern=SQL_NAME_PATTERN, max_length=ENTITY_LENGTH)]
 FieldName = Annotated[str, Field(pattern=SQL_NAME_PATTERN, max_length=FIELD_LENGTH)]
 
@@ -137,7 +150,9 @@ def default_problem(field: "EntityField") -> str | None:
     if kind in ("integer", "number"):
         if isinstance(value, bool) or not isinstance(value, int | float):
             return "Giá trị mặc định phải là một số."
-        if not math.isfinite(value) or (kind == "integer" and value != int(value)):
+        if not math.isfinite(value):
+            return "Giá trị mặc định phải là một số."
+        if kind == "integer" and (value != int(value) or abs(value) > LARGEST_WHOLE):
             return "Giá trị mặc định phải là một số nguyên."
         if (field.min is not None and value < field.min) or (
             field.max is not None and value > field.max
@@ -187,8 +202,8 @@ class EntityField(BaseModel):
             f"{LONG_TEXT_LENGTH} với long_text."
         ),
     )
-    min: int | float | None = Field(None, description="Giá trị nhỏ nhất của integer, number.")
-    max: int | float | None = Field(None, description="Giá trị lớn nhất của integer, number.")
+    min: Number | None = Field(None, description="Giá trị nhỏ nhất của integer, number.")
+    max: Number | None = Field(None, description="Giá trị lớn nhất của integer, number.")
     choices: list[Choice] | None = Field(
         None, min_length=1, max_length=CHOICES, description="Các lựa chọn của kiểu choice."
     )
@@ -216,6 +231,12 @@ class EntityField(BaseModel):
                 'Lõi đã tạo sẵn trường "{name}". Hãy đặt tên khác.',
                 {"name": self.name},
             )
+        if self.name in QUERY_WORDS:
+            raise PydanticCustomError(
+                "field_query_word",
+                'Tên "{name}" trùng tham số của API. Hãy đặt tên khác.',
+                {"name": self.name},
+            )
         for option, types in OPTIONS.items():
             value = getattr(self, option)
             if value is not None and value is not False and self.type not in types:
@@ -230,6 +251,12 @@ class EntityField(BaseModel):
                 "field_option_missing",
                 "Kiểu {type} cần có {option}.",
                 {"type": self.type, "option": needed},
+            )
+        if self.unique and self.type == "text" and self.longest > LONGEST_UNIQUE:
+            raise PydanticCustomError(
+                "field_unique_length",
+                "Trường unique có max_length tối đa {longest}.",
+                {"longest": LONGEST_UNIQUE},
             )
         if self.min is not None and self.max is not None and self.min > self.max:
             raise PydanticCustomError("field_range", "Giá trị min phải nhỏ hơn hoặc bằng max.")

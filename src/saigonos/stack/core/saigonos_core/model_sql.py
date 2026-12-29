@@ -71,7 +71,7 @@ def text(value: str) -> str:
 
 
 def decimal(value: int | float) -> str:
-    return format(Decimal(str(value)), "f")
+    return format(Decimal(str(value)).normalize(), "f")
 
 
 def literal(field: EntityField) -> str | None:

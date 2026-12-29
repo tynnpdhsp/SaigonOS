@@ -347,9 +347,6 @@
         "min": {
           "anyOf": [
             {
-              "type": "integer"
-            },
-            {
               "type": "number"
             },
             {
@@ -361,9 +358,6 @@
         },
         "max": {
           "anyOf": [
-            {
-              "type": "integer"
-            },
             {
               "type": "number"
             },
