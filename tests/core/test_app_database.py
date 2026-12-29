@@ -16,10 +16,12 @@ from saigonos_core.app_database import (
     KNOWN,
     LAKE,
     LOCK,
+    MODEL,
     OPEN_LOGIN,
     PREPARE,
     PURGE,
     RECORD,
+    RECORD_MODEL,
     REMOVE,
     RUN,
     SEARCH,
@@ -166,6 +168,7 @@ def test_new_files_run_in_name_order_with_role_of_app(server, folder):
         ("postgres", WAS_REMOVED, "ghi-chu"),
         ("postgres", PREPARE, "ghi-chu"),
         ("postgres", APPLIED, "ghi-chu"),
+        ("postgres", MODEL, "ghi-chu"),
         ("postgres", OPEN_LOGIN, "ghi-chu", password),
         ("ghi_chu", "begin"),
         ("ghi_chu", RUN, FIRST),
@@ -222,6 +225,7 @@ def test_app_without_new_file_never_opens_login(server, folder):
         WAS_REMOVED,
         PREPARE,
         APPLIED,
+        MODEL,
         SEARCH,
         LAKE,
         FINISH,
@@ -241,11 +245,90 @@ def test_app_without_database_folder_runs_no_file(server, folder):
         WAS_REMOVED,
         PREPARE,
         APPLIED,
+        MODEL,
         SEARCH,
         LAKE,
         FINISH,
         "close",
     ]
+
+
+MODELED = DATA | {
+    "entities": [
+        {
+            "name": "nhan",
+            "title": "Nhãn",
+            "fields": [{"name": "ten", "title": "Tên", "unique": True}],
+            "access": [{"roles": ["ghi-chu.nguoi-dung"], "allow": ["read", "create"]}],
+        }
+    ]
+}
+
+
+def test_model_is_built_before_files_in_one_transaction_with_its_record(server, folder):
+    _, said = apply(folder, MODELED)
+
+    run, secure, record = [event for event in server.events if event[0] == "ghi_chu"][1:4]
+    assert run[1] == RUN
+    assert run[2].startswith('CREATE TABLE "nhan" (')
+    assert run[2].endswith('GRANT INSERT ("ten") ON "nhan" TO "ghi_chu_user";')
+    assert secure == ("ghi_chu", SECURE)
+    assert record[1] == RECORD_MODEL
+    assert json.loads(record[2]) == [{"entity": MODELED["entities"][0]}]
+    assert server.queries("ghi_chu") == [
+        *("begin", RUN, SECURE, RECORD_MODEL, "commit"),
+        *("begin", RUN, SECURE, RECORD, "commit") * 2,
+        "close",
+    ]
+    assert said[1:3] == ["Thêm bảng nhan (Nhãn) có 1 trường.", "Đã chạy file 0001_notes.sql."]
+
+
+def test_unchanged_model_never_opens_login(server, folder):
+    server.answers[APPLIED] = [
+        ("0001_notes.sql", checksum(FIRST)),
+        ("0002_tags.sql", checksum(SECOND)),
+    ]
+    server.answers[MODEL] = json.dumps([{"entity": MODELED["entities"][0]}])
+
+    apply(folder, MODELED)
+
+    assert OPEN_LOGIN not in server.queries("postgres")
+    assert server.events[-2][-1] is False
+
+
+def test_model_that_cannot_change_stops_before_any_file_runs(server, folder):
+    old = MODELED["entities"][0] | {"fields": [{"name": "ten", "title": "Tên", "type": "integer"}]}
+    server.answers[MODEL] = json.dumps([{"entity": old}])
+
+    assert failure_of(folder, MODELED) == (
+        "Trường ten của bảng nhan đang có kiểu integer, không đổi được sang text. "
+        "Hãy thêm một trường mới."
+    )
+    assert OPEN_LOGIN not in server.queries("postgres")
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (
+            postgres_error("23505", "could not create unique index", n="nhan_ten_unique", t="nhan"),
+            "dữ liệu đang có trong bảng nhan không đạt quy tắc nhan_ten_unique.",
+        ),
+        (
+            postgres_error("42P07", 'relation "nhan" already exists'),
+            'relation "nhan" already exists.',
+        ),
+    ],
+    ids=["trai-du-lieu-cu", "bang-da-co"],
+)
+def test_failing_model_rolls_back_and_explains_reason(server, folder, error, reason):
+    server.failures[SECURE,] = error
+
+    assert failure_of(folder, MODELED) == (
+        f"Không đổi được mô hình dữ liệu: {reason} Mọi thay đổi của mô hình đã được hủy."
+    )
+    assert server.queries("ghi_chu") == ["begin", RUN, SECURE, "rollback", "close"]
+    assert server.queries("postgres")[-2:] == [CLOSE_LOGIN, "close"]
 
 
 def test_changed_file_stops_before_any_file_runs(server, folder):
@@ -550,8 +633,9 @@ def test_remove_database_without_change_says_nothing(server):
     [
         postgres_error("42883", "function core.remove_app(unknown) does not exist"),
         postgres_error("42703", 'column "removed_at" does not exist'),
+        postgres_error("42P01", 'relation "core.app_models" does not exist'),
     ],
-    ids=["thieu-ham", "thieu-cot"],
+    ids=["thieu-ham", "thieu-cot", "thieu-bang"],
 )
 def test_database_of_older_version_asks_to_update(server, folder, error):
     server.failures[REMOVE, "ghi-chu"] = error

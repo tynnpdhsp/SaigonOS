@@ -5,6 +5,7 @@ import pytest
 
 from saigonos_core.app_database import AppState
 from saigonos_core.manifest import Manifest
+from saigonos_core.model_sql import STORED
 from saigonos_core.plans import PlannedRole, plan_of
 
 SQL = "CREATE TABLE don (id bigint);\n"
@@ -48,6 +49,7 @@ def state(**changes):
         "roles": frozenset({"don-tu.can-bo"}),
         "keys": frozenset({"DON_TU_AI_KEY"}),
         "applied": {"0001_don.sql": hashlib.sha256(SQL.encode()).hexdigest()},
+        "model": [],
     }
     return AppState(**(values | changes))
 
@@ -99,3 +101,40 @@ def test_app_without_folders_has_short_plan(tmp_path):
     plan = plan_of(Manifest.model_validate(data), tmp_path, None)
 
     assert (plan.sql, plan.processes, plan.warnings, plan.ui) == ([], [], [], False)
+
+
+ENTITY = {
+    "name": "loai_don",
+    "title": "Loại đơn",
+    "fields": [{"name": "ten", "title": "Tên"}, {"name": "ghi_chu", "title": "Ghi chú"}],
+    "access": [{"roles": ["don-tu.can-bo"], "allow": ["read"]}],
+}
+
+
+def test_plan_lists_changes_of_model(folder):
+    data = {key: DATA[key] for key in ("name", "title", "version", "roles")}
+    new = Manifest.model_validate(data | {"entities": [ENTITY]})
+    kept = STORED.validate_python([{"entity": ENTITY}])
+    dropped = Manifest.model_validate(
+        data | {"entities": [ENTITY | {"fields": ENTITY["fields"][:1]}]}
+    )
+
+    added = plan_of(new, folder, None)
+
+    assert (added.model, added.ui) == (["Thêm bảng loai_don (Loại đơn) có 2 trường."], True)
+    assert plan_of(new, folder, state(model=kept)).model == []
+    assert plan_of(dropped, folder, state(model=kept)).model == [
+        "Ẩn trường ghi_chu của bảng loai_don khỏi API, dữ liệu được giữ lại."
+    ]
+
+
+def test_plan_refuses_model_that_cannot_change(folder):
+    fields = [ENTITY["fields"][0], {"name": "ghi_chu", "title": "Ghi chú", "type": "date"}]
+    manifest = Manifest.model_validate(DATA | {"entities": [ENTITY | {"fields": fields}]})
+
+    plan = plan_of(manifest, folder, state(model=STORED.validate_python([{"entity": ENTITY}])))
+
+    assert plan.problems == [
+        "Trường ghi_chu của bảng loai_don đang có kiểu text, không đổi được sang date. "
+        "Hãy thêm một trường mới."
+    ]
