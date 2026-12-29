@@ -206,7 +206,7 @@
             }
           ],
           "default": null,
-          "description": "Trường dùng làm tên của mỗi dòng, khi thực thể khác trỏ tới. Mặc định là trường text đầu tiên."
+          "description": "Trường kiểu text hoặc long_text dùng làm tên của mỗi dòng. Mặc định là trường text đầu tiên, sau đó tới long_text."
         },
         "fields": {
           "description": "Các trường của thực thể.",

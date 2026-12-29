@@ -15,7 +15,8 @@ function linked(model, entity) {
     .map((field) => {
       const target = model.entity(field.entity);
       const columns = target.label === "id" ? "id" : `id,${target.label}`;
-      return `${alias(field)}:${target.name}!${entity.name}_${field.name}_ref(${columns})`;
+      const source = target === entity ? field.name : `${target.name}!${entity.name}_${field.name}_ref`;
+      return `${alias(field)}:${source}(${columns})`;
     });
 }
 

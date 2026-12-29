@@ -1,4 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
+const NAME_LENGTH = 80;
+
+function shortened(text) {
+  const [first] = text.split("\n");
+  return first.length > NAME_LENGTH || first !== text ? `${first.slice(0, NAME_LENGTH).trimEnd()}…` : text;
+}
+
 class Entity {
   constructor(data, person) {
     Object.assign(this, data);
@@ -21,7 +28,13 @@ class Entity {
   }
 
   nameOf(row) {
-    return row[this.label] === undefined || this.label === "id" ? `${this.title} số ${row.id}` : (row[this.label] ?? `Số ${row.id}`);
+    const name = this.label === "id" ? null : row[this.label];
+    return name ? shortened(name) : `${this.title} số ${row.id}`;
+  }
+
+  mention(row) {
+    const name = this.nameOf(row);
+    return name === `${this.title} số ${row.id}` ? inner(name) : name;
   }
 }
 
@@ -39,7 +52,11 @@ export class Model {
   links(target) {
     return this.entities
       .filter((entity) => entity.can("read"))
-      .flatMap((entity) => entity.fields.filter((field) => field.entity === target.name).map((field) => ({ entity, field })));
+      .flatMap((entity) => {
+        const fields = entity.fields.filter((field) => field.entity === target.name);
+        const plain = fields.length === 1 && entity !== target;
+        return fields.map((field) => ({ entity, field, title: plain ? entity.title : `${entity.title} theo ${inner(field.title)}` }));
+      });
   }
 }
 

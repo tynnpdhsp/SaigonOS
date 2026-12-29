@@ -51,6 +51,7 @@ OPTIONS = {
     ),
 }
 NEEDED = {"choice": "choices", "reference": "entity"}
+LABELS = ("text", "long_text")
 WHOLE = re.compile(r"-?(?:0|[1-9][0-9]*)")
 LARGEST_WHOLE = 2**63 - 1
 
@@ -95,6 +96,7 @@ ENTITY_ERRORS = frozenset(
         "duplicate_entity",
         "entity_label",
         "entity_missing",
+        "entity_itself",
         "entity_role",
     }
 )
@@ -273,8 +275,8 @@ class Entity(BaseModel):
     label: FieldName | None = Field(
         None,
         description=(
-            "Trường dùng làm tên của mỗi dòng, khi thực thể khác trỏ tới. "
-            "Mặc định là trường text đầu tiên."
+            "Trường kiểu text hoặc long_text dùng làm tên của mỗi dòng. "
+            "Mặc định là trường text đầu tiên, sau đó tới long_text."
         ),
     )
     fields: list[EntityField] = Field(
@@ -286,8 +288,8 @@ class Entity(BaseModel):
 
     @property
     def label_field(self) -> str:
-        texts = (field.name for field in self.fields if field.type == "text")
-        return self.label or next(texts, "id")
+        texts = [field.name for kind in LABELS for field in self.fields if field.type == kind]
+        return self.label or next(iter(texts), "id")
 
     def described(self) -> dict[str, Any]:
         fields = [
@@ -333,6 +335,7 @@ def entity_errors(entities: list[Entity], roles: set[str] | None) -> list[InitEr
     ]
     for index, entity in enumerate(entities):
         fields = [field.name for field in entity.fields]
+        labels = [field.name for field in entity.fields if field.type in LABELS]
         errors += [
             problem(
                 "duplicate_field",
@@ -343,11 +346,11 @@ def entity_errors(entities: list[Entity], roles: set[str] | None) -> list[InitEr
             )
             for place, name in repeated(fields)
         ]
-        if entity.label is not None and entity.label not in fields:
+        if entity.label is not None and entity.label not in labels:
             errors.append(
                 problem(
                     "entity_label",
-                    'Thực thể không có trường "{name}".',
+                    'Thực thể không có trường "{name}" kiểu text hoặc long_text.',
                     (index, "label"),
                     entity.label,
                     name=entity.label,
@@ -363,6 +366,17 @@ def entity_errors(entities: list[Entity], roles: set[str] | None) -> list[InitEr
             )
             for place, field in enumerate(entity.fields)
             if field.entity is not None and field.entity not in names
+        ]
+        errors += [
+            problem(
+                "entity_itself",
+                "Trường trỏ tới chính thực thể của nó phải có tên khác tên thực thể. "
+                "Ví dụ: cap_tren.",
+                (index, "fields", place, "name"),
+                field.name,
+            )
+            for place, field in enumerate(entity.fields)
+            if field.entity == entity.name == field.name
         ]
         errors += [
             problem(

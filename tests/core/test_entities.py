@@ -172,7 +172,17 @@ def test_names_are_declared_once_and_label_is_a_field(problems):
     assert problems(entity(field(), field()), entity(label="ma")) == [
         'entities[1].name: Thực thể "phong" được khai báo hai lần.',
         'entities[0].fields[1].name: Trường "ten" được khai báo hai lần.',
-        'entities[1].label: Thực thể không có trường "ma".',
+        'entities[1].label: Thực thể không có trường "ma" kiểu text hoặc long_text.',
+    ]
+
+
+def test_field_pointing_to_its_own_entity_needs_another_name(problems):
+    itself = field(name="phong", type="reference", entity="phong")
+
+    assert problems(entity(field(), itself | {"name": "phong_cha"})) == []
+    assert problems(entity(field(), itself)) == [
+        "entities[0].fields[1].name: Trường trỏ tới chính thực thể của nó phải có tên khác "
+        "tên thực thể. Ví dụ: cap_tren."
     ]
 
 
@@ -219,13 +229,26 @@ def test_lists_and_names_have_limits(problems):
 
 
 def test_label_is_first_text_field_unless_declared():
-    fields = [field(name="tang", type="integer"), field(name="ma"), field(name="ten")]
-    data = APP | {"entities": [entity(*fields), entity(*fields, name="b", label="ten")]}
-    data["entities"].append(entity(fields[0], name="c"))
+    floor, note = field(name="tang", type="integer"), field(name="mo_ta", type="long_text")
+    fields = [floor, note, field(name="ma"), field(name="ten")]
+    found = [
+        entity(*fields),
+        entity(*fields, name="b", label="ten"),
+        entity(floor, note, name="c"),
+        entity(floor, name="d"),
+    ]
 
-    labels = [item.label_field for item in Manifest.model_validate(data).entities]
+    labels = [
+        item.label_field for item in Manifest.model_validate(APP | {"entities": found}).entities
+    ]
 
-    assert labels == ["ma", "ten", "id"]
+    assert labels == ["ma", "ten", "mo_ta", "id"]
+
+
+def test_label_must_be_text(problems):
+    assert problems(entity(field(name="tang", type="integer"), label="tang")) == [
+        'entities[0].label: Thực thể không có trường "tang" kiểu text hoặc long_text.'
+    ]
 
 
 @pytest.mark.parametrize(

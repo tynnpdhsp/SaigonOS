@@ -25,7 +25,7 @@ function details(model, entity, row) {
   ];
 }
 
-async function related({ model, id, signal, go }, { entity, field }) {
+async function related({ model, id, signal, go }, { entity, field, title }) {
   const { rows, total } = await listRows(model, entity, { filters: [[field.name, id]], size: RELATED }, signal);
   const name = inner(entity.title);
   const tools = h(
@@ -35,14 +35,14 @@ async function related({ model, id, signal, go }, { entity, field }) {
     entity.can("create") ? button(`Thêm ${name}`, () => go(`${entity.path("them")}?${field.name}=${id}`), { kind: "secondary", symbol: "plus" }) : null,
   );
   const table = rowTable({ model, entity, rows, columns: columnsOf(entity, field.name), empty: `Chưa có ${name} nào.`, go });
-  return panel(entity.title, table, { tools, flush: true });
+  return panel(title, table, { tools, flush: true });
 }
 
 export async function rowPage(context) {
   const { model, entity, id, signal, go } = context;
   const row = await rowOf(model, entity, id, signal);
   const links = await Promise.all(model.links(entity).map((item) => related(context, item)));
-  const name = entity.nameOf(row);
+  const name = entity.mention(row);
   const problem = h("div");
 
   async function remove() {
@@ -59,7 +59,7 @@ export async function rowPage(context) {
   }
 
   return {
-    title: name,
+    title: entity.nameOf(row),
     back: [entity.path(), entity.title],
     tools: [
       entity.can("update", row) ? button("Sửa", () => go(entity.path(id, "sua")), { kind: "secondary" }) : null,

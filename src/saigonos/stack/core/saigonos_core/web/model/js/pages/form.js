@@ -93,7 +93,6 @@ export async function editPage(context) {
   if (!entity.can("update", row)) {
     throw new Error(NOT_ALLOWED);
   }
-  const name = entity.nameOf(row);
   const controls = entity.fields.map((field) => {
     const found = field.entity && row[alias(field)];
     const linked = row[field.name] === null || !field.entity ? null : { id: row[field.name], name: model.entity(field.entity).nameOf(found || { id: row[field.name] }) };
@@ -108,7 +107,7 @@ export async function editPage(context) {
     go(entity.path(id), changed.length > 0 ? "Đã lưu thay đổi." : null);
   }
   store.explain = (error) => explained(error, model, entity);
-  return formPage(context, { controls, title: `Sửa ${name}`, back: [entity.path(id), name], store });
+  return formPage(context, { controls, title: `Sửa ${entity.mention(row)}`, back: [entity.path(id), entity.nameOf(row)], store });
 }
 
 function same(typed, stored) {
