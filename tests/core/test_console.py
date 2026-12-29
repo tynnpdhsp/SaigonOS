@@ -190,7 +190,8 @@ def token_of(realm, **changes):
         "azp": "console",
         "amr": ["pwd", "otp"],
         "realm_access": {"roles": ["authenticated", "admin"]},
-        "name": "Quản Trị",
+        "family_name": "Lê Gia",
+        "given_name": "Bảo",
     }
     return realm.token(**(claims | changes))
 
@@ -288,7 +289,7 @@ def test_package_is_uploaded_in_parts_scanned_and_checked(client, admin, databas
     assert (reply.status_code, reply.json()) == (202, {"id": 1})
     assert clamav.scanned == [content]
     assert database.tokens == {1: admin["Authorization"].removeprefix("Bearer ")}
-    assert database.jobs[1]["requested_name"] == "Quản Trị"
+    assert database.jobs[1]["requested_name"] == "Lê Gia Bảo"
     assert set(database.callers) == {realm.subject}
 
 

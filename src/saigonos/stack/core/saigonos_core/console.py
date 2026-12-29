@@ -44,7 +44,7 @@ INSERT INTO core.app_packages (name, size, uploaded_by) VALUES ($1, $2, $3) RETU
 """
 ADD_PART = """
 INSERT INTO core.app_package_parts (package_id, part, content)
-SELECT id, $2, $3 FROM core.app_packages WHERE id = $1 AND $2 * $4::bigint < size
+SELECT id, $2::integer, $3 FROM core.app_packages WHERE id = $1 AND $2::integer * $4::bigint < size
 ON CONFLICT DO NOTHING
 """
 FIND_PACKAGE = "SELECT id, size FROM core.app_packages WHERE id = $1"
@@ -166,6 +166,11 @@ def get_admin(caller: User) -> Caller:
 Admin = Annotated[Caller, Depends(get_admin)]
 router = APIRouter(prefix="/console/api", include_in_schema=False)
 pages = APIRouter(include_in_schema=False)
+
+
+def name_of(claims: dict[str, Any]) -> str | None:
+    parts = (claims.get("family_name"), claims.get("given_name"))
+    return " ".join(part for part in parts if part) or claims.get("preferred_username")
 
 
 def processes_of(base: Path, name: str, folder: str | None) -> list[str]:
@@ -290,7 +295,7 @@ async def add_job(
             job.app,
             job.package_id,
             claims["sub"],
-            claims.get("name") or claims.get("preferred_username"),
+            name_of(claims),
         )
         await connection.execute(SIGN_JOB, job_id, credentials.credentials)
     return JobRef(id=job_id)
