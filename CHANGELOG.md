@@ -7,6 +7,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.8.0] - 2026-12-30
+
 ### Thêm
 
 - Console quản trị tại `/console/`, chỉ dành cho tài khoản có realm role `admin` và luôn đăng nhập bằng mật khẩu và mã OTP. Trang `docs/admin/console.md` hướng dẫn cách dùng.
@@ -523,7 +525,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.7.0...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.8.0
 [1.7.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.7.0
 [1.6.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.6.0
 [1.5.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.5.0
