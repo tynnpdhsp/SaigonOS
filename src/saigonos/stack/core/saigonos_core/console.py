@@ -24,6 +24,10 @@ from saigonos_core.processes import process_titles
 from saigonos_core.system import INSTALLER_SILENCE, STATE, System, system_of
 
 PART_SIZE = 1024 * 1024
+PREVIEW = "xem-thu"
+PREVIEW_INDEX = "preview.html"
+FRAMING = f"{ui.STRICT_POLICY}'none'; frame-src 'self'"
+FRAMED = f"{ui.STRICT_POLICY}'self'"
 LARGEST_PACKAGE = 100 * PART_SIZE
 JOBS_SHOWN = 20
 APPS = """
@@ -327,4 +331,7 @@ async def console_root() -> Response:
 
 @pages.api_route("/console/{path:path}", methods=["GET", "HEAD"])
 async def console_file(request: Request, path: str) -> Response:
-    return ui.web_page(request, "console", path)
+    area, _, rest = path.partition("/")
+    if area == PREVIEW:
+        return ui.web_page(request, ui.MODEL, rest, index=PREVIEW_INDEX, policy=FRAMED)
+    return ui.web_page(request, "console", path, policy=FRAMING)

@@ -3,6 +3,8 @@
 
 SaigonOS có ba loại kiểm thử. Unit test và test luật OPA chạy bằng lệnh `make check`. Integration test chạy cả hệ thống bằng Docker Compose, qua lệnh `make integration`. CI chạy cả ba loại ở mỗi pull request.
 
+Unit test của JavaScript nằm trong thư mục [`tests/web`](https://github.com/tynnpdhsp/SaigonOS/tree/main/tests/web) và chạy bằng lệnh `make web-test`. Lệnh này cần Node.js 24 và không cần cài thêm thư viện nào. Các test này kiểm tra phần tính toán của màn hình, không mở trình duyệt.
+
 ## Integration test
 
 Integration test cần Docker đang hoạt động. Ở lần chạy đầu tiên, Docker tải khoảng 1,5 GB image. Mỗi nhóm kiểm thử dựng một hệ thống riêng và cần khoảng 3 GB RAM. Một lượt chạy mất khoảng 40 phút. Với mỗi nhóm có khởi động hệ thống, lệnh thực hiện các bước sau:

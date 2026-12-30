@@ -9,7 +9,7 @@ from typing import Annotated, Any
 from asyncpg import Connection, Record, UniqueViolationError
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from saigonos_core.app_templates import TEMPLATES
 from saigonos_core.callers import Caller
@@ -23,6 +23,7 @@ from saigonos_core.console import (
     name_of,
 )
 from saigonos_core.downloads import attachment
+from saigonos_core.entities import Entity
 from saigonos_core.manifest import (
     MANIFEST,
     NAME_LENGTH,
@@ -51,12 +52,13 @@ FROM core.app_drafts AS drafts LEFT JOIN core.apps ON apps.name = drafts.app
 ORDER BY drafts.updated_at DESC, drafts.id DESC
 """
 FIND = """
-SELECT id, app, manifest, revision, updated_at, updated_name FROM core.app_drafts WHERE id = $1
+SELECT id, app, manifest, template, revision, updated_at, updated_name
+FROM core.app_drafts WHERE id = $1
 """
 OF_APP = "SELECT id FROM core.app_drafts WHERE app = $1"
 ADD = """
-INSERT INTO core.app_drafts (app, manifest, updated_by, updated_name)
-VALUES ($1, $2::jsonb, $3, $4) RETURNING id
+INSERT INTO core.app_drafts (app, manifest, updated_by, updated_name, template)
+VALUES ($1, $2::jsonb, $3, $4, $5) RETURNING id
 """
 SAVE = """
 UPDATE core.app_drafts
@@ -95,6 +97,7 @@ SOMEONE = "Một quản trị viên khác"
 NAME_FIXED = "Ứng dụng đã phát hành nên không đổi được địa chỉ"
 NAME_TAKEN = "Địa chỉ này đã được dùng. Hãy chọn địa chỉ khác"
 NOT_READY = "Bản nháp còn chỗ chưa đúng nên chưa phát hành được"
+NOT_VALID = "Bản nháp còn chỗ chưa đúng nên chưa xem thử được"
 NEEDS_TITLE = "Hãy đặt tên cho ứng dụng"
 NO_ENTITIES = "Ứng dụng chưa có bảng nào."
 
@@ -143,6 +146,7 @@ class Published(BaseModel):
 class Draft(DraftRef):
     revision: int
     manifest: dict[str, Any]
+    template: str | None
     problems: list[DraftProblem]
     updated_at: datetime
     updated_name: str | None
@@ -171,6 +175,13 @@ class Version(BaseModel):
     installed_name: str | None
 
 
+class DraftModel(BaseModel):
+    name: str
+    title: str
+    roles: list[dict[str, str]]
+    entities: list[dict[str, Any]]
+
+
 class TemplateInfo(BaseModel):
     name: str
     title: str
@@ -179,6 +190,7 @@ class TemplateInfo(BaseModel):
     samples: dict[str, list[dict[str, Any]]]
 
 
+MODEL_ENTITIES = TypeAdapter(list[Entity])
 router = APIRouter(prefix="/console/api", include_in_schema=False)
 
 
@@ -270,9 +282,11 @@ async def app_manifest(connection: Connection, app: str) -> dict[str, Any]:
     return manifest
 
 
-async def add(connection: Connection, manifest: dict[str, Any], admin: Caller) -> DraftRef:
+async def add(
+    connection: Connection, manifest: dict[str, Any], admin: Caller, template: str | None = None
+) -> DraftRef:
     content = json.dumps(manifest)
-    values = (manifest["name"], content, admin.claims["sub"], name_of(admin.claims))
+    values = (manifest["name"], content, admin.claims["sub"], name_of(admin.claims), template)
     return DraftRef(id=await connection.fetchval(ADD, *values))
 
 
@@ -336,7 +350,7 @@ async def add_draft(wanted: NewDraft, request: Request, admin: Admin) -> DraftRe
         name = app_name(title, await taken_names(connection))
         manifest = blank(name, title) if source is None else renamed(source, name)
         fresh = manifest | {"title": title, "version": FIRST_VERSION}
-        return await add(connection, fresh, admin)
+        return await add(connection, fresh, admin, wanted.template)
 
 
 @router.get("/drafts/{draft_id}")
@@ -349,10 +363,27 @@ async def get_draft(draft_id: int, request: Request, admin: Admin) -> Draft:
         id=row["id"],
         revision=row["revision"],
         manifest=manifest,
+        template=row["template"],
         problems=problems_of(manifest),
         updated_at=row["updated_at"],
         updated_name=row["updated_name"],
         published=published,
+    )
+
+
+@router.get("/drafts/{draft_id}/model")
+async def get_model(draft_id: int, request: Request, admin: Admin) -> DraftModel:
+    async with request.app.state.database.service_session(admin) as connection:
+        row = await draft_of(connection, draft_id)
+    manifest = json.loads(row["manifest"])
+    if problems_of(manifest):
+        raise HTTPException(409, NOT_VALID)
+    entities = MODEL_ENTITIES.validate_python(manifest["entities"])
+    return DraftModel(
+        name=manifest["name"],
+        title=manifest["title"],
+        roles=manifest["roles"],
+        entities=[entity.described() for entity in entities],
     )
 
 

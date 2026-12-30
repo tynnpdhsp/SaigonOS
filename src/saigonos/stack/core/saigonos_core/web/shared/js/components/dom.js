@@ -23,6 +23,8 @@ const ICONS = {
   menu: '<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>',
 };
 
+export const HANDLERS = Symbol("handlers");
+
 export function h(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
@@ -32,7 +34,8 @@ export function h(tag, props = {}, ...children) {
     if (key === "class") {
       node.className = value;
     } else if (key.startsWith("on")) {
-      node.addEventListener(key.slice(2), value);
+      node[key] = value;
+      node[HANDLERS] = [...(node[HANDLERS] ?? []), key];
     } else {
       node.setAttribute(key, value === true ? "" : value);
     }

@@ -45,11 +45,12 @@ SECURITY = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
 }
+STRICT_POLICY = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+    "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors "
+)
 STRICT = SECURITY | {
-    "Content-Security-Policy": (
-        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
-        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-    ),
+    "Content-Security-Policy": f"{STRICT_POLICY}'none'",
     "Referrer-Policy": "no-referrer",
 }
 TEXT = "; charset=utf-8"
@@ -195,14 +196,14 @@ def not_found(detail: str) -> HTTPException:
     return HTTPException(404, detail, SECURITY)
 
 
-def web_index(site: str, names: dict[str, str]) -> Response:
-    page = (WEB / site / INDEX).read_text(encoding="utf-8")
-    for key, value in names.items():
-        page = page.replace(f"{{{{{key}}}}}", html.escape(value))
-    return Response(page, media_type=TYPES[".html"], headers=STRICT | {"Cache-Control": "no-store"})
-
-
-def web_page(request: Request, site: str, path: str, **names: str) -> Response:
+def web_page(
+    request: Request,
+    site: str,
+    path: str,
+    names: dict[str, str] | None = None,
+    index: str = INDEX,
+    policy: str = STRICT["Content-Security-Policy"],
+) -> Response:
     parts = parts_of(path)
     if parts is None or parts[:1] == [API]:
         raise not_found("Không tìm thấy trang")
@@ -212,7 +213,11 @@ def web_page(request: Request, site: str, path: str, **names: str) -> Response:
             return file_response(request, opened, parts[-1], STRICT)
     if parts and PurePosixPath(parts[-1]).suffix:
         raise not_found("Không tìm thấy file")
-    return web_index(site, names)
+    page = (WEB / site / index).read_text(encoding="utf-8")
+    for key, value in (names or {}).items():
+        page = page.replace(f"{{{{{key}}}}}", html.escape(value))
+    headers = STRICT | {"Content-Security-Policy": policy, "Cache-Control": "no-store"}
+    return Response(page, media_type=TYPES[".html"], headers=headers)
 
 
 class AppPages(NamedTuple):
@@ -259,7 +264,7 @@ async def app_file(request: Request, name: str, path: str) -> Response:
     if folder is None:
         if path == MODEL_FILE:
             return await model_file(request, name, title)
-        return web_page(request, MODEL, path, name=name, title=title)
+        return web_page(request, MODEL, path, {"name": name, "title": title})
     parts = parts_of(path)
     if parts is None or parts[:1] == [API]:
         raise not_found("Không tìm thấy file")

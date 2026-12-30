@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { fullName } from "../../../shared/js/utils/format.js";
+
 const NAME_LENGTH = 80;
 const CODES = new Set(["text", "integer"]);
 
@@ -52,7 +54,7 @@ class Entity {
 
 export class Model {
   constructor(data, claims) {
-    const person = { id: claims.sub, roles: new Set(claims.realm_access?.roles ?? []) };
+    const person = { id: claims.sub, name: fullName(claims), roles: new Set(claims.realm_access?.roles ?? []) };
     this.title = data.title;
     this.entities = data.entities.map((entity) => new Entity(entity, person));
   }

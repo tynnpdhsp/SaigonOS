@@ -7,7 +7,11 @@ import pytest
 from saigonos_core.ui import MODEL, SHARED, WEB
 
 LICENCE = "-".join(("SPDX", "License", "Identifier"))
-SITES = {"console": "/console/", MODEL: "/apps/{{name}}/"}
+PAGES = {
+    "console": ("console/index.html", "/console/", "main.js"),
+    "ung-dung": (f"{MODEL}/index.html", "/apps/{{name}}/", "main.js"),
+    "xem-thu": (f"{MODEL}/preview.html", "/console/xem-thu/", "preview.js"),
+}
 SCRIPTS = sorted(WEB.rglob("*.js"))
 STYLES = sorted(WEB.rglob("*.css"))
 
@@ -20,13 +24,15 @@ def site_of(path: Path) -> str:
     return path.relative_to(WEB).parts[0]
 
 
-@pytest.mark.parametrize("site", SITES)
-def test_index_loads_only_files_of_core_and_has_no_inline_code(site):
-    index = (WEB / site / "index.html").read_text(encoding="utf-8")
+@pytest.mark.parametrize("page", PAGES)
+def test_page_loads_only_files_of_core_and_has_no_inline_code(page):
+    file, base, script = PAGES[page]
+    index = (WEB / file).read_text(encoding="utf-8")
     loaded = re.findall(r'(?:src|href)="([^"]+)"', index)
-    start = f"{SITES[site]}assets/"
+    start = f"{base}assets/"
+    site = site_of(WEB / file)
 
-    assert loaded
+    assert f"{start}{site}/js/app/{script}" in loaded
     for url in loaded:
         assert url.startswith(start)
         path = WEB / url.removeprefix(start)
@@ -64,7 +70,8 @@ def test_file_follows_policy_of_page(path):
 
 
 def test_every_script_is_reached_from_main():
-    reached, waiting = set(), [WEB / site / "js" / "app" / "main.js" for site in SITES]
+    starts = [WEB / site_of(WEB / file) / "js" / "app" / name for file, _, name in PAGES.values()]
+    reached, waiting = set(), starts
     while waiting:
         path = waiting.pop()
         if path in reached:

@@ -43,6 +43,7 @@ CALLS = [
     ("GET", "drafts"),
     ("POST", "drafts"),
     ("GET", "drafts/1"),
+    ("GET", "drafts/1/model"),
     ("PUT", "drafts/1"),
     ("DELETE", "drafts/1"),
     ("POST", "drafts/1/name"),
@@ -131,6 +132,7 @@ class FakeDrafts:
             "revision": 1,
             "updated_at": NOW,
             "updated_name": values[3],
+            "template": values[4],
         }
         return draft_id
 
@@ -220,6 +222,7 @@ def test_template_gives_draft_that_can_be_published(call, name):
     assert draft["problems"] == []
     assert draft["manifest"]["name"] == "ten-cua-toi"
     assert draft["manifest"]["title"] == "Tên của tôi"
+    assert draft["template"] == name
     assert new(call, template=name)["manifest"]["title"] == template.title
 
 
@@ -320,6 +323,19 @@ def test_saving_returns_problems_with_their_place(call):
         ["entities", 0, "fields", 1, "title"],
     ]
     assert call("GET", f"drafts/{draft['id']}").json()["manifest"] == manifest
+
+
+def test_model_for_preview_is_complete_and_waits_for_valid_draft(call):
+    draft = new(call, template="thiet-bi")
+
+    model = call("GET", f"drafts/{draft['id']}/model").json()
+
+    assert (model["name"], model["title"]) == ("quan-ly-thiet-bi", "Quản lý thiết bị")
+    assert model["roles"][0]["description"].startswith("Quản lý phòng")
+    assert model["entities"][0]["fields"][1]["max_length"] == 200
+    assert model["entities"][0]["access"][0]["own"] is False
+    empty = new(call, title="Nghỉ phép")
+    assert refused(call("GET", f"drafts/{empty['id']}/model")) == (409, drafts.NOT_VALID)
 
 
 def test_later_save_of_old_revision_is_refused(call):

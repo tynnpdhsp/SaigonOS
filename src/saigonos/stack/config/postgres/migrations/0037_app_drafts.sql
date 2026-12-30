@@ -3,6 +3,7 @@ CREATE TABLE core.app_drafts (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     app text NOT NULL UNIQUE CHECK (app ~ '^[a-z][a-z0-9]*(-[a-z0-9]+)*$' AND length(app) <= 32),
     manifest jsonb NOT NULL CHECK (jsonb_typeof(manifest) = 'object'),
+    template text,
     revision integer NOT NULL DEFAULT 1,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),

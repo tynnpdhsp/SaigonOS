@@ -38,3 +38,11 @@ export function drawAccount(claims, position, logout) {
   area.replaceChildren(button, panel);
   area.hidden = false;
 }
+
+export function drawPerson(name, position) {
+  const area = document.getElementById("account-area");
+  area.replaceChildren(
+    h("div", { class: "account account-still" }, h("span", { class: "avatar" }, icon("account")), h("span", { class: "account-text" }, h("strong", {}, name), h("span", {}, position))),
+  );
+  area.hidden = false;
+}
