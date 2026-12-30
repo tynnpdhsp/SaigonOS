@@ -7,6 +7,23 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.10.0] - 2026-12-30
+
+### Thêm
+
+- Console tạo được ứng dụng mà không cần viết mã. Quản trị viên thêm bảng, trường, vai trò và quyền bằng cách chọn và điền, xem thử với dữ liệu mẫu rồi phát hành. Trang `docs/admin/app-builder.md` hướng dẫn từng bước.
+- Ứng dụng chỉ có `saigonos-app.json` sửa được ngay trên console, kể cả khi được cài đặt bằng lệnh. Bản nháp tự lưu và không ảnh hưởng tới ứng dụng đang dùng.
+- Hai mẫu ứng dụng có sẵn: quản lý thiết bị, dự án và công việc.
+- Mọi bản đã cài đặt của ứng dụng được lưu lại. Bản cũ mở lại được thành bản nháp. Nút Xuất gói tải bản khai báo về dưới dạng gói `.zip`.
+- Trang của ứng dụng trên console liệt kê người đang có từng vai trò, thêm và gỡ người ngay tại đó.
+- Lệnh `make web-test` chạy unit test JavaScript của các màn hình.
+
+### Thay đổi
+
+- Kế hoạch cài đặt gọi bảng và trường bằng tên tiếng Việt, kèm tên kỹ thuật trong ngoặc. Kế hoạch cũng cho biết khi chỉ chữ hiển thị thay đổi.
+- Console gọi role của ứng dụng là vai trò.
+- Tường lửa ứng dụng web không kiểm tra body của lời gọi lưu bản nháp ở `/console/api/drafts`.
+
 ## [1.9.0] - 2026-12-30
 
 ### Thêm
@@ -23,6 +40,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Hàm tìm kiếm của mục `search` trả về `null` ở cột mà role của ứng dụng không đọc được. Trước đây, lời gọi nhận mã 403.
 
 ## [1.8.0] - 2026-12-30
+
+Phiên bản này không có file release riêng. Các thay đổi dưới đây nằm trong release 1.9.0.
 
 ### Thêm
 
@@ -540,7 +559,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.9.0...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.10.0
 [1.9.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.9.0
 [1.8.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.8.0
 [1.7.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.7.0
