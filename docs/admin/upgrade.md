@@ -28,4 +28,4 @@ saigonos up
 saigonos doctor
 ```
 
-Lệnh `saigonos init` cập nhật file `compose.yaml`, thư mục `config` và thêm vào file `.env` các giá trị mà phiên bản mới cần. Lệnh `saigonos up` cập nhật cơ sở dữ liệu, realm của Keycloak và các ứng dụng đã cài đặt theo phiên bản mới.
+Lệnh `saigonos init` cập nhật file `compose.yaml`, thư mục `config` và thêm vào file `.env` các giá trị mà phiên bản mới cần. Các file mà phiên bản mới không còn dùng được xóa, còn file do bạn tự thêm vào thư mục `config` được giữ lại. Lệnh `saigonos up` cập nhật cơ sở dữ liệu, realm của Keycloak và các ứng dụng đã cài đặt theo phiên bản mới.

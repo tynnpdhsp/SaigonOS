@@ -7,6 +7,10 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+### Thay đổi
+
+- Khi nâng cấp, lệnh `saigonos init` xóa khỏi thư mục làm việc các file mà phiên bản mới không còn dùng. File do người vận hành tự thêm được giữ lại.
+
 ## [1.13.0] - 2026-12-30
 
 ### Thêm
