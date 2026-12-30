@@ -23,6 +23,7 @@ from saigonos_core.app_keycloak import Keycloak, apply_keycloak, check_names, re
 from saigonos_core.app_processes import (
     Operaton,
     activate_processes,
+    apply_flows,
     apply_processes,
     check_operaton,
     delete_processes,
@@ -181,7 +182,7 @@ def admin_settings() -> Services:
 def check_services(services: Services, manifest: Manifest) -> None:
     check_names(services.keycloak, manifest)
     check_route(services.apisix, manifest)
-    if manifest.processes is not None:
+    if manifest.runs_processes:
         check_operaton(services.operaton)
 
 
@@ -190,8 +191,9 @@ def configure_services(
 ) -> bool:
     changed = apply_keycloak(services.keycloak, manifest, services.site_url, say)
     changed = apply_gateway(services.apisix, manifest, say) or changed
-    if manifest.processes is not None:
+    if manifest.runs_processes:
         changed = apply_processes(services.operaton, manifest, folder, say) or changed
+        changed = apply_flows(services.operaton, manifest, say) or changed
         if removed:
             changed = activate_processes(services.operaton, manifest.name, say) or changed
     return changed

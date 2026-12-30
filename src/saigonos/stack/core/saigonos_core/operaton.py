@@ -96,6 +96,43 @@ class Operaton:
         path = f"/task/{segment(task_id)}/submit-form"
         self.result(*self.call("POST", path, {"variables": variables}), expected=204)
 
+    def start_at(
+        self,
+        definition_id: str,
+        business_key: str,
+        variables: dict[str, dict[str, Any]],
+        activity: str | None,
+    ) -> str:
+        path = f"/process-definition/{segment(definition_id)}/start"
+        body: dict[str, Any] = {"businessKey": business_key, "variables": variables}
+        if activity is not None:
+            step = {"type": "startBeforeActivity", "activityId": activity}
+            body["startInstructions"] = [step]
+        return self.result(*self.call("POST", path, body))["id"]
+
+    def complete_task(self, task_id: str, variables: dict[str, dict[str, Any]]) -> None:
+        path = f"/task/{segment(task_id)}/complete"
+        self.result(*self.call("POST", path, {"variables": variables}), expected=204)
+
+    def move_instance(
+        self, instance_id: str, variables: dict[str, dict[str, Any]], activity: str
+    ) -> None:
+        path = f"/process-instance/{segment(instance_id)}"
+        self.result(
+            *self.call("POST", f"{path}/variables", {"modifications": variables}), expected=204
+        )
+        tree = self.result(*self.call("GET", f"{path}/activity-instances"))
+        running = tree["childActivityInstances"] + tree["childTransitionInstances"]
+        steps = [{"type": "startBeforeActivity", "activityId": activity}]
+        steps += [{"type": "cancel", "activityInstanceId": item["id"]} for item in running]
+        body = {"skipCustomListeners": True, "instructions": steps}
+        self.result(*self.call("POST", f"{path}/modification", body), expected=204)
+
+    def delete_instance(self, instance_id: str) -> None:
+        status, data = self.call("DELETE", f"/process-instance/{segment(instance_id)}")
+        if status not in (204, 404):
+            raise OperatonError(status, message_of(data))
+
     def lock_external_tasks(
         self, worker: str, topic: str, lock: float, wait: float
     ) -> list[dict[str, Any]]:

@@ -830,6 +830,10 @@ class Manifest(BaseModel):
     )
 
     @property
+    def runs_processes(self) -> bool:
+        return self.processes is not None or any(item.workflow for item in self.entities)
+
+    @property
     def has_pages(self) -> bool:
         return self.ui is not None or bool(self.entities)
 

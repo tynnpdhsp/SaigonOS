@@ -132,6 +132,8 @@ class FlowPrograms:
             "waiting_for": self.waiting_for(),
             "steps": self.steps(),
             "pass": self.passing(),
+            "flow": self.following(),
+            **({"due": self.due()} if any(state.deadline for state in self.flow.states) else {}),
         }
 
     def function(
@@ -469,6 +471,76 @@ END"""
         takes = "item bigint, person text, note text DEFAULT NULL"
         made = self.function("pass", takes, "void", body, "plpgsql VOLATILE")
         return made, self.granted("pass", "bigint, text, text")
+
+    def following(self) -> tuple[str, ...]:
+        return (
+            f"CREATE TRIGGER flow AFTER INSERT OR UPDATE OR DELETE ON {quoted(self.entity.name)} "
+            "FOR EACH ROW EXECUTE FUNCTION core.flow_changed()",
+        )
+
+    def automatic(self) -> list[tuple[State, Action]]:
+        found = []
+        for state in self.flow.states:
+            named = state.deadline.then if state.deadline else None
+            action = next((item for item in self.flow.actions if item.name == named), None)
+            if action is not None:
+                found.append((state, action))
+        return found
+
+    def by_itself(self) -> str:
+        automatic = self.automatic()
+        if not automatic:
+            return ""
+        rows = ", ".join(
+            f"({', '.join(map(quote, (state.name, action.name, action.title, action.to)))})"
+            for state, action in automatic
+        )
+        fits = " ".join(
+            f"WHEN {quote(state.name)} THEN {self.met(action.when, 'old')}"
+            for state, action in automatic
+        )
+        return f"""    SELECT * INTO wanted
+    FROM (VALUES {rows}) AS known (state, name, title, target)
+    WHERE known.state = old.{STATE} AND old.{DUE_AT} <= now() + interval '1 minute';
+    IF NOT FOUND OR NOT (CASE old.{STATE} {fits} END) THEN
+        RETURN NULL;
+    END IF;
+    SET LOCAL {ACTING} = 'on';
+    UPDATE {self.table} AS row SET {STATE} = wanted.target,
+        {STATE_AT} = greatest(clock_timestamp(), row.{STATE_AT} + interval '1 microsecond')
+    WHERE row.id = old.id RETURNING * INTO fresh;
+    SET LOCAL {ACTING} = '';
+    PERFORM core.record_step(
+        {self.key}, old.id, old.{STATE_AT}, wanted.name, wanted.title, old.{STATE},
+        {self.titles("old")}, fresh.{STATE}, {self.titles("fresh")}, NULL, NULL
+    );
+    PERFORM {self.called("entered")}(old.id, NULL);
+    SET CONSTRAINTS ALL IMMEDIATE;
+"""
+
+    # Timer của Operaton gọi hàm này lúc cần nhắc và lúc hết hạn
+    def due(self) -> tuple[str, ...]:
+        body = f"""#variable_conflict use_variable
+DECLARE
+    {ZONE} text := {CLOCK};
+    old {self.table};
+    fresh {self.table};
+    wanted record;
+BEGIN
+    PERFORM core.wait_turn();
+    SELECT * INTO old FROM {self.table} AS row WHERE row.id = (vars ->> 'row')::bigint FOR UPDATE;
+    IF NOT FOUND OR core.step_key(old.{STATE_AT}) IS DISTINCT FROM vars ->> 'step'
+        OR old.{DUE_AT} IS NULL THEN
+        RETURN NULL;
+    END IF;
+    PERFORM core.tell_due(
+        {self.key}, old.id, {quote(self.entity.title)}, {self.label("old")}, old.owner,
+        old.owner_name, {self.titles("old")}, old.{STATE_AT}, old.{DUE_AT}, {self.waited("old.id")}
+    );
+{self.by_itself()}    RETURN NULL;
+END"""
+        made = self.function("due", "vars jsonb", "jsonb", body, "plpgsql VOLATILE")
+        return made, f"GRANT EXECUTE ON FUNCTION {self.called('due')}(jsonb) TO workflow"
 
     def due_of(self, state: State) -> str | None:
         deadline = state.deadline

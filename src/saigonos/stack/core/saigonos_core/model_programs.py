@@ -48,6 +48,7 @@ TAKES_OF = {
     "waiting": "()",
     "steps": "(bigint)",
     "pass": "(bigint, text, text)",
+    "due": "(jsonb)",
 }
 NOT_EDITOR = "Vai trò của bạn không được nhập hoặc sửa trường {field}."
 AFTER_START = "{end} phải sau {start}."
@@ -70,8 +71,8 @@ def removal(entity: str, name: str) -> list[str]:
     table, called = quoted(entity), quoted(rule_name(entity, rule))
     if kind == "waiting_for":
         return [f"DROP FUNCTION IF EXISTS waiting_for({table})"]
-    if kind == "forget":
-        return [f"DROP TRIGGER IF EXISTS forget ON {table}"]
+    if kind in ("forget", "flow"):
+        return [f"DROP TRIGGER IF EXISTS {kind} ON {table}"]
     if kind == "entered":
         return [
             f"DROP TRIGGER IF EXISTS started ON {table}",

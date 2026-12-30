@@ -27,6 +27,7 @@ from saigonos_core import (
     tasks,
     telegram_links,
     ui,
+    workdays,
 )
 from saigonos_core.api import UNAUTHORIZED, UNAVAILABLE, User
 from saigonos_core.clamav import ClamAV
@@ -34,6 +35,7 @@ from saigonos_core.database import Database
 from saigonos_core.deletions import Deletions
 from saigonos_core.deliveries import EMAIL, TELEGRAM, TELEGRAM_PERSONAL, Channel, Deliveries
 from saigonos_core.downloads import DownloadLinks
+from saigonos_core.flows import Flows
 from saigonos_core.lake_timer import INTERVAL, LakeTimer
 from saigonos_core.metrics import PORT, Metrics
 from saigonos_core.operaton import Operaton
@@ -272,6 +274,7 @@ def create_app(
     scopes: Scopes | None = None,
     outbound: Outbound | None = None,
     receiver: Receiver | None = None,
+    flows: Flows | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_environment()
     networks, invalid = networks_of(settings.service_networks)
@@ -290,6 +293,7 @@ def create_app(
     operaton = operaton or Operaton(settings.operaton_url, settings.operaton_password)
     definitions = Processes(operaton)
     steps = steps or Steps(database, operaton, definitions)
+    flows = flows or Flows(database, operaton)
     telegram, telegram_problem = telegram_of(settings)
     deliveries = tuple(deliveries or deliveries_of(settings, database, telegram, telegram_problem))
     receiver = receiver or receiver_of(settings, database, telegram)
@@ -303,7 +307,7 @@ def create_app(
         await database.open()
         if metrics is not None:
             await metrics.start()
-        running = (scans, deletions, steps, *deliveries, *receivers, *timers)
+        running = (scans, deletions, steps, flows, *deliveries, *receivers, *timers)
         workers = [asyncio.create_task(worker.run()) for worker in running]
         yield
         for worker in workers:
@@ -336,6 +340,7 @@ def create_app(
     app.state.processes = definitions
     app.state.scopes = scopes or Scopes(database)
     app.state.steps = steps
+    app.state.flows = flows
     app.state.deliveries = deliveries
     app.state.telegram = telegram
     app.state.receiver = receiver
@@ -359,5 +364,6 @@ def create_app(
     app.include_router(ui.router)
     app.include_router(console.router)
     app.include_router(drafts.router)
+    app.include_router(workdays.router)
     app.include_router(console.pages)
     return app

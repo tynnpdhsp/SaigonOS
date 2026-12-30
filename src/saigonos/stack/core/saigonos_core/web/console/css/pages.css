@@ -96,3 +96,36 @@ form > .account-actions {
 .with-list {
   display: block;
 }
+
+.week {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.week legend {
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.day-off {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr auto;
+  align-items: end;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+@media (max-width: 900px) {
+  .day-off {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .day-off .button {
+    justify-self: start;
+  }
+}
