@@ -147,7 +147,7 @@ export function memorySource(model, tables, changed, crowd = []) {
     },
 
     async uploadFile({ name, type, size }) {
-      return { id: crypto.randomUUID(), name, type, size };
+      return { id: `file-${Date.now()}-${name}`, name, type, size };
     },
 
     async fileUrl() {
