@@ -629,7 +629,7 @@ def test_docs_describes_screens_built_from_model():
 
     assert f"{constant('services/rows.js', 'PAGE_SIZE')} dòng mỗi trang" in page
     assert f"tối đa {constant('components/rowtable.js', 'COLUMNS') - 1} trường khác" in page
-    filters = constant("pages/rows.js", "CHOICE_FILTERS")
+    filters = constant("components/filterbar.js", "QUICK")
     assert f"lọc được theo {filters} trường `choice` hoặc `boolean` đầu tiên" in page
     imported, given = constant("pages/import.js", "MOST"), f"{MOST_ROWS:,}".replace(",", ".")
     assert imported == MOST_ROWS

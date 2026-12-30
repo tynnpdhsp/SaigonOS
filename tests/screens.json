@@ -79,6 +79,25 @@
       ]
     }
   ],
+  "home": [
+    { "kind": "text", "text": "Hồ sơ nhận trước 16 giờ được chuyển trong ngày.\nHồ sơ có nhãn Mật chỉ giao trực tiếp cho người xử lý." },
+    { "kind": "number", "title": "Hồ sơ đang mở", "table": "ho_so", "view": "dang_mo", "where": [{ "field": "xong", "value": false }] },
+    { "kind": "number", "title": "Hạn trong tháng", "table": "ho_so", "date": "han", "period": "this_month" },
+    { "kind": "number", "title": "Số tiền trong tháng", "table": "ho_so", "take": "sum", "field": "so_tien", "date": "han", "period": "this_month" },
+    { "kind": "number", "title": "Đã quá hạn", "table": "ho_so", "where": [{ "field": "han", "op": "<", "value": "today" }, { "field": "xong", "value": false }] },
+    { "kind": "chart", "title": "Hồ sơ theo tuần", "table": "ho_so", "by": { "field": "han", "each": "week" }, "split": { "field": "loai" } },
+    { "kind": "chart", "title": "Số tiền theo nơi gửi", "table": "ho_so", "take": "sum", "field": "so_tien", "by": { "field": "noi" } },
+    { "kind": "chart", "title": "Hồ sơ theo loại", "table": "ho_so", "by": { "field": "loai" }, "chart": "pie" },
+    { "kind": "chart", "title": "Số tiền trung bình theo tháng", "table": "ho_so", "take": "avg", "field": "so_tien", "by": { "field": "han", "each": "month" }, "chart": "line" },
+    { "kind": "list", "title": "Hạn gần nhất", "table": "ho_so", "view": "dang_mo", "rows": 5 }
+  ],
+  "menu": [
+    { "show": "home" },
+    { "table": "ho_so", "icon": "folder", "group": "Hồ sơ" },
+    { "table": "ho_so", "view": "lich", "icon": "calendar" },
+    { "table": "ho_so", "view": "bao_cao", "icon": "chart", "group": "Quản lý" },
+    { "table": "noi_gui", "icon": "building" }
+  ],
   "places": ["Sở Nội vụ", "Công ty A"],
   "rows": [
     { "ten": "Đơn xin gia hạn", "loai": "don", "nhan": ["gap"], "so_tien": 1200000, "han": "2026-11-30", "den_luc": "2026-11-02T08:00:00+07:00", "nguoi": "dat", "noi": 1 },

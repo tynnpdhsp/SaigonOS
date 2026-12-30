@@ -18,7 +18,7 @@ class Desk:
     def __init__(self, stack, folder):
         roles = [{"name": name, "description": text} for name, text in TOLD["roles"].items()]
         manifest = {"name": TOLD["app"], "title": TOLD["title"], "version": "1.0.0"}
-        manifest |= {"roles": roles, "entities": TOLD["entities"]}
+        manifest |= {"roles": roles} | {key: TOLD[key] for key in ("entities", "home", "menu")}
         (folder / "saigonos-app.json").write_text(json.dumps(manifest), encoding="utf-8")
         install(stack, folder)
         self.people = {}

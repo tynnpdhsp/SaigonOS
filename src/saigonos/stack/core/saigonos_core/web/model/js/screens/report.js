@@ -32,7 +32,8 @@ export function measureText(entity, { take, field }, value) {
     return valueText({ type: "integer" }, value);
   }
   const source = entity.shown(field);
-  return valueText(source, take === "avg" ? Math.round(value * 100) / 100 : value);
+  const digits = 10 ** (source.decimals ?? (source.type === "integer" ? 1 : 2));
+  return valueText(source, take === "avg" ? Math.round(value * digits) / digits : value);
 }
 
 export async function reportScreen(context) {

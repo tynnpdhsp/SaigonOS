@@ -36,9 +36,11 @@ class FakeConnection:
         return self.database.installed.get(name)
 
 
-def app_row(title, ui=None, entities=None):
+def app_row(title, ui=None, entities=None, **look):
     modeled = entities is not None
-    return {"title": title, "ui": ui, "modeled": modeled, "entities": json.dumps(entities)}
+    manifest = json.dumps({"entities": entities} | look)
+    look = {"color": None, "logo": None} | look
+    return {"title": title, "ui": ui, "modeled": modeled, "manifest": manifest} | look
 
 
 class FakeDatabase:
@@ -48,6 +50,7 @@ class FakeDatabase:
             "khong-giao-dien": app_row("Không giao diện"),
             "thiet-bi": app_row("Thiết bị & phòng", entities=[ENTITY]),
             "ca-hai": app_row("Cả hai", "ui", [ENTITY]),
+            "co-logo": app_row("Có logo", entities=[ENTITY], color="blue", logo="anh/logo.svg"),
         }
         self.queries = []
         self.down = False
@@ -412,6 +415,39 @@ def test_model_of_app_is_described_for_its_pages(client):
     [entity] = reply.json()["entities"]
     assert (entity["name"], entity["label"]) == ("phong", "ten")
     assert entity["access"][0]["allow"] == ["read", "update"]
+
+
+def test_pages_get_home_and_menu_of_the_app(client, database):
+    block = {"kind": "number", "title": "Số phòng", "table": "phong"}
+    row = app_row("Trường", entities=[ENTITY], home=[block], menu=[{"show": "home"}])
+    database.installed["truong"] = row
+
+    model = client.get("/apps/truong/model.json").json()
+
+    assert model["home"] == [
+        block | {"take": "count", "roles": [], "where": [], "rows": 5, "chart": "bar"}
+    ]
+    assert model["menu"] == [{"show": "home"}]
+    assert client.get("/apps/thiet-bi/model.json").json()["home"] == []
+
+
+def test_pages_wear_the_color_and_logo_of_the_app(client, apps):
+    logo = '<svg xmlns="http://www.w3.org/2000/svg"/>'
+    (apps / "co-logo" / "anh").mkdir(parents=True)
+    (apps / "co-logo" / "anh" / "logo.svg").write_text(logo, encoding="utf-8")
+
+    page, plain = client.get("/apps/co-logo/").text, client.get("/apps/thiet-bi/").text
+    found = client.get("/apps/co-logo/logo")
+
+    assert 'data-color="blue"' in page
+    assert '<img src="/apps/co-logo/logo" alt="">' in page
+    assert (found.text, found.headers["Content-Type"]) == (logo, "image/svg+xml")
+    assert found.headers["Content-Security-Policy"] == STRICT["Content-Security-Policy"]
+    assert 'data-color="green"' in plain
+    assert '<img src="/apps/thiet-bi/assets/shared/logo.svg" alt="">' in plain
+    assert client.get("/apps/thiet-bi/logo").status_code == 404
+    (apps / "co-logo" / "anh" / "logo.svg").unlink()
+    assert client.get("/apps/co-logo/logo").status_code == 404
 
 
 def test_app_with_entities_and_its_own_ui_uses_its_own_ui(client, apps):

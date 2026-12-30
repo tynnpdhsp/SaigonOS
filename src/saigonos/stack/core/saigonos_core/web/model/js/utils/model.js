@@ -144,6 +144,8 @@ export class Model {
     const person = { id: claims.sub, name: fullName(claims), unit: claims.unit ?? null, roles: new Set(claims.realm_access?.roles ?? []) };
     this.person = person;
     this.title = data.title;
+    this.home = data.home ?? [];
+    this.menu = data.menu ?? [];
     this.entities = data.entities.map((entity) => new Entity(entity, person, this));
   }
 

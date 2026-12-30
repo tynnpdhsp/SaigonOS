@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from saigonos_core.conditions import PERIODS
-from saigonos_core.manifest import Manifest, location, message
+from saigonos_core.manifest import LOGO_SIZE, MANIFEST, Manifest, check_app, location, message
 from saigonos_core.model_sql import model_change
 from saigonos_core.modeling import described, described_pages
 
@@ -413,3 +413,19 @@ def test_changed_screens_are_told_and_touch_no_table():
     change = model_change("so_ho_so", stored, fresh)
     assert change.lines == ["Đổi các màn hình và mẫu in của bảng Hồ sơ."]
     assert change.statements == []
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        (None, [("logo", 'Không tìm thấy file "logo.png".')]),
+        (b"x" * (LOGO_SIZE + 1), [("logo", 'File "logo.png" lớn hơn 200 KB.')]),
+        (b"x", []),
+    ],
+    ids=["thieu", "qua-lon", "dung"],
+)
+def test_logo_is_a_small_file_of_the_app(tmp_path, content, expected):
+    (tmp_path / MANIFEST).write_text(json.dumps(app(logo="logo.png")), encoding="utf-8")
+    if content is not None:
+        (tmp_path / "logo.png").write_bytes(content)
+    assert check_app(tmp_path).problems == expected

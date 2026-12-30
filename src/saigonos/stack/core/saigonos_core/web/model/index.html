@@ -1,22 +1,23 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!doctype html>
-<html lang="vi">
+<html lang="vi" data-color="{{color}}">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{title}}</title>
-    <link rel="icon" href="/apps/{{name}}/assets/shared/logo.svg" type="image/svg+xml">
+    <link rel="icon" href="/apps/{{name}}/{{logo}}">
     <link rel="stylesheet" href="/apps/{{name}}/assets/shared/css/base.css">
     <link rel="stylesheet" href="/apps/{{name}}/assets/shared/css/controls.css">
     <link rel="stylesheet" href="/apps/{{name}}/assets/model/css/pages.css">
     <link rel="stylesheet" href="/apps/{{name}}/assets/model/css/screens.css">
+    <link rel="stylesheet" href="/apps/{{name}}/assets/model/css/colors.css">
     <script type="module" src="/apps/{{name}}/assets/model/js/app/main.js"></script>
   </head>
   <body>
     <div class="layout" id="layout">
       <aside class="sidebar" id="sidebar" aria-label="Menu chính">
         <div class="brand">
-          <img src="/apps/{{name}}/assets/shared/logo.svg" alt="">
+          <img src="/apps/{{name}}/{{logo}}" alt="">
           <strong class="brand-name" title="{{title}}">{{title}}</strong>
           <button type="button" class="icon-button brand-close" id="menu-close" aria-label="Đóng menu"></button>
         </div>

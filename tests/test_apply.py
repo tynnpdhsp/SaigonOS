@@ -219,6 +219,19 @@ def test_apply_checks_copies_declared_parts_and_plugs_app(home, source, cli, ste
     ]
 
 
+def test_logo_is_copied_with_the_app(home, source, cli, steps):
+    manifest = MANIFEST | {"logo": "anh/logo.png"}
+    (source / "saigonos-app.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (source / "anh").mkdir()
+    (source / "anh" / "logo.png").write_bytes(b"\x89PNG")
+
+    result = cli("apply", source, "--home", home)
+
+    logo = home / "apps" / "nghi-phep" / "anh" / "logo.png"
+    assert result.exit_code == 0, result.output
+    assert (logo.read_bytes(), mode(logo)) == (b"\x89PNG", 0o644)
+
+
 def test_apply_replaces_previous_version_when_it_succeeds(home, source, cli, steps):
     old_version(home)
 

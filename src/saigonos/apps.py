@@ -9,6 +9,7 @@ from pathlib import Path
 
 MANIFEST = "saigonos-app.json"
 FOLDER_KEYS = ("database", "processes", "ui", "data")
+LOGO_KEY = "logo"
 NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 FOLDER = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*/?")
 LOCK_FILE = Path("apps", ".lock")
@@ -53,6 +54,10 @@ def copy_app(source: Path, target: Path) -> None:
         relative = value.rstrip("/")
         (target / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(source / relative, target / relative, symlinks=True)
+    logo = manifest.get(LOGO_KEY)
+    if isinstance(logo, str) and FOLDER.fullmatch(logo) and not (target / logo).exists():
+        (target / logo).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / logo, target / logo, follow_symlinks=False)
     readable_by_all(target)
 
 

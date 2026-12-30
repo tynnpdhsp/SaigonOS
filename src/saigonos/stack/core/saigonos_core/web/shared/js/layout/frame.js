@@ -32,7 +32,8 @@ export function drawMenu(group, items, current) {
   toggleMenu(false);
   node("menu").replaceChildren(
     ...(group ? [h("p", { class: "menu-group" }, group)] : []),
-    ...items.map((item) =>
+    ...items.flatMap((item) => [
+      ...(item.group ? [h("p", { class: "menu-group" }, item.group)] : []),
       h(
         "a",
         {
@@ -46,7 +47,7 @@ export function drawMenu(group, items, current) {
         h("span", {}, item.label),
         h("em", { class: "menu-count", hidden: true }),
       ),
-    ),
+    ]),
   );
 }
 

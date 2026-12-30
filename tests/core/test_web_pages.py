@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from saigonos_core.ui import MODEL, SHARED, WEB
+from saigonos_core.ui import CORE_LOGO, MODEL, SHARED, WEB
 
 LICENCE = "-".join(("SPDX", "License", "Identifier"))
 PAGES = {
@@ -27,7 +27,7 @@ def site_of(path: Path) -> str:
 @pytest.mark.parametrize("page", PAGES)
 def test_page_loads_only_files_of_core_and_has_no_inline_code(page):
     file, base, script = PAGES[page]
-    index = (WEB / file).read_text(encoding="utf-8")
+    index = (WEB / file).read_text(encoding="utf-8").replace("{{logo}}", CORE_LOGO)
     loaded = re.findall(r'(?:src|href)="([^"]+)"', index)
     start = f"{base}assets/"
     site = site_of(WEB / file)
