@@ -14,19 +14,15 @@ import { grouped } from "../services/figures.js";
 import { listRows, patchRow, turnsOf } from "../services/rows.js";
 import { titleOn } from "../utils/cells.js";
 import { STATE } from "../utils/flow.js";
-import { limitsFor, NOTHING } from "../utils/groups.js";
+import { choicesIn, limitsFor, NOTHING } from "../utils/groups.js";
 import { shown } from "../utils/values.js";
 import { sortOf } from "./list.js";
 
 const CARDS = 30;
 const TARGET = "chuyen-sang";
 
-// Chỉ hiện các cột mà bộ lọc của màn hình cho phép có dòng
 function keysOf(entity, screen, counts) {
-  const { field: name } = screen.by;
-  const limits = screen.where.filter(({ field }) => field === name);
-  const choices = entity.shown(name).choices.filter(({ value }) => limits.every(({ op, value: wanted }) => (op === "=" ? [wanted].flat().includes(value) : op !== "!=" || ![wanted].flat().includes(value))));
-  return [...choices, ...(counts.has(null) ? [{ value: null, title: NOTHING, color: "gray" }] : [])];
+  return [...choicesIn(entity, screen), ...(counts.has(null) ? [{ value: null, title: NOTHING, color: "gray" }] : [])];
 }
 
 export async function boardScreen(context) {

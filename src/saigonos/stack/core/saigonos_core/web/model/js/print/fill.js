@@ -54,7 +54,7 @@ function linesTable(model, part, rows, columns) {
 
 function stepsTable(steps) {
   const rows = steps.map(({ at, actor, on_behalf: other, title, to_title: target, note }) => [moment(at).replaceAll("\u00a0", " "), other ? `${actor ?? SYSTEM} thay ${other}` : (actor ?? SYSTEM), target ? `${title}, chuyển sang ${target}` : title, note ?? ""]);
-  return { kind: "table", headers: STEPS, aligns: ["left", "left", "left", "left"], rows };
+  return { kind: "table", headers: STEPS, aligns: ["left", "left", "left", "left"], widths: [17, 22, 36, 25], rows };
 }
 
 // Nội dung của văn bản sau khi điền, dùng chung cho trang in và file Word

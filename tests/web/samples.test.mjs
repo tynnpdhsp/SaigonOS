@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { WEB } from "./env.mjs";
 
-const { keptTables, sampleTables } = await import(`${WEB}model/js/utils/samples.js`);
+const { ledger } = await import(`${WEB}model/js/utils/ledger.js`);
+const { Model } = await import(`${WEB}model/js/utils/model.js`);
+const { castOf, keptTables, sampleTables } = await import(`${WEB}model/js/utils/samples.js`);
 
 const NOW = Date.parse("2026-12-30T02:00:00Z");
 const field = (name, title, type = "text", more = {}) => ({ name, title, type, required: false, unique: false, ...(type === "text" ? { max_length: 200 } : {}), ...more });
@@ -64,4 +66,37 @@ test("lúc kết thúc sau lúc bắt đầu, nội dung không thành địa ch
 
   assert.ok(rows.every((row) => row.den > row.tu && row.tra > row.muon && row.ra > row.vao));
   assert.equal(rows[0].noi_dung, "Họp giao ban tháng");
+});
+
+test("ngày trong mẫu tính theo ngày làm việc quanh hôm nay", () => {
+  const visit = { name: "lich", title: "Lịch", label: "ten", access: [], fields: [field("ten", "Tên"), field("ngay", "Ngày", "date"), field("luc", "Lúc", "datetime"), field("nam", "Năm", "integer")] };
+  const days = (now, shifts) => sampleTables([visit], { lich: shifts.map((ngay) => ({ ten: "a", ngay })) }, Date.parse(now)).lich.map((row) => row.ngay);
+
+  assert.deepEqual(days("2026-12-30T02:00:00Z", ["-3", "-2", "0", "+2", "+3", "+8"]), ["2026-12-25", "2026-12-28", "2026-12-30", "2027-01-01", "2027-01-04", "2027-01-11"]);
+  assert.deepEqual(days("2027-01-02T02:00:00Z", ["-1", "0", "+1"]), ["2027-01-01", "2027-01-04", "2027-01-05"]);
+  assert.deepEqual(days("2027-01-03T02:00:00Z", ["-5", "0", "+5"]), ["2026-12-28", "2027-01-04", "2027-01-11"]);
+
+  const [row] = sampleTables([visit], { lich: [{ ten: "a", luc: "+1 08:30", nam: "year+1", ngay: "2020-01-05", created_at: "-2 09:00" }] }, NOW).lich;
+  assert.deepEqual([row.luc, row.nam, row.ngay, row.created_at], ["2026-12-31T08:30:00+07:00", 2027, "2020-01-05", "2026-12-28T02:00:00.000Z"]);
+});
+
+test("dòng mẫu ở giữa quy trình có đủ các bước đã qua và người đã bấm", () => {
+  const field_ = (name, type, more = {}) => ({ name, title: name, type, required: false, unique: false, editors: [], show_when: [], ...more });
+  const act = (name, from, to, by, more = {}) => ({ name, title: name, from: [from], to, by: by.map((doer) => ({ own: false, roles: [], unit: false, person: null, ...doer })), when: [], fields: [], optional: [], note: "optional", votes: null, side: false, owner_too: false, style: "primary", ...more });
+  const states = ["soan", "cho", "xong", "huy"].map((name) => ({ name, title: name.toUpperCase(), color: null, editable: name === "soan" }));
+  const actions = [act("gui", "soan", "cho", [{ own: true }]), act("ky", "cho", "xong", [{ roles: ["a.sep"] }], { votes: 2, fields: ["nguoi_ky"] }), act("huy", "soan", "huy", [{ own: true }], { side: true, note: "required" })];
+  const entity = { name: "don", title: "Đơn", label: "ten", part_of: null, parts: [], linked: {}, rules: [], comments: false, tells: true, views: [], tabs: [], prints: [], automations: [], access: [{ roles: ["a.nv", "a.sep"], allow: ["create", "read"], own: false, unit: false, person: null }], workflow: { states, actions }, fields: [field_("ten", "text", { max_length: 200 }), field_("nguoi_ky", "person", { role: "a.sep" }), field_("so", "code", { pattern: "{number:2:year}", at: "xong" })] };
+  const cast = castOf(["a.nv", "a.sep"]);
+  const model = new Model({ title: "A", entities: [entity] }, { sub: "nguoi-1", realm_access: { roles: ["a.nv"] } });
+  const given = { don: [{ ten: "a", owner: "nguoi-1", state: "xong", nguoi_ky: "nguoi-2", created_at: "-3 08:30" }, { ten: "b", owner: "nguoi-1", state: "huy" }, { ten: "c", owner: "nguoi-1", state: "soan" }] };
+  const tables = keptTables(model.entities, {}, given, Date.now(), cast);
+  ledger(model, tables, null, cast).fill();
+  const steps = (row) => tables["~"].steps.filter((step) => step.row === row).map((step) => [step.action, step.actor, step.to_state]);
+
+  assert.deepEqual(steps(1), [["gui", "nguoi-1", "cho"], ["ky", "nguoi-2", null], ["ky", "nguoi-2", "xong"]]);
+  assert.deepEqual([steps(2), steps(3)], [[["huy", "nguoi-1", "huy"]], []]);
+  assert.deepEqual(tables.don.map((row) => row.so ?? null), ["01", null, null]);
+  assert.equal(tables.don[0].state_at, tables["~"].steps[2].at);
+  ledger(model, tables, null, cast).fill();
+  assert.equal(tables["~"].steps.length, 4);
 });

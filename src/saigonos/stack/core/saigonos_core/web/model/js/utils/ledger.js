@@ -6,7 +6,8 @@ import { ordered } from "./formulas.js";
 import { STATE } from "./flow.js";
 import { isMany, kindOf, nameOf } from "./model.js";
 import { dayOf, defaultOf } from "./moments.js";
-import { dueOf, turns } from "./turns.js";
+import { pastOf } from "./pasts.js";
+import { dueOf, logOf, turns } from "./turns.js";
 
 const PASSES = 20;
 const STOPS = { check: [400, "23514"], unique: [409, "23505"], no_overlap: [400, "23P01"] };
@@ -184,8 +185,8 @@ export function ledger(model, tables, refuse, crowd = []) {
     check(entity, row);
   }
 
-  function number(entity, row) {
-    for (const field of entity.fields.filter((item) => item.type === "code" && !row[item.name] && (!item.at || item.at === row[STATE]))) {
+  function number(entity, row, passed = [row[STATE]]) {
+    for (const field of entity.fields.filter((item) => item.type === "code" && !row[item.name] && (!item.at || passed.includes(item.at)))) {
       const day = dayOf(field.at ? row.state_at : row.created_at);
       const used = new Set(rowsOf(entity).map((other) => other[field.name]));
       let next = 1;
@@ -194,6 +195,35 @@ export function ledger(model, tables, refuse, crowd = []) {
       }
       row[field.name] = codeOf(field.pattern, next, day);
     }
+  }
+
+  function computeAll() {
+    for (let pass = 0; pass < 3; pass += 1) {
+      model.entities.forEach((entity) => rowsOf(entity).forEach((row) => compute(entity, null, row)));
+      settle();
+    }
+  }
+
+  // Dòng mẫu đang ở giữa quy trình cần có các bước đã qua
+  function remember() {
+    const { steps } = logOf(tables);
+    const told = new Set(steps.map((step) => `${step.table}:${step.row}`));
+    const known = steps.length;
+    for (const entity of model.entities.filter((item) => item.flow)) {
+      for (const row of rowsOf(entity).filter(({ id }) => !told.has(`${entity.name}:${id}`))) {
+        const past = pastOf(entity, row, crowd, readerOf(entity, row));
+        if (past.length > 0) {
+          steps.push(...past);
+          row.state_at = past.at(-1).at;
+          row.updated_at = row.state_at;
+          row.due_at = dueOf(entity, row);
+        }
+      }
+      for (const row of rowsOf(entity)) {
+        number(entity, row, [entity.flow.first.name, ...steps.filter((step) => step.table === entity.name && step.row === row.id).map((step) => step.to_state)]);
+      }
+    }
+    return steps.length > known;
   }
 
   function started(entity, values) {
@@ -241,14 +271,14 @@ export function ledger(model, tables, refuse, crowd = []) {
             row.state_at ??= row.updated_at;
             row.due_at = dueOf(entity, row);
           }
-          number(entity, row);
+          number(entity, row, []);
           Object.assign(row, shownPart(entity, row, linkedOf(entity, row)).values);
           choose(entity, null, row);
         }
       }
-      for (let pass = 0; pass < 3; pass += 1) {
-        model.entities.forEach((entity) => rowsOf(entity).forEach((row) => compute(entity, null, row)));
-        settle();
+      computeAll();
+      if (remember()) {
+        computeAll();
       }
     },
 

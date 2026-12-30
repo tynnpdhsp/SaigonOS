@@ -37,13 +37,13 @@ function during(entity, { date = "created_at", period }, back) {
   ];
 }
 
-function change(now, before, period) {
+function change(now, before, period, textOf) {
   if (before === null || now === null || before === now) {
     return before === now && now !== null ? `Bằng ${beforeText(period)}` : null;
   }
   const more = now > before;
   const rate = before === 0 ? null : Math.round((Math.abs(now - before) / Math.abs(before)) * 100);
-  return [icon(more ? "up" : "down"), `${more ? "Tăng" : "Giảm"} ${rate === null ? numberText(Math.abs(now - before)) : `${numberText(rate)}%`} so với ${beforeText(period)}`];
+  return [icon(more ? "up" : "down"), `${more ? "Tăng" : "Giảm"} ${rate === null ? textOf(Math.abs(now - before)) : `${numberText(rate)}%`} so với ${beforeText(period)}`];
 }
 
 // Số từ mười triệu trở lên viết gọn, số đủ hiện khi rê chuột
@@ -60,7 +60,7 @@ async function numberBlock({ entity, signal }, block) {
     block.period ? totalOf(entity, { filters: [...filtersOf(entity, limitsOf(entity, block.where)), ...during(entity, block, 1)], take }, signal) : [null],
   ]);
   const value = block.take === "sum" ? (now ?? 0) : now;
-  const note = block.period ? change(value, block.take === "sum" ? (before ?? 0) : before, block.period) : null;
+  const note = block.period ? change(value, block.take === "sum" ? (before ?? 0) : before, block.period, (more) => shortText(entity, block, more)) : null;
   return link(placeOf(entity, block, limits), [h("span", { class: "tile-label" }, block.title), h("span", { class: "tile-value", title: measureText(entity, block, value) }, shortText(entity, block, value) ?? NONE), note ? h("span", { class: "tile-note tile-change" }, note) : null], "tile tile-link");
 }
 

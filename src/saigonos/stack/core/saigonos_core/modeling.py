@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from collections.abc import Iterable
+from contextlib import suppress
 from typing import Any, NamedTuple
 
 from saigonos_core.automations import Automation, Doing
@@ -56,6 +57,7 @@ COMPARED = {
     "no_overlap": (*MATCHED, "code"),
 }
 LOOP = "Trường {names} tính vòng lẫn nhau."
+NOT_NAME = "Trường {title} không cho ra chữ nên không làm tên của dòng được."
 LATER = "Điều kiện hiện trường chỉ xét được các trường đứng trước nó trên form."
 CHANGING = (
     "Điều kiện này không dùng được ngày hiện tại và người đang thao tác, vì kết quả chỉ được tính "
@@ -405,12 +407,23 @@ def loop_flaws(model: Model, places: dict[Key, tuple[str | int, ...]]) -> list[F
     return flaws
 
 
+def label_flaws(model: Model, entity: Entity, path: tuple[str | int, ...]) -> list[Flaw]:
+    field = entity.field(entity.label or "")
+    if field is None or field.type != "formula":
+        return []
+    with suppress(FormulaError):
+        if model.kind(entity, field) != TEXT:
+            return [Flaw("entity_label", (*path, "label"), NOT_NAME.format(title=field.title))]
+    return []
+
+
 def model_flaws(entities: list[Entity]) -> list[Flaw]:
     model = Model(entities)
     flaws: list[Flaw] = []
     places: dict[Key, tuple[str | int, ...]] = {}
     for index, entity in enumerate(entities):
         flaws += part_flaws(model, entity, (index,))
+        flaws += label_flaws(model, entity, (index,))
         taken = {f"{field.name}{NAMED}" for field in entity.fields if field.type == "person"}
         for place, field in enumerate(entity.fields):
             path = (index, "fields", place)

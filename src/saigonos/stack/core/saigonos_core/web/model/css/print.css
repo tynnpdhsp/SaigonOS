@@ -68,12 +68,16 @@
 }
 
 .sheet-agency span,
-.sheet-sub span {
+.sheet-ruled {
   display: inline-block;
 }
 
+.sheet .sheet-aside {
+  font-weight: 400;
+}
+
 .sheet-agency span::after,
-.sheet-sub span::after {
+.sheet-ruled::after {
   display: block;
   width: 40%;
   margin: 2pt auto 0;
@@ -137,6 +141,10 @@
   margin: 6pt 0 10pt;
   border-collapse: collapse;
   font-size: 13pt;
+}
+
+.sheet-fixed {
+  table-layout: fixed;
 }
 
 .sheet-table th,

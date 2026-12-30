@@ -4,6 +4,9 @@ import { h } from "../../../shared/js/components/dom.js";
 export const NATION = "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM";
 export const MOTTO = "Độc lập - Tự do - Hạnh phúc";
 
+// Trích yếu đặt trong ngoặc đơn thì in thường, như Phiếu giải quyết văn bản đến
+export const isAside = (text) => text.startsWith("(");
+
 const nation = () => [h("p", { class: "sheet-nation" }, NATION), h("p", { class: "sheet-motto" }, h("span", {}, MOTTO))];
 
 const DRAWN = {
@@ -19,12 +22,16 @@ const DRAWN = {
       h("div", {}, nation(), day),
     );
   },
-  title: ({ text, sub }) => h("div", { class: "sheet-title" }, text.split("\n").map((line) => h("p", {}, line)), sub ? h("p", { class: "sheet-sub" }, h("span", {}, sub)) : null),
+  title({ text, sub }) {
+    const lines = [...text.split("\n"), ...(sub ? [sub] : [])];
+    return h("div", { class: "sheet-title" }, lines.map((line, index) => h("p", { class: sub && isAside(line) ? "sheet-aside" : null }, index === lines.length - 1 ? h("span", { class: "sheet-ruled" }, line) : line)));
+  },
   text: ({ lines, align, bold, italic }) => h("div", { class: ["sheet-text", `sheet-${align}`, bold ? "sheet-bold" : "", italic ? "sheet-italic" : ""].filter(Boolean).join(" ") }, lines.map((line) => h("p", {}, line || "\u00a0"))),
-  table: ({ headers, aligns, rows }) =>
+  table: ({ headers, aligns, widths, rows }) =>
     h(
       "table",
-      { class: "sheet-table" },
+      { class: widths ? "sheet-table sheet-fixed" : "sheet-table" },
+      widths ? h("colgroup", {}, widths.map((width) => h("col", { style: `width: ${width}%` }))) : null,
       h("thead", {}, h("tr", {}, headers.map((title) => h("th", { scope: "col" }, title)))),
       h("tbody", {}, rows.map((row) => h("tr", {}, row.map((cell, index) => h("td", { class: `sheet-${aligns[index]}` }, cell))))),
     ),

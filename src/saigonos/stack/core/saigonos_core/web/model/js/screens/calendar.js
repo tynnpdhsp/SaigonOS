@@ -11,6 +11,7 @@ import { listRows, patchRow } from "../services/rows.js";
 import { pathFor } from "../utils/asked.js";
 import { daysOf, daysShown, placed, shifted } from "../utils/calendar.js";
 import { titleOn } from "../utils/cells.js";
+import { choicesIn } from "../utils/groups.js";
 import { dayAt, dayNumber, today } from "../utils/moments.js";
 import { span } from "../utils/periods.js";
 import { shown } from "../utils/values.js";
@@ -156,6 +157,6 @@ export async function calendarScreen(context) {
     h("span", { class: "calendar-name" }, title),
   );
   bar.tools.prepend(h("div", { class: "segments", role: "group", "aria-label": "Kiểu lịch" }, view(null, "Tháng"), view(WEEK, "Tuần")), button("Hôm nay", () => open({ day: null }), { kind: "secondary" }));
-  const legend = color ? h("p", { class: "calendar-legend" }, color.choices.map((choice) => tag(choice.title, choice.color ?? "gray"))) : null;
+  const legend = color ? h("p", { class: "calendar-legend" }, choicesIn(entity, screen).map((choice) => tag(choice.title, choice.color ?? "gray"))) : null;
   return { tools: [], content: [panel(steps, [bar.chips, said, area, legend], { tools: bar.tools, flush: true })] };
 }

@@ -274,7 +274,17 @@ def test_names_are_declared_once_and_label_is_a_field(problems):
     assert problems(entity(field(), field()), entity(label="ma")) == [
         'entities[1].name: Thực thể "phong" được khai báo hai lần.',
         'entities[0].fields[1].name: Trường "ten" được khai báo hai lần.',
-        'entities[1].label: Thực thể không có trường "ma" kiểu text, long_text hoặc code.',
+        'entities[1].label: Thực thể không có trường "ma" kiểu text, long_text, code hoặc formula.',
+    ]
+
+
+def test_formula_that_gives_text_names_the_rows(problems):
+    named = field(name="ten_day_du", type="formula", formula='"Phòng " & ten')
+    counted = field(name="dai", title="Độ dài", type="formula", formula="EMPTY(ten)")
+
+    assert problems(entity(field(), named, label="ten_day_du")) == []
+    assert problems(entity(field(), counted, label="dai")) == [
+        "entities[0].label: Trường Độ dài không cho ra chữ nên không làm tên của dòng được."
     ]
 
 
@@ -366,7 +376,8 @@ def test_label_is_first_text_field_unless_declared():
 
 def test_label_must_be_text(problems):
     assert problems(entity(field(name="tang", type="integer"), label="tang")) == [
-        'entities[0].label: Thực thể không có trường "tang" kiểu text, long_text hoặc code.'
+        'entities[0].label: Thực thể không có trường "tang" kiểu text, long_text, code hoặc '
+        "formula."
     ]
 
 

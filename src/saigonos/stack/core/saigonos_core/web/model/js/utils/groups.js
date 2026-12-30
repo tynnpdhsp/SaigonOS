@@ -60,3 +60,9 @@ export function inOrder(entity, side, keys, titleFor) {
   };
   return keys.toSorted(rank);
 }
+
+// Các lựa chọn mà bộ lọc của màn hình cho phép có dòng
+export function choicesIn(entity, { by, where }) {
+  const limits = where.filter(({ field }) => field === by.field);
+  return entity.shown(by.field).choices.filter(({ value }) => limits.every(({ op, value: wanted }) => (op === "=" ? [wanted].flat().includes(value) : op !== "!=" || ![wanted].flat().includes(value))));
+}

@@ -2,6 +2,7 @@
 import gzip
 import io
 import json
+import re
 import zipfile
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -41,6 +42,7 @@ STORED = [
 PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 40
 SVG = b'<?xml version="1.0"?>\n<!-- logo -->\n<svg xmlns="http://www.w3.org/2000/svg"/>'
 CODED = {"name": "viet-tay", "title": "Viết tay", "version": "0.3.0", "ui": "ui"}
+SAMPLE_DAY = r"[+-]?\d+|\d{4}-\d\d-\d\d"
 CALLS = [
     ("GET", "templates"),
     ("GET", "drafts"),
@@ -250,7 +252,7 @@ def test_samples_of_template_fit_its_tables(name):
         assert sizes[entity.name] >= 3
         for row in template.samples[entity.name]:
             states = {state.name for state in entity.workflow.states} if entity.workflow else set()
-            known = {"parent"} if entity.part_of else {"owner", "state"} if states else set()
+            known = {"parent"} if entity.part_of else {"owner", "state", "created_at"}
             assert set(row) <= {*fields, *known}
             assert row.get("state") in (states or {None})
             needed = {name for name, field in fields.items() if field.needed}
@@ -262,6 +264,10 @@ def test_samples_of_template_fit_its_tables(name):
                     assert 1 <= value <= sizes[field.entity]
                 if field.type == "choice":
                     assert value in {choice.value for choice in field.choices}
+                if field.type == "date":
+                    assert re.fullmatch(SAMPLE_DAY, value), (key, value)
+                if field.type == "datetime":
+                    assert re.fullmatch(rf"(?:{SAMPLE_DAY}) \d\d:\d\d", value), (key, value)
 
 
 def test_templates_are_listed_with_their_tables(call):

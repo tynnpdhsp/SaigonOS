@@ -256,7 +256,7 @@ export function dataView({ editor }) {
 
   function table(entity, at) {
     const wrong = editor.problemAt("entities", at, "title") ?? editor.problemAt("entities", at, "name");
-    const texts = entity.fields.filter((field) => NAMING.has(typeOf(field)) && field.title);
+    const texts = entity.fields.filter((field) => field.title && (NAMING.has(typeOf(field)) || (field.type === "formula" && editor.kinds[`${entity.name}.${field.name}`] === "text")));
     return panel(
       entity.title || "Bảng chưa đặt tên",
       [

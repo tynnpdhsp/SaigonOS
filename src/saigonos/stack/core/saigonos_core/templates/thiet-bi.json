@@ -1,6 +1,6 @@
 {
   "title": "Quản lý thiết bị",
-  "description": "Danh sách phòng, thiết bị và phiếu báo hỏng. Quản lý xem mọi phiếu, nhân viên gửi và xem phiếu của mình.",
+  "description": "Danh sách phòng và thiết bị kèm ảnh. Nhân viên gửi phiếu báo hỏng, quản lý giao người sửa và theo dõi chi phí.",
   "manifest": {
     "name": "thiet-bi",
     "title": "Quản lý thiết bị",
@@ -12,6 +12,10 @@
       {
         "name": "thiet-bi.nhan-vien",
         "description": "Nhân viên"
+      },
+      {
+        "name": "thiet-bi.ky-thuat",
+        "description": "Kỹ thuật viên"
       }
     ],
     "entities": [
@@ -93,14 +97,45 @@
           },
           {
             "name": "gia",
-            "title": "Giá mua (đồng)",
+            "title": "Giá mua",
             "type": "number",
-            "min": 0
+            "min": 0,
+            "unit": "đồng",
+            "decimals": 0
+          },
+          {
+            "name": "anh",
+            "title": "Ảnh thiết bị",
+            "type": "file",
+            "many": true
           },
           {
             "name": "ghi_chu",
             "title": "Ghi chú",
             "type": "long_text"
+          },
+          {
+            "name": "so_lan_hong",
+            "title": "Số lần báo hỏng",
+            "type": "rollup",
+            "rollup": {
+              "table": "bao_hong",
+              "link": "thiet_bi",
+              "take": "count"
+            }
+          },
+          {
+            "name": "chi_phi_sua",
+            "title": "Tổng chi phí sửa",
+            "type": "rollup",
+            "unit": "đồng",
+            "decimals": 0,
+            "rollup": {
+              "table": "bao_hong",
+              "link": "thiet_bi",
+              "take": "sum",
+              "field": "chi_phi"
+            }
           }
         ],
         "access": [
@@ -117,10 +152,109 @@
           },
           {
             "roles": [
-              "thiet-bi.nhan-vien"
+              "thiet-bi.nhan-vien",
+              "thiet-bi.ky-thuat"
             ],
             "allow": [
               "read"
+            ]
+          }
+        ],
+        "views": [
+          {
+            "name": "so_thiet_bi",
+            "title": "Sổ thiết bị",
+            "columns": [
+              "ma",
+              "loai",
+              "phong",
+              "tinh_trang",
+              "ngay_mua",
+              "gia"
+            ],
+            "sort": [
+              {
+                "field": "ma"
+              }
+            ],
+            "totals": [
+              "gia"
+            ],
+            "edit": true
+          },
+          {
+            "name": "theo_phong",
+            "title": "Theo phòng",
+            "columns": [
+              "ma",
+              "loai",
+              "tinh_trang",
+              "gia"
+            ],
+            "by": {
+              "field": "phong"
+            },
+            "totals": [
+              "gia"
+            ]
+          },
+          {
+            "name": "anh_thiet_bi",
+            "title": "Ảnh thiết bị",
+            "kind": "gallery",
+            "columns": [
+              "ma",
+              "phong",
+              "tinh_trang"
+            ],
+            "sort": [
+              {
+                "field": "ma"
+              }
+            ],
+            "image": "anh"
+          },
+          {
+            "name": "gia_tri_theo_phong",
+            "title": "Giá trị theo phòng",
+            "kind": "report",
+            "roles": [
+              "thiet-bi.quan-ly"
+            ],
+            "where": [
+              {
+                "field": "tinh_trang",
+                "op": "!=",
+                "value": "thanh_ly"
+              }
+            ],
+            "by": {
+              "field": "phong"
+            },
+            "split": {
+              "field": "loai"
+            },
+            "take": "sum",
+            "field": "gia"
+          }
+        ],
+        "tabs": [
+          {
+            "title": "Thông tin",
+            "parts": [
+              "fields"
+            ]
+          },
+          {
+            "title": "Phiếu báo hỏng",
+            "parts": [
+              "links"
+            ]
+          },
+          {
+            "title": "Lịch sử",
+            "parts": [
+              "history"
             ]
           }
         ]
@@ -164,11 +298,28 @@
           },
           {
             "roles": [
-              "thiet-bi.nhan-vien"
+              "thiet-bi.nhan-vien",
+              "thiet-bi.ky-thuat"
             ],
             "allow": [
               "read"
             ]
+          }
+        ],
+        "views": [
+          {
+            "name": "danh_sach_phong",
+            "title": "Danh sách phòng",
+            "columns": [
+              "ma",
+              "tang"
+            ],
+            "sort": [
+              {
+                "field": "ma"
+              }
+            ],
+            "edit": true
           }
         ]
       },
@@ -178,9 +329,16 @@
         "label": "tom_tat",
         "fields": [
           {
+            "name": "so_phieu",
+            "title": "Số phiếu",
+            "type": "code",
+            "pattern": "BH-{year}-{number:4}"
+          },
+          {
             "name": "tom_tat",
             "title": "Tóm tắt",
-            "required": true
+            "required": true,
+            "hint": "Ví dụ: Máy in bị kẹt giấy liên tục."
           },
           {
             "name": "thiet_bi",
@@ -193,7 +351,8 @@
             "name": "phat_hien_luc",
             "title": "Phát hiện lúc",
             "type": "datetime",
-            "required": true
+            "required": true,
+            "default": "now"
           },
           {
             "name": "mo_ta",
@@ -201,11 +360,66 @@
             "type": "long_text"
           },
           {
-            "name": "da_xu_ly",
-            "title": "Đã xử lý",
-            "type": "boolean",
+            "name": "anh",
+            "title": "Ảnh chỗ hỏng",
+            "type": "file",
+            "many": true
+          },
+          {
+            "name": "nguoi_sua",
+            "title": "Người sửa",
+            "type": "person",
+            "role": "thiet-bi.ky-thuat",
             "required": true,
-            "default": false
+            "show_when": [
+              {
+                "field": "state",
+                "value": [
+                  "dang_sua",
+                  "da_xong",
+                  "khong_sua_duoc"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "ket_qua",
+            "title": "Kết quả sửa",
+            "type": "long_text",
+            "required": true,
+            "show_when": [
+              {
+                "field": "state",
+                "value": "da_xong"
+              }
+            ]
+          },
+          {
+            "name": "chi_phi",
+            "title": "Chi phí",
+            "type": "number",
+            "min": 0,
+            "unit": "đồng",
+            "decimals": 0,
+            "required": true,
+            "show_when": [
+              {
+                "field": "state",
+                "value": "da_xong"
+              }
+            ]
+          },
+          {
+            "name": "ngay_xong",
+            "title": "Ngày sửa xong",
+            "type": "date",
+            "required": true,
+            "show_when": [
+              {
+                "field": "state",
+                "value": "da_xong"
+              }
+            ]
           }
         ],
         "access": [
@@ -215,25 +429,460 @@
             ],
             "allow": [
               "read",
-              "create",
-              "update",
               "delete"
             ]
           },
           {
             "roles": [
-              "thiet-bi.nhan-vien"
+              "thiet-bi.quan-ly",
+              "thiet-bi.nhan-vien",
+              "thiet-bi.ky-thuat"
             ],
             "allow": [
               "read",
               "create",
-              "update"
+              "update",
+              "delete"
             ],
             "own": true
+          },
+          {
+            "roles": [
+              "thiet-bi.ky-thuat"
+            ],
+            "allow": [
+              "read"
+            ],
+            "person": "nguoi_sua"
+          }
+        ],
+        "workflow": {
+          "states": [
+            {
+              "name": "moi_bao",
+              "title": "Mới báo",
+              "color": "gold",
+              "editable": true,
+              "deadline": {
+                "after": 1,
+                "unit": "workdays",
+                "remind": 4
+              }
+            },
+            {
+              "name": "dang_sua",
+              "title": "Đang sửa",
+              "color": "blue",
+              "handover": true,
+              "deadline": {
+                "after": 3,
+                "unit": "workdays",
+                "remind": 8
+              }
+            },
+            {
+              "name": "da_xong",
+              "title": "Đã sửa xong",
+              "color": "green"
+            },
+            {
+              "name": "khong_sua_duoc",
+              "title": "Không sửa được",
+              "color": "red"
+            }
+          ],
+          "actions": [
+            {
+              "name": "giao_nguoi_sua",
+              "title": "Giao người sửa",
+              "from": [
+                "moi_bao"
+              ],
+              "to": "dang_sua",
+              "by": [
+                {
+                  "roles": [
+                    "thiet-bi.quan-ly"
+                  ]
+                }
+              ],
+              "fields": [
+                "nguoi_sua"
+              ],
+              "owner_too": true
+            },
+            {
+              "name": "bao_da_sua_xong",
+              "title": "Báo đã sửa xong",
+              "from": [
+                "dang_sua"
+              ],
+              "to": "da_xong",
+              "by": [
+                {
+                  "person": "nguoi_sua"
+                },
+                {
+                  "roles": [
+                    "thiet-bi.quan-ly"
+                  ]
+                }
+              ],
+              "fields": [
+                "ket_qua",
+                "chi_phi",
+                "ngay_xong"
+              ],
+              "note": "none",
+              "owner_too": true
+            },
+            {
+              "name": "bao_khong_sua_duoc",
+              "title": "Báo không sửa được",
+              "from": [
+                "dang_sua"
+              ],
+              "to": "khong_sua_duoc",
+              "by": [
+                {
+                  "person": "nguoi_sua"
+                },
+                {
+                  "roles": [
+                    "thiet-bi.quan-ly"
+                  ]
+                }
+              ],
+              "note": "required",
+              "style": "danger",
+              "owner_too": true
+            },
+            {
+              "name": "sua_lai",
+              "title": "Sửa lại",
+              "from": [
+                "da_xong",
+                "khong_sua_duoc"
+              ],
+              "to": "dang_sua",
+              "by": [
+                {
+                  "roles": [
+                    "thiet-bi.quan-ly"
+                  ]
+                },
+                {
+                  "own": true
+                }
+              ],
+              "fields": [
+                "nguoi_sua"
+              ],
+              "note": "required",
+              "side": true,
+              "owner_too": true
+            }
+          ]
+        },
+        "comments": true,
+        "automations": [
+          {
+            "name": "danh_dau_thiet_bi_hong",
+            "title": "Đánh dấu thiết bị hỏng",
+            "on": {
+              "event": "create"
+            },
+            "do": [
+              {
+                "kind": "set",
+                "link": "thiet_bi",
+                "values": [
+                  {
+                    "field": "tinh_trang",
+                    "value": "hong"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "danh_dau_thiet_bi_da_tot",
+            "title": "Đánh dấu thiết bị đã tốt",
+            "on": {
+              "event": "state",
+              "states": [
+                "da_xong"
+              ]
+            },
+            "do": [
+              {
+                "kind": "set",
+                "link": "thiet_bi",
+                "values": [
+                  {
+                    "field": "tinh_trang",
+                    "value": "tot"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "views": [
+          {
+            "name": "so_phieu",
+            "title": "Sổ phiếu báo hỏng",
+            "columns": [
+              "so_phieu",
+              "state",
+              "thiet_bi",
+              "owner",
+              "nguoi_sua",
+              "phat_hien_luc"
+            ],
+            "sort": [
+              {
+                "field": "phat_hien_luc",
+                "down": true
+              }
+            ]
+          },
+          {
+            "name": "theo_buoc_xu_ly",
+            "title": "Theo bước xử lý",
+            "kind": "board",
+            "columns": [
+              "thiet_bi",
+              "nguoi_sua",
+              "due_at"
+            ],
+            "by": {
+              "field": "state"
+            }
+          },
+          {
+            "name": "chi_phi_theo_thang",
+            "title": "Chi phí theo tháng",
+            "kind": "report",
+            "roles": [
+              "thiet-bi.quan-ly"
+            ],
+            "where": [
+              {
+                "field": "state",
+                "value": "da_xong"
+              }
+            ],
+            "by": {
+              "field": "thiet_bi"
+            },
+            "split": {
+              "field": "ngay_xong",
+              "each": "month"
+            },
+            "take": "sum",
+            "field": "chi_phi",
+            "date": "ngay_xong"
+          }
+        ],
+        "tabs": [
+          {
+            "title": "Nội dung",
+            "parts": [
+              "fields"
+            ]
+          },
+          {
+            "title": "Trao đổi",
+            "parts": [
+              "comments"
+            ]
+          },
+          {
+            "title": "Quá trình",
+            "parts": [
+              "steps",
+              "history"
+            ]
+          }
+        ],
+        "prints": [
+          {
+            "name": "phieu_bao_hong",
+            "title": "Phiếu báo hỏng",
+            "blocks": [
+              {
+                "kind": "head",
+                "agency": "{owner_unit}",
+                "number": "Số: {so_phieu}",
+                "date": "created_at"
+              },
+              {
+                "kind": "title",
+                "text": "PHIẾU BÁO HỎNG THIẾT BỊ",
+                "sub": "{tom_tat}"
+              },
+              {
+                "kind": "text",
+                "text": "Người báo: {owner}\nThiết bị: {thiet_bi}, mã {thiet_bi.ma}\nPhát hiện lúc: {phat_hien_luc}\nMô tả: {mo_ta}",
+                "align": "left"
+              },
+              {
+                "kind": "text",
+                "text": "Người sửa: {nguoi_sua}\nKết quả sửa: {ket_qua}\nChi phí: {chi_phi}\nNgày sửa xong: {ngay_xong}",
+                "align": "left"
+              },
+              {
+                "kind": "signs",
+                "signs": [
+                  {
+                    "title": "NGƯỜI BÁO",
+                    "note": "(Ký, ghi rõ họ tên)",
+                    "name": "{owner}"
+                  },
+                  {
+                    "title": "NGƯỜI SỬA",
+                    "note": "(Ký, ghi rõ họ tên)",
+                    "name": "{nguoi_sua}"
+                  },
+                  {
+                    "title": "QUẢN LÝ THIẾT BỊ",
+                    "note": "(Ký, ghi rõ họ tên)"
+                  }
+                ]
+              }
+            ]
           }
         ]
       }
-    ]
+    ],
+    "home": [
+      {
+        "kind": "text",
+        "text": "Thiết bị hỏng thì gửi phiếu báo hỏng kèm ảnh. Quản lý xem phiếu rồi giao người sửa."
+      },
+      {
+        "kind": "number",
+        "title": "Phiếu chờ giao",
+        "table": "bao_hong",
+        "view": "theo_buoc_xu_ly",
+        "where": [
+          {
+            "field": "state",
+            "value": "moi_bao"
+          }
+        ]
+      },
+      {
+        "kind": "number",
+        "title": "Phiếu đang sửa",
+        "table": "bao_hong",
+        "view": "theo_buoc_xu_ly",
+        "where": [
+          {
+            "field": "state",
+            "value": "dang_sua"
+          }
+        ]
+      },
+      {
+        "kind": "number",
+        "title": "Thiết bị đang hỏng",
+        "table": "thiet_bi",
+        "view": "so_thiet_bi",
+        "where": [
+          {
+            "field": "tinh_trang",
+            "value": "hong"
+          }
+        ]
+      },
+      {
+        "kind": "number",
+        "title": "Chi phí sửa tháng này",
+        "table": "bao_hong",
+        "where": [
+          {
+            "field": "state",
+            "value": "da_xong"
+          }
+        ],
+        "take": "sum",
+        "field": "chi_phi",
+        "date": "ngay_xong",
+        "period": "this_month"
+      },
+      {
+        "kind": "chart",
+        "title": "Phiếu báo hỏng theo tháng",
+        "table": "bao_hong",
+        "by": {
+          "field": "phat_hien_luc",
+          "each": "month"
+        }
+      },
+      {
+        "kind": "chart",
+        "title": "Thiết bị theo tình trạng",
+        "table": "thiet_bi",
+        "by": {
+          "field": "tinh_trang"
+        },
+        "chart": "pie"
+      },
+      {
+        "kind": "list",
+        "title": "Phiếu chưa xong",
+        "table": "bao_hong",
+        "view": "so_phieu",
+        "where": [
+          {
+            "field": "state",
+            "value": [
+              "moi_bao",
+              "dang_sua"
+            ]
+          }
+        ]
+      }
+    ],
+    "menu": [
+      {
+        "show": "home"
+      },
+      {
+        "show": "waiting"
+      },
+      {
+        "table": "bao_hong",
+        "icon": "tool",
+        "group": "Báo hỏng"
+      },
+      {
+        "table": "thiet_bi",
+        "icon": "box",
+        "group": "Danh mục"
+      },
+      {
+        "table": "phong",
+        "icon": "building"
+      },
+      {
+        "show": "watch",
+        "group": "Quản lý"
+      },
+      {
+        "table": "thiet_bi",
+        "view": "gia_tri_theo_phong",
+        "icon": "money"
+      },
+      {
+        "table": "bao_hong",
+        "view": "chi_phi_theo_thang",
+        "icon": "chart"
+      }
+    ],
+    "color": "teal"
   },
   "samples": {
     "phong": [
@@ -366,31 +1015,104 @@
     ],
     "bao_hong": [
       {
-        "tom_tat": "Ổn áp kêu to khi bật nhiều máy",
-        "thiet_bi": 5,
-        "phat_hien_luc": "2026-12-21T08:30:00+07:00",
-        "mo_ta": "Kêu rõ nhất vào đầu giờ sáng.",
-        "da_xu_ly": false
-      },
-      {
-        "tom_tat": "Máy chiếu phòng họp nhỏ ám vàng",
-        "thiet_bi": 10,
-        "phat_hien_luc": "2026-12-18T14:00:00+07:00",
-        "mo_ta": "Chữ đỏ và cam khó đọc.",
-        "da_xu_ly": false
-      },
-      {
         "tom_tat": "Máy in bị kẹt giấy liên tục",
         "thiet_bi": 1,
-        "phat_hien_luc": "2026-12-10T10:15:00+07:00",
+        "phat_hien_luc": "-68 10:15",
         "mo_ta": "Kẹt ở khay thứ hai.",
-        "da_xu_ly": true
+        "nguoi_sua": "nguoi-3",
+        "ket_qua": "Thay trục cuốn giấy.",
+        "chi_phi": 350000,
+        "ngay_xong": "-66",
+        "owner": "nguoi-2",
+        "state": "da_xong",
+        "created_at": "-68 10:15"
       },
       {
         "tom_tat": "Màn hình có vệt sọc dọc",
         "thiet_bi": 6,
-        "phat_hien_luc": "2026-11-27T09:00:00+07:00",
-        "da_xu_ly": true
+        "phat_hien_luc": "-52 09:00",
+        "nguoi_sua": "nguoi-6",
+        "ket_qua": "Thay cáp tín hiệu.",
+        "chi_phi": 120000,
+        "ngay_xong": "-51",
+        "owner": "nguoi-5",
+        "state": "da_xong",
+        "created_at": "-52 09:00"
+      },
+      {
+        "tom_tat": "Máy tính khởi động chậm",
+        "thiet_bi": 2,
+        "phat_hien_luc": "-47 08:20",
+        "nguoi_sua": "nguoi-3",
+        "ket_qua": "Thay ổ cứng, cài lại hệ điều hành.",
+        "chi_phi": 1450000,
+        "ngay_xong": "-43",
+        "owner": "nguoi-8",
+        "state": "da_xong",
+        "created_at": "-47 08:20"
+      },
+      {
+        "tom_tat": "Âm ly mất tiếng một bên loa",
+        "thiet_bi": 7,
+        "phat_hien_luc": "-31 14:40",
+        "nguoi_sua": "nguoi-6",
+        "ket_qua": "Hàn lại mạch nguồn.",
+        "chi_phi": 480000,
+        "ngay_xong": "-28",
+        "owner": "nguoi-2",
+        "state": "da_xong",
+        "created_at": "-31 14:40"
+      },
+      {
+        "tom_tat": "Máy in kim không nhận lệnh in",
+        "thiet_bi": 8,
+        "phat_hien_luc": "-26 09:30",
+        "mo_ta": "Đã thử đổi cáp và đổi máy tính.",
+        "nguoi_sua": "nguoi-3",
+        "owner": "nguoi-5",
+        "state": "khong_sua_duoc",
+        "created_at": "-26 09:30"
+      },
+      {
+        "tom_tat": "Pin máy tính xách tay hết nhanh",
+        "thiet_bi": 4,
+        "phat_hien_luc": "-12 15:10",
+        "nguoi_sua": "nguoi-6",
+        "ket_qua": "Thay pin mới.",
+        "chi_phi": 1250000,
+        "ngay_xong": "-8",
+        "owner": "nguoi-8",
+        "state": "da_xong",
+        "created_at": "-12 15:10"
+      },
+      {
+        "tom_tat": "Ổn áp kêu to khi bật nhiều máy",
+        "thiet_bi": 5,
+        "phat_hien_luc": "-7 08:30",
+        "mo_ta": "Kêu rõ nhất vào đầu giờ sáng.",
+        "nguoi_sua": "nguoi-3",
+        "owner": "nguoi-2",
+        "state": "dang_sua",
+        "created_at": "-7 08:30"
+      },
+      {
+        "tom_tat": "Máy chiếu phòng họp nhỏ ám vàng",
+        "thiet_bi": 10,
+        "phat_hien_luc": "-1 14:00",
+        "mo_ta": "Chữ đỏ và cam khó đọc.",
+        "nguoi_sua": "nguoi-6",
+        "owner": "nguoi-5",
+        "state": "dang_sua",
+        "created_at": "-1 14:00"
+      },
+      {
+        "tom_tat": "Đầu đọc mã vạch đọc sai",
+        "thiet_bi": 9,
+        "phat_hien_luc": "-1 10:05",
+        "mo_ta": "Cứ mười lần thì hai lần đọc sai.",
+        "owner": "nguoi-8",
+        "state": "moi_bao",
+        "created_at": "-1 10:05"
       }
     ]
   }

@@ -125,8 +125,8 @@ td,
 }
 
 .cell-main {
+  min-width: 200px;
   font-weight: 500;
-  white-space: nowrap;
 }
 
 .cell-sub {

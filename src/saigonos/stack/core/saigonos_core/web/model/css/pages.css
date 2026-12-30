@@ -113,10 +113,9 @@
 
 .row-link .text-link {
   display: inline-block;
-  width: max-content;
+  min-width: 110px;
   max-width: 340px;
   text-wrap: balance;
-  white-space: normal;
 }
 
 .sort {

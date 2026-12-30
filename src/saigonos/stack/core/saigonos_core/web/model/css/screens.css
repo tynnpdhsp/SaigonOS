@@ -471,6 +471,10 @@ table.editing td {
   font-size: 13px;
 }
 
+.event-line a {
+  color: inherit;
+}
+
 .event-blue {
   border-left-color: #1677ff;
   background: #bae0ff;

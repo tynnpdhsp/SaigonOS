@@ -761,7 +761,8 @@ class Entity(BaseModel):
     label: FieldName | None = Field(
         None,
         description=(
-            "Trường kiểu text, code hoặc long_text dùng làm tên của mỗi dòng. "
+            "Trường kiểu text, code, long_text hoặc công thức cho ra chữ, dùng làm tên của mỗi "
+            "dòng. "
             "Mặc định là trường text đầu tiên không có format, sau đó tới code và long_text."
         ),
     )

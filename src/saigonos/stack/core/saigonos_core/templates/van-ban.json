@@ -1,0 +1,2019 @@
+{
+  "title": "Văn bản đến và đi",
+  "description": "Vào sổ, trình và phân công văn bản đến, theo dõi thời hạn giải quyết. Văn bản đi được kiểm tra, ký, cấp số rồi phát hành.",
+  "manifest": {
+    "name": "van-ban",
+    "title": "Văn bản đến và đi",
+    "roles": [
+      {
+        "name": "van-ban.van-thu",
+        "description": "Văn thư"
+      },
+      {
+        "name": "van-ban.lanh-dao",
+        "description": "Lãnh đạo"
+      },
+      {
+        "name": "van-ban.truong-phong",
+        "description": "Trưởng phòng"
+      },
+      {
+        "name": "van-ban.chuyen-vien",
+        "description": "Chuyên viên"
+      }
+    ],
+    "entities": [
+      {
+        "name": "van_ban_den",
+        "title": "Văn bản đến",
+        "label": "trich_yeu",
+        "fields": [
+          {
+            "name": "so_den",
+            "title": "Số đến",
+            "type": "code",
+            "pattern": "{number:2:year}"
+          },
+          {
+            "name": "ngay_den",
+            "title": "Ngày đến",
+            "type": "date",
+            "required": true,
+            "default": "today"
+          },
+          {
+            "name": "co_quan",
+            "title": "Cơ quan ban hành",
+            "type": "reference",
+            "entity": "co_quan",
+            "required": true
+          },
+          {
+            "name": "so_ky_hieu",
+            "title": "Số, ký hiệu",
+            "required": true,
+            "max_length": 50,
+            "hint": "Ví dụ: 125/QĐ-UBND."
+          },
+          {
+            "name": "ngay_van_ban",
+            "title": "Ngày văn bản",
+            "type": "date",
+            "required": true
+          },
+          {
+            "name": "loai",
+            "title": "Tên loại",
+            "type": "choice",
+            "required": true,
+            "default": "cong_van",
+            "choices": [
+              {
+                "value": "cong_van",
+                "title": "Công văn"
+              },
+              {
+                "value": "quyet_dinh",
+                "title": "Quyết định"
+              },
+              {
+                "value": "thong_bao",
+                "title": "Thông báo"
+              },
+              {
+                "value": "ke_hoach",
+                "title": "Kế hoạch"
+              },
+              {
+                "value": "bao_cao",
+                "title": "Báo cáo"
+              },
+              {
+                "value": "to_trinh",
+                "title": "Tờ trình"
+              },
+              {
+                "value": "giay_moi",
+                "title": "Giấy mời"
+              },
+              {
+                "value": "bien_ban",
+                "title": "Biên bản"
+              },
+              {
+                "value": "khac",
+                "title": "Loại khác"
+              }
+            ]
+          },
+          {
+            "name": "trich_yeu",
+            "title": "Trích yếu",
+            "required": true,
+            "max_length": 500,
+            "wide": true
+          },
+          {
+            "name": "do_khan",
+            "title": "Độ khẩn",
+            "type": "choice",
+            "required": true,
+            "default": "thuong",
+            "choices": [
+              {
+                "value": "thuong",
+                "title": "Thường"
+              },
+              {
+                "value": "khan",
+                "title": "Khẩn",
+                "color": "gold"
+              },
+              {
+                "value": "thuong_khan",
+                "title": "Thượng khẩn",
+                "color": "red"
+              },
+              {
+                "value": "hoa_toc",
+                "title": "Hỏa tốc",
+                "color": "red"
+              }
+            ]
+          },
+          {
+            "name": "ban_so_hoa",
+            "title": "Bản số hóa",
+            "type": "file",
+            "many": true
+          },
+          {
+            "name": "ghi_chu",
+            "title": "Ghi chú",
+            "type": "long_text"
+          },
+          {
+            "name": "phong_chu_tri",
+            "title": "Phòng chủ trì",
+            "type": "reference",
+            "entity": "phong_ban",
+            "required": true,
+            "group": "Giải quyết",
+            "show_when": [
+              {
+                "field": "state",
+                "value": [
+                  "cho_phan_cong",
+                  "dang_giai_quyet",
+                  "da_giai_quyet"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "phu_trach",
+            "title": "Người phụ trách",
+            "type": "person",
+            "role": "van-ban.truong-phong",
+            "required": true,
+            "show_when": [
+              {
+                "field": "state",
+                "value": [
+                  "cho_phan_cong",
+                  "dang_giai_quyet",
+                  "da_giai_quyet"
+                ]
+              }
+            ],
+            "hint": "Trưởng phòng của phòng chủ trì."
+          },
+          {
+            "name": "phoi_hop",
+            "title": "Người phối hợp",
+            "type": "person",
+            "many": true,
+            "show_when": [
+              {
+                "field": "state",
+                "value": [
+                  "cho_phan_cong",
+                  "dang_giai_quyet",
+                  "da_giai_quyet"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "thoi_han",
+            "title": "Thời hạn giải quyết",
+            "type": "date",
+            "required": true,
+            "show_when": [
+              {
+                "field": "state",
+                "value": [
+                  "cho_phan_cong",
+                  "dang_giai_quyet",
+                  "da_giai_quyet"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "y_kien_lanh_dao",
+            "title": "Ý kiến của lãnh đạo",
+            "type": "long_text",
+            "required": true,
+            "show_when": [
+              {
+                "field": "state",
+                "value": [
+                  "cho_phan_cong",
+                  "dang_giai_quyet",
+                  "da_giai_quyet"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "ngay_giao_phong",
+            "title": "Ngày giao phòng",
+            "type": "date",
+            "show_when": [
+              {
+                "field": "state",
+                "value": [
+                  "cho_phan_cong",
+                  "dang_giai_quyet",
+                  "da_giai_quyet"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "nguoi_giai_quyet",
+            "title": "Người giải quyết",
+            "type": "person",
+            "required": true,
+            "show_when": [
+              {
+                "field": "state",
+                "value": [
+                  "dang_giai_quyet",
+                  "da_giai_quyet"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "y_kien_phong",
+            "title": "Ý kiến của trưởng phòng",
+            "type": "long_text",
+            "show_when": [
+              {
+                "field": "state",
+                "value": [
+                  "dang_giai_quyet",
+                  "da_giai_quyet"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "ngay_giao_nguoi",
+            "title": "Ngày giao người",
+            "type": "date",
+            "show_when": [
+              {
+                "field": "state",
+                "value": [
+                  "dang_giai_quyet",
+                  "da_giai_quyet"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "ket_qua",
+            "title": "Kết quả giải quyết",
+            "type": "long_text",
+            "required": true,
+            "show_when": [
+              {
+                "field": "state",
+                "value": "da_giai_quyet"
+              }
+            ]
+          },
+          {
+            "name": "ngay_xong",
+            "title": "Ngày giải quyết xong",
+            "type": "date",
+            "required": true,
+            "show_when": [
+              {
+                "field": "state",
+                "value": "da_giai_quyet"
+              }
+            ]
+          },
+          {
+            "name": "so_tra_loi",
+            "title": "Số văn bản trả lời",
+            "type": "rollup",
+            "rollup": {
+              "table": "van_ban_di",
+              "link": "tra_loi",
+              "take": "count"
+            }
+          }
+        ],
+        "rules": [
+          {
+            "name": "van_ban_nay_da_vao_so",
+            "kind": "unique",
+            "message": "Văn bản này đã vào sổ.",
+            "fields": [
+              "co_quan",
+              "so_ky_hieu",
+              "ngay_van_ban"
+            ]
+          },
+          {
+            "name": "ngay_den_khong_duoc_truoc",
+            "kind": "check",
+            "message": "Ngày đến không được trước ngày văn bản.",
+            "check": [
+              {
+                "field": "ngay_den",
+                "op": ">=",
+                "other": "ngay_van_ban"
+              }
+            ]
+          }
+        ],
+        "access": [
+          {
+            "roles": [
+              "van-ban.van-thu"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update",
+              "delete"
+            ]
+          },
+          {
+            "roles": [
+              "van-ban.lanh-dao"
+            ],
+            "allow": [
+              "read"
+            ]
+          },
+          {
+            "roles": [
+              "van-ban.truong-phong"
+            ],
+            "allow": [
+              "read"
+            ],
+            "person": "phu_trach"
+          },
+          {
+            "roles": [
+              "van-ban.truong-phong",
+              "van-ban.chuyen-vien"
+            ],
+            "allow": [
+              "read"
+            ],
+            "person": "nguoi_giai_quyet"
+          },
+          {
+            "roles": [
+              "van-ban.truong-phong",
+              "van-ban.chuyen-vien"
+            ],
+            "allow": [
+              "read"
+            ],
+            "person": "phoi_hop"
+          }
+        ],
+        "workflow": {
+          "states": [
+            {
+              "name": "moi_vao_so",
+              "title": "Mới vào sổ",
+              "editable": true
+            },
+            {
+              "name": "cho_lanh_dao",
+              "title": "Chờ lãnh đạo",
+              "color": "gold",
+              "handover": true,
+              "deadline": {
+                "after": 1,
+                "unit": "workdays",
+                "remind": 4
+              }
+            },
+            {
+              "name": "cho_phan_cong",
+              "title": "Chờ phân công",
+              "color": "gold",
+              "handover": true,
+              "deadline": {
+                "after": 1,
+                "unit": "workdays",
+                "remind": 4
+              }
+            },
+            {
+              "name": "dang_giai_quyet",
+              "title": "Đang giải quyết",
+              "color": "blue",
+              "handover": true,
+              "deadline": {
+                "field": "thoi_han",
+                "remind": 24
+              }
+            },
+            {
+              "name": "da_giai_quyet",
+              "title": "Đã giải quyết",
+              "color": "green"
+            },
+            {
+              "name": "luu_de_biet",
+              "title": "Lưu để biết"
+            }
+          ],
+          "actions": [
+            {
+              "name": "trinh_lanh_dao",
+              "title": "Trình lãnh đạo",
+              "from": [
+                "moi_vao_so"
+              ],
+              "to": "cho_lanh_dao",
+              "by": [
+                {
+                  "roles": [
+                    "van-ban.van-thu"
+                  ]
+                }
+              ],
+              "note": "none",
+              "owner_too": true
+            },
+            {
+              "name": "giao_phong",
+              "title": "Giao phòng chủ trì",
+              "from": [
+                "cho_lanh_dao"
+              ],
+              "to": "cho_phan_cong",
+              "by": [
+                {
+                  "roles": [
+                    "van-ban.lanh-dao"
+                  ]
+                }
+              ],
+              "fields": [
+                "phong_chu_tri",
+                "phu_trach",
+                "thoi_han",
+                "y_kien_lanh_dao"
+              ],
+              "optional": [
+                "phoi_hop"
+              ],
+              "note": "none"
+            },
+            {
+              "name": "luu_de_biet",
+              "title": "Lưu để biết",
+              "from": [
+                "cho_lanh_dao"
+              ],
+              "to": "luu_de_biet",
+              "by": [
+                {
+                  "roles": [
+                    "van-ban.lanh-dao"
+                  ]
+                }
+              ],
+              "style": "secondary"
+            },
+            {
+              "name": "tra_lai_van_thu",
+              "title": "Trả lại văn thư",
+              "from": [
+                "cho_lanh_dao"
+              ],
+              "to": "moi_vao_so",
+              "by": [
+                {
+                  "roles": [
+                    "van-ban.lanh-dao"
+                  ]
+                }
+              ],
+              "note": "required",
+              "side": true
+            },
+            {
+              "name": "giao_nguoi_giai_quyet",
+              "title": "Giao người giải quyết",
+              "from": [
+                "cho_phan_cong"
+              ],
+              "to": "dang_giai_quyet",
+              "by": [
+                {
+                  "person": "phu_trach"
+                }
+              ],
+              "fields": [
+                "nguoi_giai_quyet"
+              ],
+              "optional": [
+                "y_kien_phong"
+              ],
+              "note": "none"
+            },
+            {
+              "name": "tra_lai_lanh_dao",
+              "title": "Trả lại lãnh đạo",
+              "from": [
+                "cho_phan_cong"
+              ],
+              "to": "cho_lanh_dao",
+              "by": [
+                {
+                  "person": "phu_trach"
+                }
+              ],
+              "note": "required",
+              "side": true
+            },
+            {
+              "name": "bao_da_giai_quyet",
+              "title": "Báo đã giải quyết",
+              "from": [
+                "dang_giai_quyet"
+              ],
+              "to": "da_giai_quyet",
+              "by": [
+                {
+                  "person": "nguoi_giai_quyet"
+                }
+              ],
+              "fields": [
+                "ket_qua",
+                "ngay_xong"
+              ],
+              "note": "none"
+            },
+            {
+              "name": "giai_quyet_lai",
+              "title": "Giải quyết lại",
+              "from": [
+                "da_giai_quyet"
+              ],
+              "to": "dang_giai_quyet",
+              "by": [
+                {
+                  "person": "phu_trach"
+                }
+              ],
+              "fields": [
+                "nguoi_giai_quyet"
+              ],
+              "note": "required",
+              "side": true
+            }
+          ]
+        },
+        "comments": true,
+        "automations": [
+          {
+            "name": "ghi_ngay_giao_phong",
+            "title": "Ghi ngày giao phòng",
+            "on": {
+              "event": "state",
+              "states": [
+                "cho_phan_cong"
+              ]
+            },
+            "do": [
+              {
+                "kind": "set",
+                "values": [
+                  {
+                    "field": "ngay_giao_phong",
+                    "value": "today"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "ghi_ngay_giao_nguoi",
+            "title": "Ghi ngày giao người",
+            "on": {
+              "event": "state",
+              "states": [
+                "dang_giai_quyet"
+              ]
+            },
+            "do": [
+              {
+                "kind": "set",
+                "values": [
+                  {
+                    "field": "ngay_giao_nguoi",
+                    "value": "today"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "bao_nguoi_phoi_hop",
+            "title": "Báo người phối hợp",
+            "on": {
+              "event": "state",
+              "states": [
+                "dang_giai_quyet"
+              ]
+            },
+            "when": [
+              {
+                "field": "phoi_hop",
+                "op": "filled"
+              }
+            ],
+            "do": [
+              {
+                "kind": "notify",
+                "to": [
+                  {
+                    "person": "phoi_hop"
+                  }
+                ],
+                "title": "Bạn phối hợp giải quyết văn bản {so_ky_hieu}",
+                "body": "{trich_yeu}. Người giải quyết: {nguoi_giai_quyet}, thời hạn {thoi_han}."
+              }
+            ]
+          }
+        ],
+        "views": [
+          {
+            "name": "so_van_ban_den",
+            "title": "Sổ văn bản đến",
+            "columns": [
+              "so_den",
+              "ngay_den",
+              "co_quan",
+              "so_ky_hieu",
+              "state",
+              "phong_chu_tri",
+              "thoi_han"
+            ],
+            "sort": [
+              {
+                "field": "ngay_den",
+                "down": true
+              },
+              {
+                "field": "id",
+                "down": true
+              }
+            ]
+          },
+          {
+            "name": "theo_buoc_xu_ly",
+            "title": "Theo bước xử lý",
+            "kind": "board",
+            "columns": [
+              "co_quan",
+              "phong_chu_tri",
+              "nguoi_giai_quyet",
+              "thoi_han"
+            ],
+            "by": {
+              "field": "state"
+            }
+          },
+          {
+            "name": "sap_toi_han",
+            "title": "Đang giải quyết",
+            "columns": [
+              "co_quan",
+              "phong_chu_tri",
+              "nguoi_giai_quyet",
+              "thoi_han"
+            ],
+            "where": [
+              {
+                "field": "state",
+                "value": "dang_giai_quyet"
+              }
+            ],
+            "sort": [
+              {
+                "field": "thoi_han"
+              }
+            ]
+          },
+          {
+            "name": "lich_thoi_han",
+            "title": "Lịch thời hạn",
+            "kind": "calendar",
+            "columns": [
+              "nguoi_giai_quyet"
+            ],
+            "where": [
+              {
+                "field": "state",
+                "value": [
+                  "cho_phan_cong",
+                  "dang_giai_quyet",
+                  "da_giai_quyet"
+                ]
+              }
+            ],
+            "by": {
+              "field": "state"
+            },
+            "date": "thoi_han"
+          },
+          {
+            "name": "so_luong_theo_phong",
+            "title": "Số lượng theo phòng",
+            "kind": "report",
+            "roles": [
+              "van-ban.van-thu",
+              "van-ban.lanh-dao"
+            ],
+            "by": {
+              "field": "phong_chu_tri"
+            },
+            "split": {
+              "field": "ngay_den",
+              "each": "month"
+            },
+            "date": "ngay_den"
+          },
+          {
+            "name": "tien_do_theo_phong",
+            "title": "Tiến độ theo phòng",
+            "kind": "report",
+            "roles": [
+              "van-ban.van-thu",
+              "van-ban.lanh-dao"
+            ],
+            "by": {
+              "field": "phong_chu_tri"
+            },
+            "split": {
+              "field": "state"
+            },
+            "date": "ngay_den"
+          }
+        ],
+        "tabs": [
+          {
+            "title": "Nội dung",
+            "parts": [
+              "fields"
+            ]
+          },
+          {
+            "title": "Văn bản trả lời",
+            "parts": [
+              "links"
+            ]
+          },
+          {
+            "title": "Trao đổi",
+            "parts": [
+              "comments"
+            ]
+          },
+          {
+            "title": "Quá trình",
+            "parts": [
+              "steps",
+              "history"
+            ]
+          }
+        ],
+        "prints": [
+          {
+            "name": "phieu_giai_quyet_van_ban",
+            "title": "Phiếu giải quyết văn bản đến",
+            "blocks": [
+              {
+                "kind": "head",
+                "agency": "TÊN CƠ QUAN, TỔ CHỨC",
+                "place": "Địa danh"
+              },
+              {
+                "kind": "title",
+                "text": "PHIẾU GIẢI QUYẾT VĂN BẢN ĐẾN",
+                "sub": "({loai}; {so_ky_hieu}; ngày {ngay_van_ban}; {co_quan}; {trich_yeu})"
+              },
+              {
+                "kind": "text",
+                "text": "1. Ý kiến của lãnh đạo cơ quan, tổ chức"
+              },
+              {
+                "kind": "text",
+                "text": "- Giao đơn vị, cá nhân chủ trì: {phong_chu_tri}, {phu_trach}.\n- Cá nhân phối hợp: {phoi_hop}.\n- Thời hạn giải quyết: {thoi_han}.\n- Ý kiến: {y_kien_lanh_dao}\n- Ngày cho ý kiến: {ngay_giao_phong}."
+              },
+              {
+                "kind": "text",
+                "text": "2. Ý kiến của lãnh đạo đơn vị"
+              },
+              {
+                "kind": "text",
+                "text": "- Giao cho cá nhân: {nguoi_giai_quyet}.\n- Ý kiến: {y_kien_phong}\n- Ngày cho ý kiến: {ngay_giao_nguoi}."
+              },
+              {
+                "kind": "text",
+                "text": "3. Ý kiến đề xuất của người giải quyết"
+              },
+              {
+                "kind": "text",
+                "text": "- Kết quả giải quyết: {ket_qua}\n- Ngày giải quyết xong: {ngay_xong}."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "van_ban_di",
+        "title": "Văn bản đi",
+        "label": "trich_yeu",
+        "fields": [
+          {
+            "name": "so",
+            "title": "Số",
+            "type": "code",
+            "pattern": "{number:2:year}",
+            "at": "cho_phat_hanh"
+          },
+          {
+            "name": "ky_hieu",
+            "title": "Ký hiệu",
+            "required": true,
+            "max_length": 50,
+            "hint": "Ví dụ: QĐ-VP."
+          },
+          {
+            "name": "so_ky_hieu",
+            "title": "Số, ký hiệu",
+            "type": "formula",
+            "formula": "IF(EMPTY(so), \"Chưa cấp số\", so & \"/\" & ky_hieu)"
+          },
+          {
+            "name": "loai",
+            "title": "Tên loại",
+            "type": "choice",
+            "required": true,
+            "default": "cong_van",
+            "choices": [
+              {
+                "value": "cong_van",
+                "title": "Công văn"
+              },
+              {
+                "value": "quyet_dinh",
+                "title": "Quyết định"
+              },
+              {
+                "value": "thong_bao",
+                "title": "Thông báo"
+              },
+              {
+                "value": "ke_hoach",
+                "title": "Kế hoạch"
+              },
+              {
+                "value": "bao_cao",
+                "title": "Báo cáo"
+              },
+              {
+                "value": "to_trinh",
+                "title": "Tờ trình"
+              },
+              {
+                "value": "giay_moi",
+                "title": "Giấy mời"
+              },
+              {
+                "value": "bien_ban",
+                "title": "Biên bản"
+              },
+              {
+                "value": "khac",
+                "title": "Loại khác"
+              }
+            ]
+          },
+          {
+            "name": "trich_yeu",
+            "title": "Trích yếu",
+            "required": true,
+            "max_length": 500,
+            "wide": true
+          },
+          {
+            "name": "noi_nhan",
+            "title": "Nơi nhận",
+            "type": "long_text",
+            "required": true
+          },
+          {
+            "name": "do_khan",
+            "title": "Độ khẩn",
+            "type": "choice",
+            "required": true,
+            "default": "thuong",
+            "choices": [
+              {
+                "value": "thuong",
+                "title": "Thường"
+              },
+              {
+                "value": "khan",
+                "title": "Khẩn",
+                "color": "gold"
+              },
+              {
+                "value": "thuong_khan",
+                "title": "Thượng khẩn",
+                "color": "red"
+              },
+              {
+                "value": "hoa_toc",
+                "title": "Hỏa tốc",
+                "color": "red"
+              }
+            ]
+          },
+          {
+            "name": "so_ban",
+            "title": "Số lượng bản",
+            "type": "integer",
+            "min": 1
+          },
+          {
+            "name": "tra_loi",
+            "title": "Trả lời văn bản đến",
+            "type": "reference",
+            "entity": "van_ban_den"
+          },
+          {
+            "name": "du_thao",
+            "title": "Bản dự thảo",
+            "type": "file",
+            "many": true
+          },
+          {
+            "name": "ghi_chu",
+            "title": "Ghi chú",
+            "type": "long_text"
+          },
+          {
+            "name": "nguoi_ky",
+            "title": "Người ký",
+            "type": "person",
+            "role": "van-ban.lanh-dao",
+            "required": true,
+            "group": "Phát hành",
+            "show_when": [
+              {
+                "field": "state",
+                "value": [
+                  "cho_phat_hanh",
+                  "da_phat_hanh"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "ngay_van_ban",
+            "title": "Ngày văn bản",
+            "type": "date",
+            "required": true,
+            "show_when": [
+              {
+                "field": "state",
+                "value": "da_phat_hanh"
+              }
+            ]
+          },
+          {
+            "name": "ban_phat_hanh",
+            "title": "Bản phát hành",
+            "type": "file",
+            "many": true,
+            "required": true,
+            "show_when": [
+              {
+                "field": "state",
+                "value": "da_phat_hanh"
+              }
+            ]
+          }
+        ],
+        "access": [
+          {
+            "roles": [
+              "van-ban.van-thu",
+              "van-ban.truong-phong",
+              "van-ban.chuyen-vien"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update",
+              "delete"
+            ],
+            "own": true
+          },
+          {
+            "roles": [
+              "van-ban.van-thu",
+              "van-ban.lanh-dao"
+            ],
+            "allow": [
+              "read"
+            ]
+          },
+          {
+            "roles": [
+              "van-ban.truong-phong"
+            ],
+            "allow": [
+              "read"
+            ],
+            "unit": true
+          }
+        ],
+        "workflow": {
+          "states": [
+            {
+              "name": "dang_soan",
+              "title": "Đang soạn thảo",
+              "editable": true
+            },
+            {
+              "name": "cho_kiem_tra",
+              "title": "Chờ kiểm tra",
+              "color": "gold",
+              "handover": true,
+              "deadline": {
+                "after": 1,
+                "unit": "workdays",
+                "remind": 4
+              }
+            },
+            {
+              "name": "cho_ky",
+              "title": "Chờ ký",
+              "color": "gold",
+              "handover": true,
+              "deadline": {
+                "after": 1,
+                "unit": "workdays",
+                "remind": 4
+              }
+            },
+            {
+              "name": "cho_phat_hanh",
+              "title": "Chờ phát hành",
+              "color": "blue",
+              "deadline": {
+                "after": 1,
+                "unit": "workdays",
+                "remind": 4
+              }
+            },
+            {
+              "name": "da_phat_hanh",
+              "title": "Đã phát hành",
+              "color": "green"
+            },
+            {
+              "name": "da_huy",
+              "title": "Đã hủy"
+            }
+          ],
+          "actions": [
+            {
+              "name": "trinh_truong_phong",
+              "title": "Trình trưởng phòng",
+              "from": [
+                "dang_soan"
+              ],
+              "to": "cho_kiem_tra",
+              "by": [
+                {
+                  "own": true
+                }
+              ],
+              "note": "none"
+            },
+            {
+              "name": "dong_y_trinh_ky",
+              "title": "Đồng ý, trình ký",
+              "from": [
+                "cho_kiem_tra"
+              ],
+              "to": "cho_ky",
+              "by": [
+                {
+                  "roles": [
+                    "van-ban.truong-phong"
+                  ],
+                  "unit": true
+                }
+              ],
+              "owner_too": true
+            },
+            {
+              "name": "tra_lai",
+              "title": "Trả lại",
+              "from": [
+                "cho_kiem_tra"
+              ],
+              "to": "dang_soan",
+              "by": [
+                {
+                  "roles": [
+                    "van-ban.truong-phong"
+                  ],
+                  "unit": true
+                }
+              ],
+              "note": "required",
+              "side": true
+            },
+            {
+              "name": "ky_van_ban",
+              "title": "Ký văn bản",
+              "from": [
+                "cho_ky"
+              ],
+              "to": "cho_phat_hanh",
+              "by": [
+                {
+                  "roles": [
+                    "van-ban.lanh-dao"
+                  ]
+                }
+              ],
+              "fields": [
+                "nguoi_ky"
+              ],
+              "note": "none"
+            },
+            {
+              "name": "tra_lai_ban_trinh",
+              "title": "Trả lại bản trình",
+              "from": [
+                "cho_ky"
+              ],
+              "to": "dang_soan",
+              "by": [
+                {
+                  "roles": [
+                    "van-ban.lanh-dao"
+                  ]
+                }
+              ],
+              "note": "required",
+              "side": true
+            },
+            {
+              "name": "phat_hanh",
+              "title": "Phát hành",
+              "from": [
+                "cho_phat_hanh"
+              ],
+              "to": "da_phat_hanh",
+              "by": [
+                {
+                  "roles": [
+                    "van-ban.van-thu"
+                  ]
+                }
+              ],
+              "fields": [
+                "ngay_van_ban",
+                "ban_phat_hanh"
+              ],
+              "note": "none",
+              "owner_too": true
+            },
+            {
+              "name": "thu_hoi",
+              "title": "Thu hồi",
+              "from": [
+                "cho_kiem_tra"
+              ],
+              "to": "dang_soan",
+              "by": [
+                {
+                  "own": true
+                }
+              ],
+              "note": "none",
+              "side": true
+            },
+            {
+              "name": "huy",
+              "title": "Hủy",
+              "from": [
+                "dang_soan"
+              ],
+              "to": "da_huy",
+              "by": [
+                {
+                  "own": true
+                }
+              ],
+              "note": "none",
+              "side": true,
+              "style": "danger"
+            }
+          ]
+        },
+        "comments": true,
+        "views": [
+          {
+            "name": "so_van_ban_di",
+            "title": "Sổ văn bản đi",
+            "columns": [
+              "so_ky_hieu",
+              "ngay_van_ban",
+              "loai",
+              "nguoi_ky",
+              "noi_nhan",
+              "state"
+            ],
+            "sort": [
+              {
+                "field": "ngay_van_ban",
+                "down": true
+              },
+              {
+                "field": "id",
+                "down": true
+              }
+            ]
+          },
+          {
+            "name": "theo_buoc_xu_ly",
+            "title": "Theo bước xử lý",
+            "kind": "board",
+            "columns": [
+              "loai",
+              "owner",
+              "due_at"
+            ],
+            "where": [
+              {
+                "field": "state",
+                "op": "!=",
+                "value": "da_huy"
+              }
+            ],
+            "by": {
+              "field": "state"
+            }
+          },
+          {
+            "name": "so_luong_theo_loai",
+            "title": "Số lượng theo loại",
+            "kind": "report",
+            "roles": [
+              "van-ban.van-thu",
+              "van-ban.lanh-dao"
+            ],
+            "where": [
+              {
+                "field": "state",
+                "value": "da_phat_hanh"
+              }
+            ],
+            "by": {
+              "field": "loai"
+            },
+            "split": {
+              "field": "ngay_van_ban",
+              "each": "month"
+            },
+            "date": "ngay_van_ban"
+          }
+        ],
+        "tabs": [
+          {
+            "title": "Nội dung",
+            "parts": [
+              "fields"
+            ]
+          },
+          {
+            "title": "Trao đổi",
+            "parts": [
+              "comments"
+            ]
+          },
+          {
+            "title": "Quá trình",
+            "parts": [
+              "steps",
+              "history"
+            ]
+          }
+        ],
+        "prints": [
+          {
+            "name": "phieu_trinh_ky",
+            "title": "Phiếu trình ký",
+            "blocks": [
+              {
+                "kind": "head",
+                "agency": "{owner_unit}",
+                "place": "Địa danh"
+              },
+              {
+                "kind": "title",
+                "text": "PHIẾU TRÌNH KÝ VĂN BẢN",
+                "sub": "{trich_yeu}"
+              },
+              {
+                "kind": "text",
+                "text": "Người soạn thảo: {owner}, {owner_unit}\nTên loại: {loai}\nKý hiệu: {ky_hieu}\nNơi nhận: {noi_nhan}",
+                "align": "left"
+              },
+              {
+                "kind": "steps"
+              },
+              {
+                "kind": "signs",
+                "signs": [
+                  {
+                    "title": "NGƯỜI SOẠN THẢO",
+                    "note": "(Ký, ghi rõ họ tên)",
+                    "name": "{owner}"
+                  },
+                  {
+                    "title": "TRƯỞNG PHÒNG",
+                    "note": "(Ký, ghi rõ họ tên)"
+                  },
+                  {
+                    "title": "NGƯỜI KÝ VĂN BẢN",
+                    "note": "(Ký, ghi rõ họ tên)"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "co_quan",
+        "title": "Cơ quan ban hành",
+        "label": "ten",
+        "fields": [
+          {
+            "name": "ten",
+            "title": "Tên cơ quan",
+            "required": true,
+            "unique": true
+          },
+          {
+            "name": "dia_chi",
+            "title": "Địa chỉ"
+          },
+          {
+            "name": "dien_thoai",
+            "title": "Điện thoại",
+            "format": "phone"
+          },
+          {
+            "name": "email",
+            "title": "Email",
+            "format": "email"
+          }
+        ],
+        "access": [
+          {
+            "roles": [
+              "van-ban.van-thu"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update",
+              "delete"
+            ]
+          },
+          {
+            "roles": [
+              "van-ban.lanh-dao",
+              "van-ban.truong-phong",
+              "van-ban.chuyen-vien"
+            ],
+            "allow": [
+              "read"
+            ]
+          }
+        ],
+        "views": [
+          {
+            "name": "danh_sach_co_quan",
+            "title": "Danh sách cơ quan",
+            "columns": [
+              "dia_chi",
+              "dien_thoai",
+              "email"
+            ],
+            "sort": [
+              {
+                "field": "ten"
+              }
+            ],
+            "edit": true
+          }
+        ]
+      },
+      {
+        "name": "phong_ban",
+        "title": "Phòng ban",
+        "label": "ten",
+        "fields": [
+          {
+            "name": "ten",
+            "title": "Tên phòng",
+            "required": true,
+            "unique": true
+          },
+          {
+            "name": "dang_giai_quyet",
+            "title": "Đang giải quyết",
+            "type": "rollup",
+            "rollup": {
+              "table": "van_ban_den",
+              "link": "phong_chu_tri",
+              "take": "count",
+              "where": [
+                {
+                  "field": "state",
+                  "value": [
+                    "cho_phan_cong",
+                    "dang_giai_quyet"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "da_giai_quyet",
+            "title": "Đã giải quyết",
+            "type": "rollup",
+            "rollup": {
+              "table": "van_ban_den",
+              "link": "phong_chu_tri",
+              "take": "count",
+              "where": [
+                {
+                  "field": "state",
+                  "value": "da_giai_quyet"
+                }
+              ]
+            }
+          }
+        ],
+        "access": [
+          {
+            "roles": [
+              "van-ban.van-thu"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update",
+              "delete"
+            ]
+          },
+          {
+            "roles": [
+              "van-ban.lanh-dao",
+              "van-ban.truong-phong",
+              "van-ban.chuyen-vien"
+            ],
+            "allow": [
+              "read"
+            ]
+          }
+        ],
+        "views": [
+          {
+            "name": "danh_sach_phong_ban",
+            "title": "Danh sách phòng ban",
+            "columns": [
+              "dang_giai_quyet",
+              "da_giai_quyet"
+            ],
+            "sort": [
+              {
+                "field": "ten"
+              }
+            ],
+            "edit": true
+          }
+        ]
+      }
+    ],
+    "home": [
+      {
+        "kind": "number",
+        "title": "Văn bản đến tháng này",
+        "table": "van_ban_den",
+        "view": "so_van_ban_den",
+        "date": "ngay_den",
+        "period": "this_month"
+      },
+      {
+        "kind": "number",
+        "title": "Đang giải quyết",
+        "table": "van_ban_den",
+        "view": "sap_toi_han",
+        "where": [
+          {
+            "field": "state",
+            "value": "dang_giai_quyet"
+          }
+        ]
+      },
+      {
+        "kind": "number",
+        "title": "Quá thời hạn",
+        "table": "van_ban_den",
+        "view": "sap_toi_han",
+        "where": [
+          {
+            "field": "state",
+            "value": "dang_giai_quyet"
+          },
+          {
+            "field": "thoi_han",
+            "op": "<",
+            "value": "today"
+          }
+        ]
+      },
+      {
+        "kind": "number",
+        "title": "Văn bản đi tháng này",
+        "table": "van_ban_di",
+        "view": "so_van_ban_di",
+        "where": [
+          {
+            "field": "state",
+            "value": "da_phat_hanh"
+          }
+        ],
+        "date": "ngay_van_ban",
+        "period": "this_month"
+      },
+      {
+        "kind": "chart",
+        "title": "Văn bản đến theo tháng",
+        "table": "van_ban_den",
+        "by": {
+          "field": "ngay_den",
+          "each": "month"
+        }
+      },
+      {
+        "kind": "chart",
+        "title": "Tiến độ theo phòng",
+        "roles": [
+          "van-ban.van-thu",
+          "van-ban.lanh-dao"
+        ],
+        "table": "van_ban_den",
+        "where": [
+          {
+            "field": "state",
+            "value": [
+              "cho_phan_cong",
+              "dang_giai_quyet",
+              "da_giai_quyet"
+            ]
+          }
+        ],
+        "by": {
+          "field": "phong_chu_tri"
+        },
+        "split": {
+          "field": "state"
+        }
+      },
+      {
+        "kind": "list",
+        "title": "Đang giải quyết, gần thời hạn trước",
+        "table": "van_ban_den",
+        "view": "sap_toi_han"
+      }
+    ],
+    "menu": [
+      {
+        "show": "home"
+      },
+      {
+        "show": "waiting"
+      },
+      {
+        "table": "van_ban_den",
+        "icon": "inbox",
+        "group": "Văn bản"
+      },
+      {
+        "table": "van_ban_di",
+        "icon": "mail"
+      },
+      {
+        "table": "van_ban_den",
+        "view": "lich_thoi_han",
+        "icon": "calendar"
+      },
+      {
+        "show": "watch",
+        "group": "Quản lý"
+      },
+      {
+        "table": "van_ban_den",
+        "view": "tien_do_theo_phong",
+        "icon": "check"
+      },
+      {
+        "table": "van_ban_den",
+        "view": "so_luong_theo_phong",
+        "icon": "chart"
+      },
+      {
+        "table": "co_quan",
+        "icon": "building",
+        "group": "Danh mục"
+      },
+      {
+        "table": "phong_ban",
+        "icon": "users"
+      }
+    ],
+    "color": "red"
+  },
+  "samples": {
+    "co_quan": [
+      {
+        "ten": "Sở Nội vụ tỉnh X",
+        "dia_chi": "Số 10 đường A, tỉnh X",
+        "dien_thoai": "0900 000 010",
+        "email": "noivu@example.com"
+      },
+      {
+        "ten": "Sở Tài chính tỉnh X",
+        "dia_chi": "Số 12 đường A, tỉnh X",
+        "email": "taichinh@example.com"
+      },
+      {
+        "ten": "Ủy ban nhân dân tỉnh X",
+        "dia_chi": "Số 1 đường B, tỉnh X",
+        "dien_thoai": "0900 000 001"
+      },
+      {
+        "ten": "Kho bạc Nhà nước khu vực X",
+        "dia_chi": "Số 25 đường C, tỉnh X"
+      }
+    ],
+    "phong_ban": [
+      {
+        "ten": "Phòng Kế toán"
+      },
+      {
+        "ten": "Phòng Hành chính"
+      },
+      {
+        "ten": "Phòng Kỹ thuật"
+      }
+    ],
+    "van_ban_den": [
+      {
+        "ngay_den": "-63",
+        "co_quan": 1,
+        "so_ky_hieu": "812/SNV-VP",
+        "ngay_van_ban": "-65",
+        "loai": "cong_van",
+        "trich_yeu": "Rà soát hồ sơ cán bộ, công chức năm nay",
+        "do_khan": "thuong",
+        "phong_chu_tri": 2,
+        "phu_trach": "nguoi-7",
+        "thoi_han": "-53",
+        "y_kien_lanh_dao": "Phòng Hành chính chủ trì, báo cáo trước thời hạn.",
+        "ngay_giao_phong": "-63",
+        "nguoi_giai_quyet": "nguoi-8",
+        "ngay_giao_nguoi": "-63",
+        "ket_qua": "Đã rà soát và gửi danh sách.",
+        "ngay_xong": "-55",
+        "owner": "nguoi-1",
+        "state": "da_giai_quyet",
+        "created_at": "-63 08:30"
+      },
+      {
+        "ngay_den": "-58",
+        "co_quan": 2,
+        "so_ky_hieu": "1450/STC-NS",
+        "ngay_van_ban": "-60",
+        "loai": "cong_van",
+        "trich_yeu": "Lập dự toán ngân sách năm sau",
+        "do_khan": "thuong",
+        "phong_chu_tri": 1,
+        "phu_trach": "nguoi-3",
+        "thoi_han": "-43",
+        "y_kien_lanh_dao": "Phòng Kế toán lập dự toán, trình lãnh đạo trước khi gửi.",
+        "ngay_giao_phong": "-58",
+        "nguoi_giai_quyet": "nguoi-4",
+        "ngay_giao_nguoi": "-58",
+        "ket_qua": "Đã gửi dự toán.",
+        "ngay_xong": "-44",
+        "owner": "nguoi-1",
+        "state": "da_giai_quyet",
+        "created_at": "-58 08:30"
+      },
+      {
+        "ngay_den": "-41",
+        "co_quan": 3,
+        "so_ky_hieu": "3021/QĐ-UBND",
+        "ngay_van_ban": "-43",
+        "loai": "quyet_dinh",
+        "trich_yeu": "Ban hành quy chế sử dụng tài sản công",
+        "do_khan": "thuong",
+        "owner": "nguoi-1",
+        "state": "luu_de_biet",
+        "created_at": "-41 08:30"
+      },
+      {
+        "ngay_den": "-36",
+        "co_quan": 4,
+        "so_ky_hieu": "77/TB-KBNN",
+        "ngay_van_ban": "-37",
+        "loai": "thong_bao",
+        "trich_yeu": "Thời hạn gửi hồ sơ thanh toán cuối năm",
+        "do_khan": "thuong",
+        "phong_chu_tri": 1,
+        "phu_trach": "nguoi-3",
+        "thoi_han": "-26",
+        "y_kien_lanh_dao": "Phòng Kế toán hoàn thành hồ sơ đúng hạn.",
+        "ngay_giao_phong": "-36",
+        "nguoi_giai_quyet": "nguoi-4",
+        "ngay_giao_nguoi": "-36",
+        "ket_qua": "Đã gửi đủ hồ sơ thanh toán.",
+        "ngay_xong": "-24",
+        "owner": "nguoi-1",
+        "state": "da_giai_quyet",
+        "created_at": "-36 08:30"
+      },
+      {
+        "ngay_den": "-22",
+        "co_quan": 1,
+        "so_ky_hieu": "905/SNV-CCHC",
+        "ngay_van_ban": "-24",
+        "loai": "ke_hoach",
+        "trich_yeu": "Kiểm tra công tác văn thư, lưu trữ",
+        "do_khan": "thuong",
+        "phong_chu_tri": 2,
+        "phu_trach": "nguoi-7",
+        "thoi_han": "-12",
+        "y_kien_lanh_dao": "Phòng Hành chính chuẩn bị hồ sơ và đón đoàn kiểm tra.",
+        "ngay_giao_phong": "-22",
+        "phoi_hop": [
+          "nguoi-4"
+        ],
+        "nguoi_giai_quyet": "nguoi-8",
+        "ngay_giao_nguoi": "-22",
+        "ket_qua": "Đã chuẩn bị đủ hồ sơ, đoàn kiểm tra xong.",
+        "ngay_xong": "-13",
+        "owner": "nguoi-1",
+        "state": "da_giai_quyet",
+        "created_at": "-22 08:30"
+      },
+      {
+        "ngay_den": "-14",
+        "co_quan": 3,
+        "so_ky_hieu": "3190/UBND-VX",
+        "ngay_van_ban": "-15",
+        "loai": "cong_van",
+        "trich_yeu": "Báo cáo kết quả ứng dụng công nghệ thông tin",
+        "do_khan": "khan",
+        "phong_chu_tri": 3,
+        "phu_trach": "nguoi-11",
+        "thoi_han": "-2",
+        "y_kien_lanh_dao": "Phòng Kỹ thuật tổng hợp số liệu của các phòng.",
+        "ngay_giao_phong": "-14",
+        "phoi_hop": [
+          "nguoi-8"
+        ],
+        "nguoi_giai_quyet": "nguoi-12",
+        "ngay_giao_nguoi": "-14",
+        "owner": "nguoi-1",
+        "state": "dang_giai_quyet",
+        "created_at": "-14 08:30"
+      },
+      {
+        "ngay_den": "-8",
+        "co_quan": 2,
+        "so_ky_hieu": "1622/STC-QLCS",
+        "ngay_van_ban": "-9",
+        "loai": "cong_van",
+        "trich_yeu": "Kiểm kê tài sản công cuối năm",
+        "do_khan": "thuong",
+        "phong_chu_tri": 1,
+        "phu_trach": "nguoi-3",
+        "thoi_han": "+3",
+        "y_kien_lanh_dao": "Phòng Kế toán chủ trì kiểm kê, lập biên bản.",
+        "ngay_giao_phong": "-8",
+        "nguoi_giai_quyet": "nguoi-4",
+        "ngay_giao_nguoi": "-8",
+        "owner": "nguoi-1",
+        "state": "dang_giai_quyet",
+        "created_at": "-8 08:30"
+      },
+      {
+        "ngay_den": "-6",
+        "co_quan": 1,
+        "so_ky_hieu": "951/SNV-TCBC",
+        "ngay_van_ban": "-7",
+        "loai": "cong_van",
+        "trich_yeu": "Đăng ký nhu cầu đào tạo, bồi dưỡng",
+        "do_khan": "thuong",
+        "phong_chu_tri": 2,
+        "phu_trach": "nguoi-7",
+        "thoi_han": "+8",
+        "y_kien_lanh_dao": "Phòng Hành chính lấy ý kiến các phòng.",
+        "ngay_giao_phong": "-6",
+        "nguoi_giai_quyet": "nguoi-8",
+        "ngay_giao_nguoi": "-6",
+        "owner": "nguoi-1",
+        "state": "dang_giai_quyet",
+        "created_at": "-6 08:30"
+      },
+      {
+        "ngay_den": "-2",
+        "co_quan": 3,
+        "so_ky_hieu": "3275/GM-UBND",
+        "ngay_van_ban": "-3",
+        "loai": "giay_moi",
+        "trich_yeu": "Họp tổng kết công tác chuyển đổi số",
+        "do_khan": "khan",
+        "phong_chu_tri": 3,
+        "phu_trach": "nguoi-11",
+        "thoi_han": "+4",
+        "y_kien_lanh_dao": "Phòng Kỹ thuật cử người dự họp, chuẩn bị báo cáo.",
+        "ngay_giao_phong": "-2",
+        "owner": "nguoi-1",
+        "state": "cho_phan_cong",
+        "created_at": "-2 08:30"
+      },
+      {
+        "ngay_den": "-1",
+        "co_quan": 4,
+        "so_ky_hieu": "102/KBNN-KT",
+        "ngay_van_ban": "-2",
+        "loai": "cong_van",
+        "trich_yeu": "Đối chiếu số dư tài khoản",
+        "do_khan": "thuong",
+        "owner": "nguoi-1",
+        "state": "cho_lanh_dao",
+        "created_at": "-1 08:30"
+      },
+      {
+        "ngay_den": "0",
+        "co_quan": 2,
+        "so_ky_hieu": "1701/STC-HCSN",
+        "ngay_van_ban": "-1",
+        "loai": "cong_van",
+        "trich_yeu": "Hướng dẫn quyết toán năm",
+        "do_khan": "thuong",
+        "owner": "nguoi-1",
+        "state": "moi_vao_so",
+        "created_at": "0 08:30"
+      }
+    ],
+    "van_ban_di": [
+      {
+        "ky_hieu": "BC-VP",
+        "loai": "bao_cao",
+        "trich_yeu": "Kết quả rà soát hồ sơ cán bộ, công chức",
+        "noi_nhan": "Sở Nội vụ tỉnh X",
+        "so_ban": 2,
+        "tra_loi": 1,
+        "nguoi_ky": "nguoi-2",
+        "ngay_van_ban": "-55",
+        "owner": "nguoi-8",
+        "state": "da_phat_hanh",
+        "created_at": "-57 09:15"
+      },
+      {
+        "ky_hieu": "TTr-VP",
+        "loai": "to_trinh",
+        "trich_yeu": "Phê duyệt dự toán ngân sách năm sau",
+        "noi_nhan": "Sở Tài chính tỉnh X",
+        "so_ban": 3,
+        "tra_loi": 2,
+        "nguoi_ky": "nguoi-2",
+        "ngay_van_ban": "-44",
+        "owner": "nguoi-4",
+        "state": "da_phat_hanh",
+        "created_at": "-47 09:15"
+      },
+      {
+        "ky_hieu": "QĐ-VP",
+        "loai": "quyet_dinh",
+        "trich_yeu": "Thành lập tổ kiểm kê tài sản",
+        "noi_nhan": "Các phòng",
+        "so_ban": 4,
+        "nguoi_ky": "nguoi-2",
+        "ngay_van_ban": "-18",
+        "owner": "nguoi-4",
+        "state": "da_phat_hanh",
+        "created_at": "-21 09:15"
+      },
+      {
+        "ky_hieu": "TB-VP",
+        "loai": "thong_bao",
+        "trich_yeu": "Lịch làm việc cuối năm",
+        "noi_nhan": "Các phòng",
+        "so_ban": 4,
+        "nguoi_ky": "nguoi-6",
+        "ngay_van_ban": "-7",
+        "owner": "nguoi-8",
+        "state": "da_phat_hanh",
+        "created_at": "-9 09:15"
+      },
+      {
+        "ky_hieu": "VP-KT",
+        "loai": "cong_van",
+        "trich_yeu": "Đăng ký nhu cầu đào tạo, bồi dưỡng",
+        "noi_nhan": "Sở Nội vụ tỉnh X",
+        "tra_loi": 8,
+        "nguoi_ky": "nguoi-2",
+        "owner": "nguoi-8",
+        "state": "cho_phat_hanh",
+        "created_at": "-2 09:15"
+      },
+      {
+        "ky_hieu": "BC-VP",
+        "loai": "bao_cao",
+        "trich_yeu": "Kết quả ứng dụng công nghệ thông tin",
+        "noi_nhan": "Ủy ban nhân dân tỉnh X",
+        "tra_loi": 6,
+        "owner": "nguoi-12",
+        "state": "cho_ky",
+        "created_at": "-1 09:15"
+      },
+      {
+        "ky_hieu": "VP-HC",
+        "loai": "cong_van",
+        "trich_yeu": "Mời dự hội nghị tổng kết",
+        "noi_nhan": "Các cơ quan phối hợp",
+        "owner": "nguoi-8",
+        "state": "cho_kiem_tra",
+        "created_at": "-1 09:15"
+      },
+      {
+        "ky_hieu": "KH-VP",
+        "loai": "ke_hoach",
+        "trich_yeu": "Tập huấn sử dụng phần mềm quản lý văn bản",
+        "noi_nhan": "Các phòng",
+        "owner": "nguoi-12",
+        "state": "dang_soan",
+        "created_at": "0 09:15"
+      }
+    ]
+  }
+}

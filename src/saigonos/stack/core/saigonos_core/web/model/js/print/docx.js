@@ -2,7 +2,7 @@
 import { encoded } from "../../../shared/js/sheets/xml.js";
 import { zip } from "../../../shared/js/sheets/zip.js";
 import { ORDER } from "./fill.js";
-import { MOTTO, NATION } from "./sheet.js";
+import { isAside, MOTTO, NATION } from "./sheet.js";
 
 const MAIN = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const LINKS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -46,8 +46,8 @@ const nation = (width) => [paragraph(run(NATION, { bold: true, size: 12 })), par
 const dayLine = (date, align) => (date ? paragraph(run(date, { italic: true, size: 13 }), { align, before: 6 }) : "");
 
 // Cột rộng theo chữ dài nhất nhưng không quá chênh nhau
-function widthsFor({ headers, rows }, width) {
-  const weights = headers.map((title, index) => Math.min(40, Math.max(title === ORDER ? 5 : 10, title.length, ...rows.map((row) => row[index].length))));
+function widthsFor({ headers, rows, widths }, width) {
+  const weights = widths ?? headers.map((title, index) => Math.min(40, Math.max(title === ORDER ? 5 : 10, title.length, ...rows.map((row) => row[index].length))));
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   return weights.map((weight) => Math.floor((weight / total) * width));
 }
@@ -61,7 +61,11 @@ const DRAWN = {
     const first = [over ? paragraph(run(over, { caps: true, size: 12 })) : "", paragraph(run(agency, { bold: true, caps: true, size: 12 })), rule(agency, 12, left - 160, 0.4), number ? paragraph(run(number, { size: 13 }), { before: 6 }) : ""].join("");
     return table([left, right], [[first, nation(right - 160) + dayLine(date, "center")]]);
   },
-  title: ({ text, sub }, width) => text.split("\n").map((line, index) => paragraph(run(line, { bold: true }), { before: index === 0 ? 18 : 0, keep: true })).join("") + (sub ? paragraph(run(sub, { bold: true }), { keep: true }) + rule(sub, 14, width, 0.35) : "") + paragraph(run("", { size: 6 })),
+  title({ text, sub }, width) {
+    const lines = [...text.split("\n"), ...(sub ? [sub] : [])];
+    const drawn = lines.map((line, index) => paragraph(run(line, { bold: !sub || !isAside(line) }), { before: index === 0 ? 18 : 0, keep: true }));
+    return drawn.join("") + rule(lines.at(-1), 14, width, 0.35) + paragraph(run("", { size: 6 }));
+  },
   text: ({ lines, align, bold, italic }) => lines.map((line) => paragraph(run(line, { bold, italic }), { align, after: 6, first: align === "justify" ? INDENT : 0 })).join(""),
   table(block, width) {
     const head = block.headers.map((title) => paragraph(run(title, { bold: true, size: 13 })));

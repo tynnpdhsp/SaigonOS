@@ -894,37 +894,88 @@
       {
         "noi_dung": "Văn phòng phẩm quý I",
         "don_vi": "Phòng Kế toán",
-        "ngay_can": "2027-01-15",
+        "ngay_can": "+12",
         "owner": "nguoi-1",
-        "state": "cho_cap_1"
+        "state": "cho_cap_1",
+        "created_at": "-1 09:20"
       },
       {
         "noi_dung": "Máy tính cho nhân viên mới",
         "don_vi": "Phòng Kế toán",
-        "ngay_can": "2027-02-01",
+        "ngay_can": "+20",
+        "ghi_chu": "Hai nhân viên nhận việc từ đầu tháng sau.",
         "owner": "nguoi-1",
-        "state": "cho_cap_2"
+        "state": "cho_cap_2",
+        "created_at": "-3 10:05"
       },
       {
         "noi_dung": "Thay ghế phòng họp",
         "don_vi": "Phòng Kế toán",
-        "ngay_can": "2027-01-10",
-        "ngay_mua": "2027-01-06",
+        "ngay_can": "-20",
+        "ngay_mua": "-24",
         "owner": "nguoi-5",
-        "state": "da_mua"
+        "state": "da_mua",
+        "created_at": "-38 08:40"
       },
       {
         "noi_dung": "Mua thêm máy tính dự phòng",
-        "don_vi": "Phòng Kỹ thuật",
+        "don_vi": "Phòng Hành chính",
+        "ngay_can": "+5",
         "owner": "nguoi-6",
-        "state": "tu_choi"
+        "state": "tu_choi",
+        "created_at": "-15 14:10"
       },
       {
         "noi_dung": "Mực in cho phòng Kế toán",
         "don_vi": "Phòng Kế toán",
-        "ngay_can": "2027-01-20",
+        "ngay_can": "+2",
         "owner": "nguoi-1",
-        "state": "da_duyet"
+        "state": "da_duyet",
+        "created_at": "-6 15:30"
+      },
+      {
+        "noi_dung": "Giấy in và bút cho hội nghị",
+        "don_vi": "Phòng Kỹ thuật",
+        "ngay_can": "-48",
+        "ngay_mua": "-50",
+        "owner": "nguoi-9",
+        "state": "da_mua",
+        "created_at": "-62 09:00"
+      },
+      {
+        "noi_dung": "Máy tính cho phòng Kế toán",
+        "don_vi": "Phòng Kế toán",
+        "ngay_can": "-55",
+        "ngay_mua": "-58",
+        "owner": "nguoi-5",
+        "state": "da_mua",
+        "created_at": "-70 09:10"
+      },
+      {
+        "noi_dung": "Mực in tháng này",
+        "don_vi": "Phòng Kế toán",
+        "ngay_can": "-1",
+        "ngay_mua": "0",
+        "owner": "nguoi-1",
+        "state": "da_mua",
+        "created_at": "-9 08:45"
+      },
+      {
+        "noi_dung": "Mực máy in tầng 2",
+        "don_vi": "Phòng Hành chính",
+        "ngay_can": "-8",
+        "ngay_mua": "-10",
+        "owner": "nguoi-6",
+        "state": "da_mua",
+        "created_at": "-20 11:15"
+      },
+      {
+        "noi_dung": "Bổ sung ghế ngồi",
+        "don_vi": "Phòng Kỹ thuật",
+        "ngay_can": "+8",
+        "owner": "nguoi-9",
+        "state": "cho_cap_1",
+        "created_at": "-4 16:00"
       }
     ],
     "dong_hang": [
@@ -961,6 +1012,36 @@
       {
         "parent": 5,
         "mat_hang": 2,
+        "so_luong": 3
+      },
+      {
+        "parent": 6,
+        "mat_hang": 1,
+        "so_luong": 30
+      },
+      {
+        "parent": 6,
+        "mat_hang": 3,
+        "so_luong": 12
+      },
+      {
+        "parent": 7,
+        "mat_hang": 4,
+        "so_luong": 1
+      },
+      {
+        "parent": 8,
+        "mat_hang": 2,
+        "so_luong": 5
+      },
+      {
+        "parent": 9,
+        "mat_hang": 2,
+        "so_luong": 6
+      },
+      {
+        "parent": 10,
+        "mat_hang": 5,
         "so_luong": 3
       }
     ]

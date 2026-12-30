@@ -84,7 +84,7 @@ def entity_errors(entities: list[Entity], roles: set[str] | None) -> list[InitEr
     ]
     for index, entity in enumerate(entities):
         fields = [field.name for field in entity.fields]
-        labels = [field.name for field in entity.fields if field.type in LABELS]
+        labels = [field.name for field in entity.fields if field.type in (*LABELS, "formula")]
         errors += [
             problem(
                 "duplicate_field",
@@ -99,7 +99,7 @@ def entity_errors(entities: list[Entity], roles: set[str] | None) -> list[InitEr
             errors.append(
                 problem(
                     "entity_label",
-                    'Thực thể không có trường "{name}" kiểu text, long_text hoặc code.',
+                    'Thực thể không có trường "{name}" kiểu text, long_text, code hoặc formula.',
                     (index, "label"),
                     entity.label,
                     name=entity.label,

@@ -889,7 +889,7 @@
             }
           ],
           "default": null,
-          "description": "Trường kiểu text, code hoặc long_text dùng làm tên của mỗi dòng. Mặc định là trường text đầu tiên không có format, sau đó tới code và long_text."
+          "description": "Trường kiểu text, code, long_text hoặc công thức cho ra chữ, dùng làm tên của mỗi dòng. Mặc định là trường text đầu tiên không có format, sau đó tới code và long_text."
         },
         "fields": {
           "description": "Các trường của thực thể.",
