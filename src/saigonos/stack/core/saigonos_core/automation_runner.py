@@ -97,7 +97,8 @@ class AutomationRunner:
                         "Chạy việc tự động bị lỗi. Service sẽ thử lại sau %s giây", self.poll
                     )
                 with suppress(TimeoutError):
-                    await asyncio.wait_for(self.wake.wait(), self.poll)
+                    async with asyncio.timeout(self.poll):
+                        await self.wake.wait()
         finally:
             if self.listener is not None:
                 self.listener.terminate()

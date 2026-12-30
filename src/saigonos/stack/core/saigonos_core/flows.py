@@ -161,7 +161,8 @@ class Flows:
                     )
                     wait = self.poll
                 with suppress(TimeoutError):
-                    await asyncio.wait_for(self.wake.wait(), wait)
+                    async with asyncio.timeout(wait):
+                        await self.wake.wait()
         finally:
             if self.listener is not None:
                 self.listener.terminate()
