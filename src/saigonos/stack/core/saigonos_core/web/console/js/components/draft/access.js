@@ -8,7 +8,7 @@ import { notice } from "../../../../shared/js/components/notice.js";
 import { panel } from "../../../../shared/js/components/panel.js";
 import { addRole, describeRole, dropRole, giveRights, levelOf, LEVELS, rightsOf } from "../../model/manifest.js";
 import { said } from "../../model/problems.js";
-import { focusOn } from "./field.js";
+import { focusOn } from "./focus.js";
 
 const CUSTOM = { value: "custom", title: "Tự chọn…" };
 const NONE = { value: "", title: "Không" };
@@ -135,6 +135,7 @@ export function accessView({ editor }) {
   function draw() {
     const { roles, entities } = editor.manifest;
     const missing = editor.problems.filter((problem) => problem.path[0] === "entities" && problem.path[2] === "access");
+    const parts = entities.filter((entity) => entity.part_of).map((entity) => entity.title);
     return h(
       "div",
       {},
@@ -159,11 +160,12 @@ export function accessView({ editor }) {
                     "tbody",
                     {},
                     entities.map((entity, at) =>
-                      h("tr", { "data-key": `dong-${at}` }, h("th", { scope: "row" }, entity.title || "Bảng chưa đặt tên"), roles.map((role, place) => cell(entity, at, role, place))),
+                      entity.part_of ? null : h("tr", { "data-key": `dong-${at}` }, h("th", { scope: "row" }, entity.title || "Bảng chưa đặt tên"), roles.map((role, place) => cell(entity, at, role, place))),
                     ),
                   ),
                 ),
               ),
+              parts.length > 0 ? h("p", { class: "muted table-note" }, `Quyền ở bảng con (${parts.join(", ")}) theo bảng cha: ai sửa được dòng cha thì sửa được các dòng con.`) : null,
             ],
             { flush: true },
           )

@@ -41,7 +41,7 @@ test("bảng, trường và vai trò đã phát hành giữ tên kỹ thuật", 
   const [thing] = app.entities;
 
   edit.retitleEntity(app, live, thing, "Tài sản");
-  edit.retitleField(thing, live, thing.fields[1], "Tên tài sản");
+  edit.retitleField(app, thing, live, thing.fields[1], "Tên tài sản");
   edit.describeRole(app, live, app.roles[0], "Người quản lý");
 
   assert.deepEqual([thing.name, thing.fields[1].name, app.roles[0].name], ["thiet_bi", "ten", "thiet-bi.quan-ly"]);
@@ -74,9 +74,9 @@ test("đổi kiểu bỏ các tùy chọn không còn hợp", () => {
   const field = { name: "ma", title: "Mã", required: true, unique: true, max_length: 20, hint: "Mã dán trên thiết bị.", default: "a" };
   const entity = { label: "ma", fields: [field] };
 
-  edit.retypeField(entity, field, "boolean");
+  edit.retypeField(app, entity, field, "boolean");
 
-  assert.deepEqual(field, { name: "ma", title: "Mã", type: "boolean", required: true, hint: "Mã dán trên thiết bị." });
+  assert.deepEqual(field, { name: "ma", title: "Mã", type: "boolean", required: true, default: false, hint: "Mã dán trên thiết bị." });
   assert.ok(!("label" in entity));
 });
 
@@ -85,7 +85,7 @@ test("lựa chọn mặc định đi theo khi đổi chữ và mất khi xóa", 
   const good = edit.addChoice(field, "Tốt");
   field.default = good.value;
 
-  edit.retitleChoice(field, good, "Rất tốt", false);
+  edit.retitleChoice(field, good, "Rất tốt");
   assert.deepEqual([good.value, field.default], ["rat_tot", "rat_tot"]);
   edit.dropChoice(field, good);
   assert.deepEqual(field, { choices: [] });

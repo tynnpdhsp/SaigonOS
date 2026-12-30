@@ -201,7 +201,7 @@
 }
 
 .field-title {
-  flex: 1;
+  flex: 1 0 120px;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -233,7 +233,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 12px 32px;
-  margin: 20px 0;
+  margin: 20px 0 0;
 }
 
 .field-ticks .field-problem {
@@ -538,4 +538,124 @@
     width: 100%;
     border: 0;
   }
+}
+
+.table-part {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.table-note {
+  margin: 0;
+  padding: 16px 24px;
+  border-top: 1px solid var(--line);
+}
+
+.type-choices ul + p {
+  margin-top: 16px;
+}
+
+textarea.formula {
+  min-height: 64px;
+}
+
+.field-editor > .fields + .actions {
+  margin-top: 20px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.chip {
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.conditions ol {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.condition {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  gap: 0 8px;
+  margin-bottom: 8px;
+}
+
+.condition-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.condition .field-problem {
+  grid-column: 1 / -1;
+}
+
+.condition-none {
+  margin: 0 0 8px;
+}
+
+.gone-choices {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.gone-choice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.gone-choice .input {
+  width: auto;
+  min-width: 180px;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.more {
+  margin: 20px 0;
+}
+
+.more summary {
+  width: max-content;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.more .fields {
+  margin: 16px 0;
+}
+
+.rule-open {
+  padding-left: 16px;
+}
+
+.rule-none {
+  margin: 0 0 16px;
 }

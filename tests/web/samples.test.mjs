@@ -56,3 +56,11 @@ test("đổi mô hình giữ dữ liệu đã nhập khi xem thử", () => {
 
   assert.deepEqual([rooms.length, rooms[8].ten, rooms[0].tang], [9, "Phòng vừa nhập", 12]);
 });
+
+test("lúc kết thúc sau lúc bắt đầu, nội dung không thành địa chỉ", () => {
+  const fields = [field("noi_dung", "Nội dung"), field("tu", "Bắt đầu", "datetime"), field("den", "Kết thúc", "datetime"), field("muon", "Ngày mượn", "date"), field("tra", "Ngày trả", "date"), field("vao", "Giờ vào", "time"), field("ra", "Đến giờ", "time")];
+  const { lich: rows } = sampleTables([{ name: "lich", title: "Lịch", label: "noi_dung", fields }], {}, NOW);
+
+  assert.ok(rows.every((row) => row.den > row.tu && row.tra > row.muon && row.ra > row.vao));
+  assert.equal(rows[0].noi_dung, "Họp giao ban tháng");
+});

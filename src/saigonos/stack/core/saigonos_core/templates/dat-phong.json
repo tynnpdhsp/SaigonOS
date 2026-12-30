@@ -1,0 +1,273 @@
+{
+  "title": "Đặt phòng họp",
+  "description": "Đăng ký phòng theo giờ. Hai lượt đặt cùng phòng không trùng giờ, số người không vượt sức chứa.",
+  "manifest": {
+    "name": "dat-phong",
+    "title": "Đặt phòng họp",
+    "roles": [
+      {
+        "name": "dat-phong.quan-ly",
+        "description": "Quản lý phòng họp"
+      },
+      {
+        "name": "dat-phong.nhan-vien",
+        "description": "Nhân viên"
+      }
+    ],
+    "entities": [
+      {
+        "name": "dat_phong",
+        "title": "Lượt đặt phòng",
+        "label": "noi_dung",
+        "fields": [
+          {
+            "name": "noi_dung",
+            "title": "Nội dung họp",
+            "required": true
+          },
+          {
+            "name": "phong",
+            "title": "Phòng",
+            "type": "reference",
+            "entity": "phong",
+            "required": true
+          },
+          {
+            "name": "bat_dau",
+            "title": "Bắt đầu",
+            "type": "datetime",
+            "required": true
+          },
+          {
+            "name": "ket_thuc",
+            "title": "Kết thúc",
+            "type": "datetime",
+            "required": true
+          },
+          {
+            "name": "so_gio",
+            "title": "Thời lượng",
+            "type": "formula",
+            "unit": "giờ",
+            "formula": "HOURS(ket_thuc, bat_dau)"
+          },
+          {
+            "name": "so_nguoi",
+            "title": "Số người",
+            "type": "integer",
+            "min": 1
+          },
+          {
+            "name": "can_dung",
+            "title": "Thiết bị cần dùng",
+            "type": "multi_choice",
+            "choices": [
+              {
+                "value": "may_chieu",
+                "title": "Máy chiếu"
+              },
+              {
+                "value": "micro",
+                "title": "Micro"
+              },
+              {
+                "value": "hop_truc_tuyen",
+                "title": "Họp trực tuyến"
+              }
+            ]
+          },
+          {
+            "name": "da_huy",
+            "title": "Đã hủy",
+            "type": "boolean",
+            "required": true,
+            "default": false
+          }
+        ],
+        "rules": [
+          {
+            "name": "trung_gio",
+            "kind": "no_overlap",
+            "message": "Phòng đã có người đặt trong khoảng giờ này.",
+            "fields": [
+              "phong"
+            ],
+            "start": "bat_dau",
+            "end": "ket_thuc",
+            "when": [
+              {
+                "field": "da_huy",
+                "value": false
+              }
+            ]
+          },
+          {
+            "name": "du_cho",
+            "kind": "check",
+            "message": "Số người vượt quá sức chứa của phòng.",
+            "check": [
+              {
+                "field": "so_nguoi",
+                "op": "<=",
+                "other": "phong.suc_chua"
+              }
+            ]
+          }
+        ],
+        "access": [
+          {
+            "roles": [
+              "dat-phong.quan-ly"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update",
+              "delete"
+            ]
+          },
+          {
+            "roles": [
+              "dat-phong.nhan-vien"
+            ],
+            "allow": [
+              "read",
+              "create"
+            ]
+          },
+          {
+            "roles": [
+              "dat-phong.nhan-vien"
+            ],
+            "allow": [
+              "update"
+            ],
+            "own": true
+          }
+        ]
+      },
+      {
+        "name": "phong",
+        "title": "Phòng họp",
+        "label": "ten",
+        "fields": [
+          {
+            "name": "ten",
+            "title": "Tên phòng",
+            "required": true,
+            "unique": true
+          },
+          {
+            "name": "vi_tri",
+            "title": "Vị trí"
+          },
+          {
+            "name": "suc_chua",
+            "title": "Sức chứa",
+            "type": "integer",
+            "min": 1,
+            "unit": "người"
+          },
+          {
+            "name": "so_luot",
+            "title": "Số lượt đặt",
+            "type": "rollup",
+            "rollup": {
+              "table": "dat_phong",
+              "link": "phong",
+              "take": "count",
+              "where": [
+                {
+                  "field": "da_huy",
+                  "value": false
+                }
+              ]
+            }
+          }
+        ],
+        "access": [
+          {
+            "roles": [
+              "dat-phong.quan-ly"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update",
+              "delete"
+            ]
+          },
+          {
+            "roles": [
+              "dat-phong.nhan-vien"
+            ],
+            "allow": [
+              "read"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "samples": {
+    "phong": [
+      {
+        "ten": "Phòng họp số 1",
+        "vi_tri": "Tầng 1, nhà A",
+        "suc_chua": 12
+      },
+      {
+        "ten": "Phòng họp số 2",
+        "vi_tri": "Tầng 2, nhà A",
+        "suc_chua": 8
+      },
+      {
+        "ten": "Hội trường",
+        "vi_tri": "Tầng 3, nhà B",
+        "suc_chua": 150
+      }
+    ],
+    "dat_phong": [
+      {
+        "noi_dung": "Giao ban tuần",
+        "phong": 1,
+        "bat_dau": "2027-01-04T08:00:00+07:00",
+        "ket_thuc": "2027-01-04T09:30:00+07:00",
+        "so_nguoi": 10,
+        "can_dung": [
+          "may_chieu"
+        ]
+      },
+      {
+        "noi_dung": "Họp dự án số hóa hồ sơ",
+        "phong": 2,
+        "bat_dau": "2027-01-04T14:00:00+07:00",
+        "ket_thuc": "2027-01-04T16:00:00+07:00",
+        "so_nguoi": 6,
+        "can_dung": [
+          "may_chieu",
+          "hop_truc_tuyen"
+        ]
+      },
+      {
+        "noi_dung": "Tập huấn an toàn thông tin",
+        "phong": 3,
+        "bat_dau": "2027-01-06T08:00:00+07:00",
+        "ket_thuc": "2027-01-06T11:30:00+07:00",
+        "so_nguoi": 120,
+        "can_dung": [
+          "micro",
+          "may_chieu"
+        ]
+      },
+      {
+        "noi_dung": "Phỏng vấn tuyển dụng",
+        "phong": 2,
+        "bat_dau": "2027-01-07T09:00:00+07:00",
+        "ket_thuc": "2027-01-07T11:00:00+07:00",
+        "so_nguoi": 4,
+        "da_huy": true
+      }
+    ]
+  }
+}

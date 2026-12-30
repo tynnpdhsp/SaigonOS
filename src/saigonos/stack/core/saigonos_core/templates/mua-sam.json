@@ -1,0 +1,331 @@
+{
+  "title": "Đề nghị mua sắm",
+  "description": "Mỗi đề nghị có nhiều dòng hàng. Đơn giá lấy từ danh mục, thành tiền và tổng tiền tự tính.",
+  "manifest": {
+    "name": "mua-sam",
+    "title": "Đề nghị mua sắm",
+    "roles": [
+      {
+        "name": "mua-sam.quan-ly",
+        "description": "Quản lý"
+      },
+      {
+        "name": "mua-sam.nhan-vien",
+        "description": "Nhân viên"
+      }
+    ],
+    "entities": [
+      {
+        "name": "de_nghi",
+        "title": "Đề nghị",
+        "label": "noi_dung",
+        "fields": [
+          {
+            "name": "so",
+            "title": "Số",
+            "type": "code",
+            "pattern": "DN-{year}-{number:4}"
+          },
+          {
+            "name": "noi_dung",
+            "title": "Nội dung",
+            "required": true,
+            "hint": "Ví dụ: Văn phòng phẩm quý I."
+          },
+          {
+            "name": "don_vi",
+            "title": "Đơn vị đề nghị"
+          },
+          {
+            "name": "ngay_can",
+            "title": "Cần trước ngày",
+            "type": "date"
+          },
+          {
+            "name": "trang_thai",
+            "title": "Trạng thái",
+            "type": "choice",
+            "required": true,
+            "default": "dang_soan",
+            "choices": [
+              {
+                "value": "dang_soan",
+                "title": "Đang soạn"
+              },
+              {
+                "value": "da_duyet",
+                "title": "Đã duyệt",
+                "color": "blue"
+              },
+              {
+                "value": "da_mua",
+                "title": "Đã mua",
+                "color": "green"
+              },
+              {
+                "value": "tu_choi",
+                "title": "Từ chối",
+                "color": "red"
+              }
+            ]
+          },
+          {
+            "name": "ly_do",
+            "title": "Lý do từ chối",
+            "type": "long_text",
+            "required": true,
+            "show_when": [
+              {
+                "field": "trang_thai",
+                "value": "tu_choi"
+              }
+            ]
+          },
+          {
+            "name": "ghi_chu",
+            "title": "Ghi chú",
+            "type": "long_text"
+          },
+          {
+            "name": "so_dong",
+            "title": "Số mặt hàng",
+            "type": "rollup",
+            "rollup": {
+              "table": "dong_hang",
+              "take": "count"
+            }
+          },
+          {
+            "name": "tong_tien",
+            "title": "Tổng tiền",
+            "type": "rollup",
+            "unit": "đồng",
+            "rollup": {
+              "table": "dong_hang",
+              "take": "sum",
+              "field": "thanh_tien"
+            }
+          }
+        ],
+        "rules": [
+          {
+            "name": "co_dong_hang",
+            "kind": "check",
+            "message": "Đề nghị phải có ít nhất một dòng hàng.",
+            "check": [
+              {
+                "field": "so_dong",
+                "op": ">=",
+                "value": 1
+              }
+            ]
+          }
+        ],
+        "access": [
+          {
+            "roles": [
+              "mua-sam.quan-ly"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update",
+              "delete"
+            ]
+          },
+          {
+            "roles": [
+              "mua-sam.nhan-vien"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update"
+            ],
+            "own": true
+          }
+        ]
+      },
+      {
+        "name": "dong_hang",
+        "title": "Dòng hàng",
+        "part_of": "de_nghi",
+        "fields": [
+          {
+            "name": "mat_hang",
+            "title": "Mặt hàng",
+            "type": "reference",
+            "entity": "mat_hang",
+            "required": true
+          },
+          {
+            "name": "so_luong",
+            "title": "Số lượng",
+            "type": "integer",
+            "required": true,
+            "min": 1,
+            "default": 1
+          },
+          {
+            "name": "don_gia",
+            "title": "Đơn giá",
+            "type": "formula",
+            "unit": "đồng",
+            "decimals": 0,
+            "formula": "mat_hang.don_gia"
+          },
+          {
+            "name": "thanh_tien",
+            "title": "Thành tiền",
+            "type": "formula",
+            "unit": "đồng",
+            "decimals": 0,
+            "formula": "so_luong * don_gia"
+          }
+        ]
+      },
+      {
+        "name": "mat_hang",
+        "title": "Mặt hàng",
+        "label": "ten",
+        "fields": [
+          {
+            "name": "ten",
+            "title": "Tên mặt hàng",
+            "required": true,
+            "unique": true
+          },
+          {
+            "name": "don_vi_tinh",
+            "title": "Đơn vị tính"
+          },
+          {
+            "name": "don_gia",
+            "title": "Đơn giá",
+            "type": "number",
+            "required": true,
+            "min": 0,
+            "unit": "đồng",
+            "decimals": 0
+          },
+          {
+            "name": "da_dat",
+            "title": "Tổng số đã đặt",
+            "type": "rollup",
+            "rollup": {
+              "table": "dong_hang",
+              "link": "mat_hang",
+              "take": "sum",
+              "field": "so_luong"
+            }
+          }
+        ],
+        "access": [
+          {
+            "roles": [
+              "mua-sam.quan-ly"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update",
+              "delete"
+            ]
+          },
+          {
+            "roles": [
+              "mua-sam.nhan-vien"
+            ],
+            "allow": [
+              "read"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "samples": {
+    "mat_hang": [
+      {
+        "ten": "Giấy A4",
+        "don_vi_tinh": "Ram",
+        "don_gia": 72000
+      },
+      {
+        "ten": "Mực in",
+        "don_vi_tinh": "Hộp",
+        "don_gia": 640000
+      },
+      {
+        "ten": "Bút bi xanh",
+        "don_vi_tinh": "Hộp",
+        "don_gia": 85000
+      },
+      {
+        "ten": "Máy tính xách tay",
+        "don_vi_tinh": "Chiếc",
+        "don_gia": 18900000
+      },
+      {
+        "ten": "Ghế xoay",
+        "don_vi_tinh": "Chiếc",
+        "don_gia": 1350000
+      }
+    ],
+    "de_nghi": [
+      {
+        "noi_dung": "Văn phòng phẩm quý I",
+        "don_vi": "Phòng Hành chính",
+        "trang_thai": "da_duyet"
+      },
+      {
+        "noi_dung": "Máy tính cho nhân viên mới",
+        "don_vi": "Phòng Kế toán",
+        "trang_thai": "dang_soan"
+      },
+      {
+        "noi_dung": "Thay ghế phòng họp",
+        "don_vi": "Phòng Hành chính",
+        "trang_thai": "da_mua"
+      },
+      {
+        "noi_dung": "Mua thêm máy tính dự phòng",
+        "don_vi": "Phòng Kỹ thuật",
+        "trang_thai": "tu_choi",
+        "ly_do": "Đã đủ máy dự phòng trong năm nay."
+      }
+    ],
+    "dong_hang": [
+      {
+        "parent": 1,
+        "mat_hang": 1,
+        "so_luong": 20
+      },
+      {
+        "parent": 1,
+        "mat_hang": 2,
+        "so_luong": 2
+      },
+      {
+        "parent": 1,
+        "mat_hang": 3,
+        "so_luong": 5
+      },
+      {
+        "parent": 2,
+        "mat_hang": 4,
+        "so_luong": 2
+      },
+      {
+        "parent": 3,
+        "mat_hang": 5,
+        "so_luong": 8
+      },
+      {
+        "parent": 4,
+        "mat_hang": 4,
+        "so_luong": 1
+      }
+    ]
+  }
+}

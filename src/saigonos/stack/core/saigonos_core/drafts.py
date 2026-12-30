@@ -3,6 +3,7 @@ import io
 import json
 import re
 import zipfile
+from contextlib import suppress
 from datetime import datetime
 from typing import Annotated, Any
 
@@ -24,6 +25,7 @@ from saigonos_core.console import (
 )
 from saigonos_core.downloads import attachment
 from saigonos_core.entities import Entity
+from saigonos_core.expressions import FormulaError
 from saigonos_core.manifest import (
     MANIFEST,
     NAME_LENGTH,
@@ -36,7 +38,7 @@ from saigonos_core.manifest import (
     without_rule_kind,
 )
 from saigonos_core.model_sql import STORED
-from saigonos_core.modeling import described
+from saigonos_core.modeling import Model, described
 from saigonos_core.naming import app_name, renamed
 from saigonos_core.patterns import TEXT_PATTERN, TITLE_LENGTH
 from saigonos_core.plans import version_key
@@ -149,6 +151,7 @@ class Draft(DraftRef):
     manifest: dict[str, Any]
     template: str | None
     problems: list[DraftProblem]
+    kinds: dict[str, str]
     updated_at: datetime
     updated_name: str | None
     published: Published | None
@@ -163,6 +166,7 @@ class Saved(BaseModel):
     revision: int
     updated_at: datetime
     problems: list[DraftProblem]
+    kinds: dict[str, str]
 
 
 class NewName(BaseModel):
@@ -216,6 +220,21 @@ def problems_of(manifest: dict[str, Any]) -> list[DraftProblem]:
             for detail in error.errors()
         ]
     return problems
+
+
+def kinds_of(manifest: dict[str, Any]) -> dict[str, str]:
+    entities = []
+    for entity in manifest.get("entities", []):
+        with suppress(ValidationError):
+            entities.append(Entity.model_validate(entity))
+    model = Model(entities)
+    found = {}
+    for entity in entities:
+        for field in entity.fields:
+            with suppress(FormulaError):
+                if field.type in ("formula", "rollup"):
+                    found[f"{entity.name}.{field.name}"] = model.kind(entity, field)
+    return found
 
 
 def next_version(installed: str | None) -> str:
@@ -366,6 +385,7 @@ async def get_draft(draft_id: int, request: Request, admin: Admin) -> Draft:
         manifest=manifest,
         template=row["template"],
         problems=problems_of(manifest),
+        kinds=kinds_of(manifest),
         updated_at=row["updated_at"],
         updated_name=row["updated_name"],
         published=published,
@@ -400,7 +420,7 @@ async def store(
         raise HTTPException(409, NAME_TAKEN) from None
     if saved is None:
         raise HTTPException(409, CHANGED.format(name=row["updated_name"] or SOMEONE))
-    return Saved(**saved, problems=problems_of(manifest))
+    return Saved(**saved, problems=problems_of(manifest), kinds=kinds_of(manifest))
 
 
 @router.put("/drafts/{draft_id}")

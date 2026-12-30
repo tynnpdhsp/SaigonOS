@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { plain } from "../../../shared/js/utils/names.js";
+import { defaultOf } from "./moments.js";
 
 export const ME = { id: "toi", name: "Trần Minh Anh" };
 const OTHER = { id: "nguoi-khac", name: "Lê Quốc Đạt" };
@@ -13,10 +14,12 @@ const NOTES = [
   "Đã kiểm tra, không có vấn đề gì.",
   "Ưu tiên xử lý trong tuần này.",
 ];
+const SUBJECTS = ["Họp giao ban tháng", "Rà soát hồ sơ lưu trữ", "Bảo trì máy in tầng 2", "Chuẩn bị hội nghị cuối năm", "Cập nhật danh bạ đơn vị", "Kiểm kê tài sản", "Tập huấn an toàn thông tin", "Sửa mái che nhà xe"];
 const WHOLE = [12, 5, 30, 8, 20, 3, 15, 10];
 const MONEY = [1_500_000, 320_000, 5_400_000, 780_000, 12_900_000, 2_150_000, 450_000, 8_600_000];
 const DAYS = [-2, 5, -14, 12, -30, 1, -7, 21];
 const TIMES = ["08:30", "14:00", "09:15", "15:45"];
+const LATER = / (ket thuc|den luc|den ngay|den gio|tra|xong|hoan thanh) /;
 const COMPUTED = new Set(["code", "formula", "rollup"]);
 
 const pick = (list, index) => list[index % list.length];
@@ -40,8 +43,11 @@ function textOf(entity, field, index) {
   if (/ (ho va ten|ho ten|nguoi) /.test(title)) {
     return pick(PEOPLE, index);
   }
-  if (/ (dia chi|vi tri|noi) /.test(title)) {
+  if (/ (dia chi|vi tri|noi (o|lam|cap|giao|nhan)) /.test(title)) {
     return pick(PLACES, index);
+  }
+  if (/ (noi dung|tieu de|tom tat|cong viec|yeu cau) /.test(title)) {
+    return pick(SUBJECTS, index);
   }
   if (field.unique && / (ma|so) /.test(title)) {
     return `${initials(entity.title)}-${String(index + 1).padStart(3, "0")}`;
@@ -55,11 +61,15 @@ function numberOf(field, index) {
   return Math.min(Math.max(value, field.min ?? 0), field.max ?? Infinity);
 }
 
-function dayOf(index, now) {
-  return new Date(now + pick(DAYS, index) * DAY + 25_200_000).toISOString().slice(0, 10);
+const dayOf = (index, now, more = 0) => new Date(now + (pick(DAYS, index) + more) * DAY + 25_200_000).toISOString().slice(0, 10);
+
+function hourOf(index, later) {
+  const [hour, minute] = pick(TIMES, index).split(":");
+  return `${String(Number(hour) + (later ? 2 : 0)).padStart(2, "0")}:${minute}`;
 }
 
 function valueOf(entity, field, index, now) {
+  const later = LATER.test(` ${plain(field.title)} `);
   switch (field.type) {
     case "integer":
     case "number":
@@ -67,11 +77,11 @@ function valueOf(entity, field, index, now) {
     case "boolean":
       return index % 3 !== 1;
     case "date":
-      return dayOf(index, now);
+      return dayOf(index, now, later ? 2 : 0);
     case "datetime":
-      return `${dayOf(index, now)}T${pick(TIMES, index)}:00+07:00`;
+      return `${dayOf(index, now)}T${hourOf(index, later)}:00+07:00`;
     case "time":
-      return `${pick(TIMES, index)}:00`;
+      return `${hourOf(index, later)}:00`;
     case "choice":
       return pick(field.choices, index).value;
     case "multi_choice":
@@ -104,7 +114,7 @@ function fitted(entity, rows, now) {
   return rows.map((row, index) => {
     const values = entity.fields.map((field) => {
       const needed = field.required && !COMPUTED.has(field.type);
-      return [field.name, field.name in row ? row[field.name] : needed ? valueOf(entity, field, index, now) : null];
+      return [field.name, field.name in row ? row[field.name] : (defaultOf(field) ?? (needed ? valueOf(entity, field, index, now) : null))];
     });
     seen[row.parent] = (seen[row.parent] ?? 0) + 1;
     return { ...(entity.part_of ? { parent: row.parent, position: seen[row.parent] } : {}), ...Object.fromEntries(values) };

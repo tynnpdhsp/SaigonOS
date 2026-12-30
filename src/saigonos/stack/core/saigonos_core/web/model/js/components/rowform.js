@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { figures, shownPart } from "../utils/figures.js";
 import { alias, isComputed } from "../utils/model.js";
-import { today } from "../utils/moments.js";
+import { defaultOf } from "../utils/moments.js";
 import { control, result } from "./fields.js";
 
 function chosenIn(entity, field, row) {
@@ -21,7 +21,7 @@ export function rowForm(entity, { row = null, starts = {}, prefix = "o", taken =
       results.set(field.name, result(field, prefix));
     } else {
       const linked = row ? chosenIn(entity, field, row) : (starts[field.name] ?? null);
-      controls.set(field.name, control(entity, field, row ? (row[field.name] ?? null) : startOf(field), { linked, prefix }));
+      controls.set(field.name, control(entity, field, row ? (row[field.name] ?? null) : defaultOf(field), { linked, prefix }));
     }
   }
 
@@ -55,14 +55,4 @@ export function rowForm(entity, { row = null, starts = {}, prefix = "o", taken =
     refresh,
     read,
   };
-}
-
-function startOf(field) {
-  if (field.default === undefined) {
-    return null;
-  }
-  if (field.type === "date" && field.default === "today") {
-    return today();
-  }
-  return field.type === "datetime" && field.default === "now" ? new Date().toISOString() : field.default;
 }

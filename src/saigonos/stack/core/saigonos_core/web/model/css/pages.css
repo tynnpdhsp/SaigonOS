@@ -1,8 +1,13 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 .brand-name {
+  display: -webkit-box;
   overflow: hidden;
-  font-size: 17px;
-  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 16px;
+  line-height: 1.25;
+  text-wrap: balance;
+  white-space: normal;
 }
 
 .picker {
