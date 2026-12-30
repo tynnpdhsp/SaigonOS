@@ -749,6 +749,14 @@ class Entity(BaseModel):
         ),
     )
 
+    comments: StrictBool = Field(
+        False,
+        description=(
+            "Trang của mỗi dòng có phần trao đổi. Ai xem được dòng thì viết được, nhắc tên người "
+            "khác và đính kèm file."
+        ),
+    )
+
     @property
     def label_field(self) -> str:
         texts = [field.name for kind in LABELS for field in self.fields if field.type == kind]

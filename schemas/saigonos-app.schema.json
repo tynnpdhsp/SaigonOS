@@ -570,6 +570,11 @@
           ],
           "default": null,
           "description": "Quy trình của mỗi dòng: các trạng thái, các hành động và người được thực hiện. Lõi thêm trường state là trạng thái, state_at là lúc tới trạng thái và due_at là hạn xử lý. Điều kiện và công thức dùng được trường state."
+        },
+        "comments": {
+          "default": false,
+          "description": "Trang của mỗi dòng có phần trao đổi. Ai xem được dòng thì viết được, nhắc tên người khác và đính kèm file.",
+          "type": "boolean"
         }
       },
       "required": [

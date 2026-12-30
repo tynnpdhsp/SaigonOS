@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from saigonos_core import (
     __version__,
+    colleagues,
     console,
     drafts,
     external,
@@ -354,6 +355,7 @@ def create_app(
     app.include_router(realtime.router)
     app.include_router(notifications.router)
     app.include_router(telegram_links.router)
+    app.include_router(colleagues.router)
     app.include_router(ui.router)
     app.include_router(console.router)
     app.include_router(drafts.router)

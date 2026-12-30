@@ -175,6 +175,8 @@ class Model:
             for name in self.formula(entity, field).names
         ]
         names += [name for rule in entity.rules for name in names_in([*rule.when, *rule.check])]
+        actions = entity.workflow.actions if entity.workflow else []
+        names += [name for action in actions for name in names_in(action.when)]
         found: dict[str, list[str]] = {}
         for name in names:
             link, _, inner = name.partition(".")
@@ -373,6 +375,9 @@ def part_flaws(model: Model, entity: Entity, path: tuple[str | int, ...]) -> lis
     if parent is None or parent is entity or parent.part_of is not None:
         text = "Bảng cha phải là một bảng khác và không phải bảng con."
         return [Flaw("entity_part", (*path, "part_of"), text)]
+    if entity.comments:
+        text = "Bảng con không có trang riêng nên không dùng phần trao đổi."
+        return [Flaw("entity_part", (*path, "comments"), text)]
     if entity.access:
         text = "Bảng con có quyền theo bảng cha nên không khai quyền riêng."
         return [Flaw("entity_access", (*path, "access"), text)]
@@ -477,6 +482,7 @@ def described_entity(model: Model, entity: Entity) -> dict[str, Any]:
         "rules": rules,
         "access": access,
         "workflow": entity.workflow and described_flow(entity.workflow),
+        "comments": entity.comments,
     }
 
 

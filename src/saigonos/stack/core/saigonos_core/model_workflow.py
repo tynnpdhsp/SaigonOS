@@ -121,7 +121,7 @@ class FlowPrograms:
             f"OR id IN (SELECT core.acted({self.key}))"
         )
 
-    def of(self) -> dict[str, str | tuple[str, ...]]:
+    def of(self) -> dict[str, tuple[str, ...]]:
         return {
             "moves": self.moves(),
             "doers": self.doers(),
@@ -132,7 +132,6 @@ class FlowPrograms:
             "waiting_for": self.waiting_for(),
             "steps": self.steps(),
             "pass": self.passing(),
-            "forget": self.forget(),
         }
 
     def function(
@@ -470,12 +469,6 @@ END"""
         takes = "item bigint, person text, note text DEFAULT NULL"
         made = self.function("pass", takes, "void", body, "plpgsql VOLATILE")
         return made, self.granted("pass", "bigint, text, text")
-
-    def forget(self) -> tuple[str, ...]:
-        return (
-            f"CREATE TRIGGER forget AFTER DELETE ON {quoted(self.entity.name)} "
-            "FOR EACH ROW EXECUTE FUNCTION core.forget_row()",
-        )
 
     def due_of(self, state: State) -> str | None:
         deadline = state.deadline

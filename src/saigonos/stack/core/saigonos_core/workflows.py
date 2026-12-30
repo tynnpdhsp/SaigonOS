@@ -211,5 +211,9 @@ class Workflow(BaseModel):
     def action(self, name: str) -> Action | None:
         return next((action for action in self.actions if action.name == name), None)
 
+    # Trạng thái chỉ còn hành động phụ, ví dụ Mở lại, cũng là điểm kết thúc
     def ends(self, state: State) -> bool:
-        return all(state.name not in item.start or item.to == state.name for item in self.actions)
+        return all(
+            item.side or state.name not in item.start or item.to == state.name
+            for item in self.actions
+        )

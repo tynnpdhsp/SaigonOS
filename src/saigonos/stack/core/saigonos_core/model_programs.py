@@ -159,6 +159,12 @@ class Programs:
         if entity.workflow is not None:
             flow = FlowPrograms(self, entity, entity.workflow)
             found |= {name: Program(parts) for name, parts in flow.of().items()}
+        if entity.workflow is not None or entity.comments:
+            forget = (
+                f"CREATE TRIGGER forget AFTER DELETE ON {quoted(entity.name)} "
+                "FOR EACH ROW EXECUTE FUNCTION core.forget_row()"
+            )
+            found["forget"] = Program((forget,))
         for field in entity.fields:
             if field.type == "person":
                 found[f"people.{field.name}"] = self.people(entity, field)

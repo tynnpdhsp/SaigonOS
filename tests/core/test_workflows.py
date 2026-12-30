@@ -344,6 +344,31 @@ def test_one_person_becomes_many_but_not_back():
     ]
 
 
+def test_comments_are_kept_for_rows_with_a_page_of_their_own():
+    line = {"name": "dong", "title": "Dòng", "fields": [field("ten")], "part_of": "don"}
+    bare = entity(None, [field("ten")])
+
+    assert problems(bare, line | {"comments": True}) == [
+        ("1/comments", "Bảng con không có trang riêng nên không dùng phần trao đổi.")
+    ]
+    opened = change([bare], [bare | {"comments": True}])
+    assert opened.lines == ["Mở phần trao đổi ở mỗi dòng của bảng Đơn nghỉ."]
+    assert "CREATE TRIGGER forget AFTER DELETE" in "\n".join(opened.statements)
+    closed = change([bare | {"comments": True}], [bare])
+    assert closed.lines == [
+        "Tắt phần trao đổi của bảng Đơn nghỉ, các trao đổi đã viết được giữ lại."
+    ]
+
+
+def test_final_state_may_still_be_reopened():
+    again = {"name": "mo_lai", "title": "Mở lại", "from": ["dong_y"], "to": "soan"}
+    flow = FLOW | {"actions": [*FLOW["actions"], again | {"by": [{"own": True}], "side": True}]}
+    [found] = described(ENTITIES.validate_python([entity(flow)]))
+
+    assert problems(entity(flow)) == []
+    assert [state["end"] for state in found["workflow"]["states"]] == [False, False, True, True]
+
+
 def test_description_for_pages_has_states_and_actions():
     [found] = described(ENTITIES.validate_python([entity()]))
     flow = found["workflow"]
