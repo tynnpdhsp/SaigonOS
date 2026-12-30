@@ -730,3 +730,146 @@ ol.conditions {
 .sheet-name {
   margin-top: 20px;
 }
+
+.flow-starts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flow-starts .type-choice {
+  width: 100%;
+}
+
+.flow-starts .type-choice[aria-expanded="true"] {
+  border-color: var(--primary);
+}
+
+.flow-questions {
+  padding: 16px 0 12px;
+}
+
+.flow-questions .actions,
+.flow-ticks ~ .actions {
+  margin-top: 20px;
+}
+
+.choices.tight {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px 24px;
+}
+
+.map-box {
+  margin: 0 -24px 8px;
+  padding: 0 24px;
+  overflow-x: auto;
+}
+
+.map {
+  display: block;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.map-line {
+  fill: none;
+  stroke: var(--faint);
+  stroke-width: 1.5;
+}
+
+.map-line.back {
+  stroke-dasharray: 5 4;
+}
+
+.map-tip {
+  fill: var(--faint);
+  stroke: none;
+}
+
+.map-state,
+.map-label {
+  cursor: pointer;
+}
+
+.map-state rect {
+  fill: var(--surface);
+  stroke: var(--separator);
+  stroke-width: 1.5;
+}
+
+.map-state.blue rect {
+  stroke: var(--info);
+}
+
+.map-state.green rect {
+  stroke: var(--success);
+}
+
+.map-state.gold rect {
+  stroke: var(--warning);
+}
+
+.map-state.red rect {
+  stroke: var(--danger);
+}
+
+.map-state:hover rect,
+.map-state.chosen rect {
+  fill: var(--head);
+  stroke-width: 2.5;
+}
+
+.map-state:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.map text {
+  fill: var(--text);
+  stroke: none;
+  font-size: 14px;
+  text-anchor: middle;
+}
+
+.map .map-state text {
+  font-weight: 500;
+}
+
+.map .map-label {
+  fill: var(--primary);
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 5px;
+}
+
+.map .map-label:hover,
+.map .map-label.chosen {
+  text-decoration: underline;
+}
+
+.flow-sentence {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.doers {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.doers li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 520px;
+}
+
+.flow-ticks {
+  align-items: flex-start;
+}

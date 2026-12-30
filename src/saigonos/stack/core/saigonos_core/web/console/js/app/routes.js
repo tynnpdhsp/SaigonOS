@@ -21,7 +21,7 @@ const ROUTES = [
   { pattern: /^ung-dung\/([a-z0-9-]+)$/, menu: "ung-dung", page: appPage },
   { pattern: /^cai-dat$/, menu: "ung-dung", page: installPage },
   { pattern: /^tao-ung-dung$/, menu: "ung-dung", page: newPage },
-  { pattern: /^ban-nhap\/([0-9]+)(?:\/(thong-tin|du-lieu|vai-tro|xem-thu|phat-hanh))?$/, menu: "ung-dung", page: draftPage },
+  { pattern: /^ban-nhap\/([0-9]+)(?:\/(thong-tin|du-lieu|vai-tro|quy-trinh|xem-thu|phat-hanh))?$/, menu: "ung-dung", page: draftPage },
   { pattern: /^yeu-cau\/([0-9]+)$/, menu: "ung-dung", page: jobPage },
   { pattern: /^nguoi-dung$/, menu: "nguoi-dung", page: usersPage },
   { pattern: /^nguoi-dung\/tao$/, menu: "nguoi-dung", page: newUserPage },

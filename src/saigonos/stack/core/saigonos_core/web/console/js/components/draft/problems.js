@@ -11,6 +11,7 @@ export function problemList(editor, open) {
       editor.selected = place.entity;
       editor.opened = place.field;
       editor.openedRule = place.rule;
+      editor.openedStep = place.step ?? null;
     }
     open(place.tab);
   };

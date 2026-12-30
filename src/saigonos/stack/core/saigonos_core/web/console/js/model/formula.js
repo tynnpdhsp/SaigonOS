@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { MAKER } from "./types.js";
+import { MAKER, stateField } from "./types.js";
 
 const PIECES = /"(?:[^"]|"")*"|\[[^\]]*\]|[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?|[^"[a-z_]+|[\s\S]/g;
 const NAME = /^[a-z_]/;
@@ -26,13 +26,13 @@ export const FUNCTIONS = [
 export const mapNames = (text, change) => (text.match(PIECES) ?? []).map((piece) => (NAME.test(piece) ? change(piece) : piece)).join("");
 
 export function operandsOf(manifest, entity, { except = null, links = true, maker = true } = {}) {
-  const own = [...entity.fields.filter((field) => field !== except && field.title), ...(maker ? [MAKER] : [])];
+  const own = [...(entity.workflow ? [stateField(entity)] : []), ...entity.fields.filter((field) => field !== except && field.title), ...(maker ? [MAKER] : [])];
   const inside = links ? own.filter((field) => field.entity) : [];
   const found = [
     ...own.map((field) => ({ name: field.name, title: field.title, field, entity })),
     ...inside.flatMap((link) => {
       const target = manifest.entities.find((item) => item.name === link.entity);
-      const fields = target?.fields.filter((field) => field.title && !LINKED.has(field.type)) ?? [];
+      const fields = [...(target?.workflow ? [stateField(target)] : []), ...(target?.fields.filter((field) => field.title && !LINKED.has(field.type)) ?? [])];
       return fields.map((field) => ({ name: `${link.name}.${field.name}`, title: `${link.title}.${field.title}`, field, entity: target }));
     }),
   ];

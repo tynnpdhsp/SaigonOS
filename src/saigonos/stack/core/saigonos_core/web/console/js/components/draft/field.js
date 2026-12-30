@@ -290,7 +290,7 @@ export function fieldEditor(editor, at, index, refresh) {
         : null,
       type === "person" ? personRole() : null,
       type === "choice" || type === "multi_choice" ? choices() : null,
-      type === "code" ? codeInputs({ id, field, put, refresh, problem }) : null,
+      type === "code" ? codeInputs({ id, field, entity, put, refresh, problem }) : null,
       type === "formula"
         ? formulaInput({
             id: id("cong-thuc"),
@@ -317,7 +317,7 @@ export function fieldEditor(editor, at, index, refresh) {
           { class: "field-ticks" },
           tick(id("bat-buoc"), "Bắt buộc nhập", field.required, (checked) => put("required", checked)),
           takes(type, "unique") ? tick(id("khong-trung"), "Không được trùng", field.unique, (checked) => put("unique", checked)) : null,
-          takes(type, "many") ? tick(id("nhieu-file"), "Nhận nhiều file", field.many, (checked) => put("many", checked)) : null,
+          takes(type, "many") ? tick(id("nhieu"), type === "file" ? "Nhận nhiều file" : "Chọn được nhiều người", field.many, (checked) => put("many", checked)) : null,
           takes(type, "plain") ? plainTick() : null,
           problem("required") ? h("p", { class: "field-problem" }, problem("required")) : null,
         ),

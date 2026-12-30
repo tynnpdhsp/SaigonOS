@@ -27,6 +27,7 @@ export class Editor {
     this.selected = 0;
     this.opened = null;
     this.openedRule = null;
+    this.openedStep = null;
     this.tables = null;
   }
 

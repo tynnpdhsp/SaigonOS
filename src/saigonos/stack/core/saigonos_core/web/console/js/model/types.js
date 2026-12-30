@@ -56,7 +56,8 @@ const OPTIONS = {
   show_when: ENTERED,
   editors: ENTERED,
   role: ["person"],
-  many: ["file"],
+  many: ["file", "person"],
+  at: ["code"],
   entity: ["reference"],
   pattern: ["code"],
   formula: ["formula"],
@@ -72,6 +73,8 @@ export const typeTitle = (type) => TYPES.find((item) => item.type === type)?.tit
 export const changesTo = (type) => [type, ...(WIDER[type] ?? [])];
 export const takes = (type, option) => OPTIONS[option].includes(type);
 export const isComputed = (field) => TYPES.find((item) => item.type === typeOf(field))?.computed ?? false;
+
+export const stateField = ({ workflow }) => ({ name: "state", title: "Trạng thái", type: "choice", choices: workflow.states.filter((state) => state.title).map(({ name, title }) => ({ value: name, title })) });
 
 export function keptOptions(field, type) {
   const old = typeOf(field);

@@ -41,10 +41,49 @@ function mapPaths(manifest, change) {
     for (const rule of entity.access.filter((item) => item.person)) {
       rule.person = change(entity, rule.person);
     }
+    for (const action of entity.workflow?.actions ?? []) {
+      mapConditions(action.when, entity, change);
+      action.fields &&= action.fields.map((name) => change(entity, name));
+      action.by.filter((doer) => doer.person).forEach((doer) => (doer.person = change(entity, doer.person)));
+    }
+    for (const { deadline } of (entity.workflow?.states ?? []).filter((state) => state.deadline?.field)) {
+      deadline.field = change(entity, deadline.field);
+    }
     if (entity.label) {
       entity.label = change(entity, entity.label);
     }
   }
+}
+
+function conditionsOf(manifest) {
+  return manifest.entities.flatMap((entity) => [
+    ...entity.fields.flatMap((field) => [
+      { entity, conditions: field.show_when },
+      { entity: field.rollup && find(manifest, field.rollup.table), conditions: field.rollup?.where },
+    ]),
+    ...(entity.rules ?? []).flatMap((rule) => [{ entity, conditions: rule.when }, { entity, conditions: rule.check }]),
+    ...(entity.workflow?.actions ?? []).map((action) => ({ entity, conditions: action.when })),
+  ]);
+}
+
+const linksIn = (entity, target) => entity.fields.filter((field) => field.entity === target.name).map((field) => `${field.name}.state`);
+
+export function mapStates(manifest, target, old, fresh) {
+  if (old === fresh) {
+    return;
+  }
+  for (const { entity, conditions } of conditionsOf(manifest).filter((item) => item.entity && item.conditions)) {
+    const paths = new Set([...(entity === target ? ["state"] : []), ...linksIn(entity, target)]);
+    conditions.filter((condition) => paths.has(condition.field) && condition.value === old).forEach((condition) => (condition.value = fresh));
+  }
+  for (const action of target.workflow.actions) {
+    action.from = action.from.map((name) => (name === old ? fresh : name));
+    action.to = action.to === old ? fresh : action.to;
+  }
+  if (target.workflow.existing === old) {
+    target.workflow.existing = fresh;
+  }
+  target.fields.filter((field) => field.at === old).forEach((field) => (field.at = fresh));
 }
 
 export function renameField(manifest, target, field, fresh) {

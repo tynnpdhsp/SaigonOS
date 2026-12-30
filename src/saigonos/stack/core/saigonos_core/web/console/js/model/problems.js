@@ -22,6 +22,13 @@ const SAID = {
   "entities rules message": "Hãy nhập câu báo khi dòng không đạt.",
   "entities rules start": "Hãy chọn trường bắt đầu.",
   "entities rules end": "Hãy chọn trường kết thúc.",
+  "entities workflow states title": NAMELESS,
+  "entities workflow actions title": "Hãy nhập chữ trên nút.",
+  "entities workflow actions from": "Hãy chọn ít nhất một trạng thái.",
+  "entities workflow actions by roles": "Hãy chọn vai trò được bấm.",
+  "entities workflow actions when field": CHOOSE,
+  "entities workflow states deadline after": "Hãy nhập một số từ 1 đến 1.000.",
+  "entities workflow states deadline remind": "Hãy nhập một số từ 1 đến 1.000.",
   "roles": "Ứng dụng cần ít nhất một vai trò.",
   "roles description": "Hãy nhập tên vai trò.",
   "title": "Hãy nhập tên ứng dụng.",
@@ -33,8 +40,20 @@ export function said({ path, message }) {
   return reworded ?? (blank ? "Hãy nhập công thức." : (SAID[path.filter((part) => typeof part === "string").join(" ")] ?? message));
 }
 
+function flowPlace(path, manifest, text) {
+  const [, index, , kind, position] = path;
+  const { title, workflow } = manifest.entities[index];
+  const item = position === undefined ? null : workflow[kind][position];
+  const named = kind === "states" ? "trạng thái" : "hành động";
+  const where = item ? `, ${named} ${item.title || position + 1}` : "";
+  return { tab: "quy-trinh", entity: index, field: null, rule: null, step: item && { part: kind, index: position }, where: `Quy trình của ${title || index + 1}${where}`, text };
+}
+
 export function placeOf(problem, manifest) {
   const [area, index, part, position] = problem.path;
+  if (area === "entities" && part === "workflow" && manifest.entities[index]?.workflow) {
+    return flowPlace(problem.path, manifest, said(problem));
+  }
   if (area === "entities" && index !== undefined) {
     const entity = manifest.entities[index];
     const table = `Bảng ${entity?.title || index + 1}`;

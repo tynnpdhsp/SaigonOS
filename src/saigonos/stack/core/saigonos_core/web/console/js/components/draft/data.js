@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { confirm } from "../../../../shared/js/components/dialog.js";
 import { h, icon } from "../../../../shared/js/components/dom.js";
-import { labeled, selectInput, textInput } from "../../../../shared/js/components/labeled.js";
+import { labeled, selectInput, textInput, tick } from "../../../../shared/js/components/labeled.js";
 import { button } from "../../../../shared/js/components/link.js";
 import { live } from "../../../../shared/js/components/morph.js";
 import { panel } from "../../../../shared/js/components/panel.js";
@@ -16,6 +16,7 @@ import { rulesEditor } from "./rules.js";
 const NAME = "ten-bang";
 const LABEL = "ten-dong";
 const PARENT = "bang-cha";
+const COMMENTS = "trao-doi";
 const AUTOMATIC = { value: "", title: "Tự chọn trường chữ đầu tiên" };
 const ALONE = { value: "", title: "Không, đây là bảng riêng" };
 
@@ -290,6 +291,9 @@ export function dataView({ editor }) {
             { hint: "Tên này hiện ở danh sách và khi bảng khác liên kết tới." },
           ),
         ),
+        entity.part_of
+          ? null
+          : h("div", { class: "field-ticks" }, tick(COMMENTS, "Cho trao đổi ở từng dòng", entity.comments, (checked) => editor.change((manifest) => (checked ? (manifest.entities[at].comments = true) : delete manifest.entities[at].comments)), "Ai xem được dòng thì viết được, nhắc tên người khác và đính kèm file.")),
         sheetNote(entity, at),
         h("h3", { class: "part" }, "Các trường"),
         h("ol", { class: "field-list" }, entity.fields.map((field, index) => fieldRow(entity, at, field, index))),

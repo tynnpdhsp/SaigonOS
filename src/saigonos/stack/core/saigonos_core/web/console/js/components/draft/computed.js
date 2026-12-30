@@ -23,7 +23,17 @@ function example(pattern) {
   return pattern.replace("{year}", year).replace("{month}", month).replace(/\{number:(\d)\}/, (_, digits) => "1".padStart(Number(digits), "0"));
 }
 
-export function codeInputs({ id, field, put, refresh, problem }) {
+const ON_ADDING = { value: "", title: "Khi thêm dòng" };
+
+function stageInput({ id, field, entity, put, problem }) {
+  if (!entity.workflow && !field.at) {
+    return null;
+  }
+  const states = (entity.workflow?.states ?? []).slice(1).filter((state) => state.title);
+  return labeled(id("cap-ma"), "Cấp mã", selectInput(id("cap-ma"), field.at ?? "", [ON_ADDING, ...states.map((state) => ({ value: state.name, title: `Khi tới ${state.title}` }))], (value) => put("at", value)), { problem: problem("at") });
+}
+
+export function codeInputs({ id, field, entity, put, refresh, problem }) {
   const found = PATTERN.exec(field.pattern ?? "");
   const wrong = problem("pattern") ?? problem();
   if (!found) {
@@ -41,6 +51,7 @@ export function codeInputs({ id, field, put, refresh, problem }) {
       hint: `Mã đầu tiên là ${example(field.pattern)}.`,
     }),
     labeled(id("chu-ky"), "Số thứ tự", selectInput(id("chu-ky"), cycle, CYCLES, (turn) => make({ turn }))),
+    stageInput({ id, field, entity, put, problem }),
     labeled(id("chu-so"), "Độ dài số thứ tự", selectInput(id("chu-so"), digits, [...DIGITS, ...(DIGITS.some(({ value }) => value === digits) ? [] : [{ value: digits, title: `${digits} chữ số` }])], (size) => make({ size }))),
   ];
 }
