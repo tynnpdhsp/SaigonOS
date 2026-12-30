@@ -14,7 +14,7 @@ from typing import Any, NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
 from saigonos import compose
-from saigonos.apps import NAME, AppFolderError, app_folders, read_manifest
+from saigonos.apps import NAME, AppFolderError, app_folders, has_pages, read_manifest
 from saigonos.audit import PSQL
 from saigonos.home import APPS_FOLDER, DEFAULT_APP_KEY, parse_env, read_env_lines
 from saigonos.keys import declared_keys, is_set, loaded_keys
@@ -424,7 +424,7 @@ def app_checks(home: Path, url: str, certificate: str | None = None) -> list[Che
         try:
             reply = fetch(f"{url}/apps/{folder.name}/api/", certificate)
             page = None
-            if manifest.get("ui"):
+            if has_pages(manifest):
                 page = fetch(f"{url}/apps/{folder.name}/", certificate).status
         except (OSError, HTTPException) as error:
             checks.append(Check(name, False, f"không kết nối được tới {url}: {error}"))
@@ -452,11 +452,11 @@ def default_app_checks(home: Path, url: str, certificate: str | None = None) -> 
     if name not in folders:
         return [Check(DEFAULT_APP_NAME, False, f"ứng dụng mặc định {name} chưa được cài đặt")]
     try:
-        ui = read_manifest(folders[name]).get("ui")
+        pages = has_pages(read_manifest(folders[name]))
     except (OSError, ValueError, AppFolderError):
         detail = f"không đọc được bản khai báo của ứng dụng mặc định {name}"
         return [Check(DEFAULT_APP_NAME, False, detail)]
-    if not ui:
+    if not pages:
         return [Check(DEFAULT_APP_NAME, False, f"ứng dụng mặc định {name} không có giao diện")]
     try:
         reply = fetch(f"{url}/", certificate)

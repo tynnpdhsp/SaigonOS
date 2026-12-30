@@ -32,6 +32,10 @@ def app_name(folder: Path) -> str:
     return name
 
 
+def has_pages(manifest: dict) -> bool:
+    return bool(manifest.get("ui") or manifest.get("entities"))
+
+
 def readable_by_all(folder: Path) -> None:
     for path in [folder, *folder.rglob("*")]:
         if not path.is_symlink():

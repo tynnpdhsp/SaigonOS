@@ -3,6 +3,8 @@
 
 Trang này đi qua từng file của ứng dụng mẫu trong thư mục [`examples/phong-may`](https://github.com/tynnpdhsp/SaigonOS/tree/main/examples/phong-may). Ứng dụng mẫu quản lý việc đặt phòng máy của một trường học. Ứng dụng chỉ gồm bản khai báo, file SQL, file BPMN và một trang HTML. Đăng nhập, API, quy trình, thông báo và tường lửa đều do lõi đảm nhận.
 
+Khi ứng dụng chỉ quản lý danh mục, không cần viết file SQL và giao diện. Lõi sinh các phần này từ mô hình dữ liệu, như ở trang [Sinh ứng dụng từ mô hình dữ liệu](apps/entities.md).
+
 ## Ứng dụng mẫu
 
 Ứng dụng có bốn role:

@@ -7,6 +7,21 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.9.0] - 2026-12-30
+
+### Thêm
+
+- Mục `entities` của bản khai báo mô tả mô hình dữ liệu của ứng dụng. Khi cài đặt, lõi sinh bảng, chính sách Row-Level Security, quyền, audit log và API cho mỗi thực thể. Trang `docs/apps/entities.md` hướng dẫn cách dùng.
+- Ứng dụng có `entities` mà không có thư mục `ui` dùng các màn hình do lõi sinh, gồm danh sách, chi tiết, thêm, sửa và xóa. Danh sách có tìm kiếm không dấu, lọc và sắp xếp theo thứ tự tiếng Việt.
+- Khi mô hình thay đổi, lõi chỉ sửa phần khác nhau. Trường hoặc thực thể bị bỏ được ẩn khỏi API và màn hình, dữ liệu được giữ lại.
+- Lệnh `saigonos apply --check` in kế hoạch cài đặt khi hệ thống đang chạy. Kế hoạch trên console cũng ghi các thay đổi của mô hình.
+- Hàm SQL `core.full_name()` trả về họ tên của người gọi.
+- Ứng dụng mẫu `examples/thiet-bi` chỉ có một file `saigonos-app.json`.
+
+### Thay đổi
+
+- Hàm tìm kiếm của mục `search` trả về `null` ở cột mà role của ứng dụng không đọc được. Trước đây, lời gọi nhận mã 403.
+
 ## [1.8.0] - 2026-12-30
 
 ### Thêm
@@ -525,7 +540,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.8.0...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.9.0
 [1.8.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.8.0
 [1.7.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.7.0
 [1.6.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.6.0

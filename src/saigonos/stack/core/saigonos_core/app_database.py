@@ -12,6 +12,7 @@ from typing import Any, NamedTuple
 import asyncpg
 
 from saigonos_core.manifest import Manifest
+from saigonos_core.model_sql import STORED, Change, Stored, model_change
 
 LOCK = "SELECT pg_advisory_lock('core.apps'::regclass::oid::bigint)"
 PREPARE = "SELECT core.prepare_app($1)"
@@ -21,6 +22,8 @@ CLOSE_LOGIN = "SELECT core.close_app_login($1)"
 RUN = "SELECT core.run_app_sql($1)"
 SECURE = "SELECT core.secure_app()"
 RECORD = "SELECT core.record_migration($1, $2)"
+MODEL = "SELECT entities FROM core.app_models WHERE app = $1"
+RECORD_MODEL = "SELECT core.record_model($1::jsonb)"
 FINISH = "SELECT core.finish_app($1, $2, $3, $4::jsonb, $5)"
 SEARCH = "SELECT core.apply_search($1, $2::jsonb)"
 LAKE = "SELECT core.apply_lake($1, $2::jsonb, $3::jsonb)"
@@ -50,6 +53,10 @@ class ApplyError(Exception):
     pass
 
 
+class UnreachableError(ApplyError):
+    pass
+
+
 class SqlFile(NamedTuple):
     name: str
     checksum: str
@@ -62,6 +69,7 @@ class AppState(NamedTuple):
     roles: frozenset[str]
     keys: frozenset[str]
     applied: dict[str, str]
+    model: list[Stored]
 
 
 def schema_of(app: str) -> str:
@@ -82,6 +90,15 @@ def sql_files(folder: Path, manifest: Manifest) -> list[SqlFile]:
             raise ApplyError(f"File {entry.name} phải được lưu bằng bảng mã UTF-8.") from None
         files.append(SqlFile(entry.name, hashlib.sha256(content).hexdigest(), text))
     return files
+
+
+async def stored_model(admin: asyncpg.Connection, app: str) -> list[Stored]:
+    return STORED.validate_json(await admin.fetchval(MODEL, app) or "[]")
+
+
+def change_of(manifest: Manifest, stored: list[Stored]) -> Change | None:
+    change = model_change(f"{schema_of(manifest.name)}_user", stored, manifest.entities)
+    return None if change.state == stored and not change.problems else change
 
 
 def changed_file(name: str) -> str:
@@ -138,7 +155,7 @@ async def connect(
             server_settings=settings,
         )
     except UNREACHABLE as error:
-        raise ApplyError(
+        raise UnreachableError(
             f"Không kết nối được PostgreSQL: {error}. "
             "Hãy khởi động hệ thống bằng lệnh saigonos up rồi chạy lại."
         ) from error
@@ -156,14 +173,44 @@ async def run_file(connection: asyncpg.Connection, file: SqlFile) -> None:
         raise ApplyError(file_failure(file, error)) from error
 
 
-async def run_files(
-    admin: asyncpg.Connection, app: str, files: list[SqlFile], say: Callable[[str], None]
+def model_failure(error: asyncpg.PostgresError) -> str:
+    rule = getattr(error, "constraint_name", None)
+    reason = (
+        f"dữ liệu đang có trong bảng {error.table_name} không đạt quy tắc {rule}."
+        if rule and isinstance(error, asyncpg.IntegrityConstraintViolationError)
+        else explained(error)
+    )
+    return f"Không đổi được mô hình dữ liệu: {reason} Mọi thay đổi của mô hình đã được hủy."
+
+
+async def run_model(connection: asyncpg.Connection, change: Change) -> None:
+    state = STORED.dump_json(change.state, exclude_defaults=True).decode()
+    try:
+        async with connection.transaction():
+            if change.statements:
+                await connection.execute(RUN, ";\n".join(change.statements) + ";")
+            await connection.execute(SECURE)
+            await connection.execute(RECORD_MODEL, state)
+    except asyncpg.PostgresError as error:
+        raise ApplyError(model_failure(error)) from error
+
+
+async def run_as_app(
+    admin: asyncpg.Connection,
+    app: str,
+    change: Change | None,
+    files: list[SqlFile],
+    say: Callable[[str], None],
 ) -> None:
     password = new_password()
     await admin.execute(OPEN_LOGIN, app, password)
     try:
         connection = await connect(schema_of(app), password, schema_of(app))
         try:
+            if change is not None:
+                await run_model(connection, change)
+                for line in change.lines:
+                    say(line)
             for file in files:
                 await run_file(connection, file)
                 say(RAN.format(name=file.name))
@@ -180,7 +227,7 @@ async def admin_connection() -> AsyncIterator[asyncpg.Connection]:
         yield admin
     except asyncpg.UndefinedFunctionError as error:
         raise ApplyError(NOT_READY) from error
-    except asyncpg.UndefinedColumnError as error:
+    except (asyncpg.UndefinedColumnError, asyncpg.UndefinedTableError) as error:
         raise ApplyError(NOT_READY) from error
     except asyncpg.PostgresError as error:
         raise ApplyError(explained(error)) from error
@@ -206,8 +253,11 @@ async def apply_database(
             if applied.get(file.name, file.checksum) != file.checksum:
                 raise ApplyError(changed_file(file.name))
         pending = [file for file in files if file.name not in applied]
-        if pending:
-            await run_files(admin, app, pending, say)
+        change = change_of(manifest, await stored_model(admin, app))
+        if change is not None and change.problems:
+            raise ApplyError(" ".join(change.problems))
+        if pending or change is not None:
+            await run_as_app(admin, app, change, pending, say)
         wanted = json.dumps([table.model_dump() for table in manifest.search])
         searched = await admin.fetchval(SEARCH, app, wanted) or []
         for line in searched:
@@ -220,7 +270,7 @@ async def apply_database(
         if before_finish is not None:
             before_finish(removed)
         content = json.dumps(manifest.model_dump(mode="json", by_alias=True, exclude_defaults=True))
-        changed = bool(pending or searched or lake)
+        changed = bool(pending or change or searched or lake)
         return await admin.fetchval(FINISH, app, manifest.title, manifest.version, content, changed)
 
 
@@ -240,6 +290,7 @@ async def app_state(app: str) -> AppState | None:
         if row is None:
             return None
         applied = dict(await admin.fetch(APPLIED, app))
+        model = await stored_model(admin, app)
     manifest = json.loads(row["manifest"] or "{}")
     return AppState(
         row["version"],
@@ -247,6 +298,7 @@ async def app_state(app: str) -> AppState | None:
         declared(manifest, "roles", "name"),
         declared(manifest, "services", "key"),
         applied,
+        model,
     )
 
 

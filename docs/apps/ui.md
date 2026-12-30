@@ -3,7 +3,9 @@
 
 Service `core` phục vụ các file trong thư mục `ui` của ứng dụng đã cài đặt tại địa chỉ `/apps/<tên ứng dụng>/`. Ví dụ, file [`ui/app.js`](https://github.com/tynnpdhsp/SaigonOS/blob/main/examples/phong-may/ui/app.js) của ứng dụng mẫu nằm ở địa chỉ `/apps/phong-may/app.js`. Địa chỉ `/apps/phong-may` chuyển hướng về `/apps/phong-may/`.
 
-Các quy tắc sau áp dụng cho giao diện:
+Ứng dụng có [mô hình dữ liệu](entities.md) mà không có thư mục `ui` thì dùng các màn hình do lõi sinh từ mô hình.
+
+Các quy tắc sau áp dụng cho giao diện trong thư mục `ui`:
 
 - Địa chỉ không khớp file nào và không có phần mở rộng trả về file `index.html`. Nhờ đó, ứng dụng một trang (single-page application) tự xử lý các địa chỉ như `/apps/phong-may/don/12`. Địa chỉ có phần mở rộng mà không khớp file nào nhận mã 404.
 - File `index.html` không được cache. Các file khác được cache nhưng trình duyệt phải hỏi lại service `core` trước mỗi lần dùng.

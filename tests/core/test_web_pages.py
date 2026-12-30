@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: Apache-2.0
+import re
+from pathlib import Path
+
+import pytest
+
+from saigonos_core.ui import MODEL, SHARED, WEB
+
+LICENCE = "-".join(("SPDX", "License", "Identifier"))
+SITES = {"console": "/console/", MODEL: "/apps/{{name}}/"}
+SCRIPTS = sorted(WEB.rglob("*.js"))
+STYLES = sorted(WEB.rglob("*.css"))
+
+
+def name_of(path: Path) -> str:
+    return path.relative_to(WEB).as_posix()
+
+
+def site_of(path: Path) -> str:
+    return path.relative_to(WEB).parts[0]
+
+
+@pytest.mark.parametrize("site", SITES)
+def test_index_loads_only_files_of_core_and_has_no_inline_code(site):
+    index = (WEB / site / "index.html").read_text(encoding="utf-8")
+    loaded = re.findall(r'(?:src|href)="([^"]+)"', index)
+    start = f"{SITES[site]}assets/"
+
+    assert loaded
+    for url in loaded:
+        assert url.startswith(start)
+        path = WEB / url.removeprefix(start)
+        assert path.is_file()
+        assert site_of(path) in (site, SHARED)
+    assert not re.search(r"<style|\sstyle=|\son[a-z]+=", index)
+    assert re.findall(r"<script[^>]*>([^<]*)</script>", index) == [""]
+
+
+@pytest.mark.parametrize("path", SCRIPTS, ids=name_of)
+def test_script_imports_existing_files_and_names(path):
+    text = path.read_text(encoding="utf-8")
+
+    for names, target in re.findall(r'^import \{([^}]+)\} from "([^"]+)";', text, re.MULTILINE):
+        assert target.startswith("."), target
+        source = (path.parent / target).resolve()
+        assert source.is_file(), target
+        assert site_of(source) in (site_of(path), SHARED), target
+        exported = source.read_text(encoding="utf-8")
+        for name in filter(None, (item.strip() for item in names.split(","))):
+            pattern = rf"^export (?:async )?(?:function|const|class) {name}\b"
+            assert re.search(pattern, exported, re.MULTILINE), f"{target} không có {name}"
+            assert len(re.findall(rf"\b{name}\b", text)) > 1, f"{name} không được dùng"
+
+
+@pytest.mark.parametrize("path", [*SCRIPTS, *STYLES], ids=name_of)
+def test_file_follows_policy_of_page(path):
+    text = path.read_text(encoding="utf-8")
+
+    assert f"{LICENCE}: Apache-2.0" in text.splitlines()[0]
+    assert "data:" not in re.sub(r"\bdata: [a-z]+\b", "", text)
+    assert "eval(" not in text
+    assert not re.search(r"https?://(?!www\.w3\.org/)", text)
+    assert text.count("innerHTML") == (1 if path.name == "dom.js" else 0)
+
+
+def test_every_script_is_reached_from_main():
+    reached, waiting = set(), [WEB / site / "js" / "app" / "main.js" for site in SITES]
+    while waiting:
+        path = waiting.pop()
+        if path in reached:
+            continue
+        reached.add(path)
+        found = re.findall(r'from "([^"]+)";', path.read_text(encoding="utf-8"))
+        waiting += [(path.parent / target).resolve() for target in found]
+
+    assert sorted(reached) == SCRIPTS

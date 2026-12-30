@@ -30,6 +30,7 @@ Ví dụ bản khai báo của một ứng dụng đặt phòng máy có hai rol
 | `title` | Có | Tên hiển thị của ứng dụng |
 | `version` | Có | Phiên bản của ứng dụng theo [Semantic Versioning](https://semver.org/lang/vi/), ví dụ `1.2.0` |
 | `roles` | Có | Danh sách realm role của ứng dụng, có ít nhất một role. Mỗi role gồm tên `name` và mô tả `description` |
+| `entities` | Không | Mô hình dữ liệu của ứng dụng, tối đa 40 thực thể. Lõi sinh bảng, API và màn hình từ mô hình này, như ở trang [Sinh ứng dụng từ mô hình dữ liệu](entities.md) |
 | `database` | Không | Thư mục chứa file SQL, có ít nhất một file `.sql`, như ở trang [Dữ liệu và API](database.md) |
 | `processes` | Không | Thư mục chứa file BPMN, có ít nhất một file `.bpmn`, như ở trang [Quy trình](workflow.md) |
 | `ui` | Không | Thư mục chứa giao diện, có file `index.html`, như ở trang [Giao diện](ui.md) |
@@ -59,11 +60,13 @@ Lệnh sau kiểm tra bản khai báo và các thư mục của ứng dụng m�
 saigonos apply --check examples/phong-may
 ```
 
-Hệ thống không cần đang chạy, chỉ cần thư mục làm việc đã được tạo bằng lệnh `saigonos init`. Khi không có lỗi, lệnh in một dòng như sau:
+Lệnh cần thư mục làm việc đã được tạo bằng lệnh `saigonos init` và không thay đổi gì trong hệ thống. Khi không có lỗi, lệnh in một dòng như sau:
 
 ```text
 Ứng dụng phong-may 0.1.0 không có lỗi.
 ```
+
+Khi hệ thống đang chạy, lệnh in thêm kế hoạch cài đặt, tức những bảng, file SQL và role sẽ được thêm hoặc thay đổi. Khi hệ thống chưa chạy, lệnh chỉ kiểm tra ứng dụng.
 
 Khi có lỗi, lệnh in mọi lỗi tìm thấy rồi kết thúc với mã thoát 1. Mỗi dòng bắt đầu bằng vị trí của lỗi trong bản khai báo. Ví dụ, bản khai báo có phiên bản `1.0`, có thêm role `don-tu.quan-ly` và thư mục `ui` thiếu file `index.html`:
 

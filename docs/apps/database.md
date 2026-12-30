@@ -3,6 +3,8 @@
 
 Mỗi ứng dụng có một schema và hai role trong cơ sở dữ liệu. Tên schema là tên ứng dụng với dấu gạch ngang đổi thành dấu gạch dưới, ví dụ `phong_may`. Role cùng tên sở hữu schema và chạy các file SQL của ứng dụng. Role có thêm hậu tố `_user`, ví dụ `phong_may_user`, chạy các lời gọi API của ứng dụng.
 
+Có hai cách tạo bảng. Cách thứ nhất là mô tả các bảng trong bản khai báo để lõi sinh ra, như ở trang [Sinh ứng dụng từ mô hình dữ liệu](entities.md). Cách thứ hai là tự viết file SQL như dưới đây, khi cần ràng buộc, hàm hoặc view riêng. Một ứng dụng dùng được cả hai cách.
+
 ## File SQL của ứng dụng
 
 Lệnh cài đặt chạy các file `.sql` trong thư mục `database` của ứng dụng theo các quy tắc sau:
@@ -22,6 +24,7 @@ Mã của ứng dụng dùng được các hàm sau của lõi:
 | Hàm | Ý nghĩa |
 |---|---|
 | `core.uid()` | Mã người gọi, tức claim `sub` của access token |
+| `core.full_name()` | Họ tên của người gọi trong access token |
 | `core.has_role(role)` | Người gọi có realm role `role` hay không |
 | `core.unit()` | Claim `unit` của access token |
 | `core.claims()` | Toàn bộ claims của access token, kiểu `jsonb` |

@@ -20,7 +20,6 @@ from saigonos_core.manifest import (
     RESERVED_KEY_PREFIXES,
     RESERVED_NAMES,
     RESERVED_PREFIX,
-    ROLE_LENGTH,
     RULE_COLUMNS,
     SEARCH_COLUMNS,
     SEARCH_TABLES,
@@ -31,6 +30,7 @@ from saigonos_core.manifest import (
     check_app,
     schema_text,
 )
+from saigonos_core.patterns import ROLE_LENGTH
 
 CONFIG = files("saigonos") / "stack" / "config"
 SCHEMA_FILE = Path(__file__).resolve().parents[2] / "schemas" / "saigonos-app.schema.json"

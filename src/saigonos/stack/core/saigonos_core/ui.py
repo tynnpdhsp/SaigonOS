@@ -1,22 +1,38 @@
 # SPDX-License-Identifier: Apache-2.0
 import gzip
+import html
 import os
 import re
 import stat
 from collections import OrderedDict
 from email.utils import formatdate
 from pathlib import Path, PurePosixPath
+from typing import NamedTuple
 
+from asyncpg import Record
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
+from pydantic import TypeAdapter
 
 from saigonos_core.database import UNAVAILABLE
+from saigonos_core.entities import Entity
 from saigonos_core.manifest import NAME_PATTERN
 
 APPS = Path("/apps")
-FIND = "SELECT manifest ->> 'ui' FROM core.apps WHERE name = $1 AND applied_at IS NOT NULL"
+WEB = Path(__file__).with_name("web")
+FIND = """
+SELECT title, manifest ->> 'ui' AS ui, manifest ? 'entities' AS modeled
+FROM core.apps
+WHERE name = $1 AND applied_at IS NOT NULL
+"""
+ENTITIES = "SELECT manifest -> 'entities' AS entities FROM core.apps WHERE name = $1"
 INDEX = "index.html"
 API = "api"
+ASSETS = "assets"
+SHARED = "shared"
+MODEL = "model"
+MODEL_FILE = "model.json"
+MODEL_ENTITIES = TypeAdapter(list[Entity])
 SEGMENT = re.compile(r"[^/\\\x00-\x1f\x7f.][^/\\\x00-\x1f\x7f]*")
 POLICY = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
@@ -28,6 +44,13 @@ SECURITY = {
     "Content-Security-Policy": POLICY,
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
+}
+STRICT = SECURITY | {
+    "Content-Security-Policy": (
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    ),
+    "Referrer-Policy": "no-referrer",
 }
 TEXT = "; charset=utf-8"
 TYPES = {
@@ -172,29 +195,71 @@ def not_found(detail: str) -> HTTPException:
     return HTTPException(404, detail, SECURITY)
 
 
-async def folder_of(request: Request, name: str) -> list[str]:
-    if not re.fullmatch(NAME_PATTERN, name):
-        raise not_found("Không tìm thấy ứng dụng")
+def web_index(site: str, names: dict[str, str]) -> Response:
+    page = (WEB / site / INDEX).read_text(encoding="utf-8")
+    for key, value in names.items():
+        page = page.replace(f"{{{{{key}}}}}", html.escape(value))
+    return Response(page, media_type=TYPES[".html"], headers=STRICT | {"Cache-Control": "no-store"})
+
+
+def web_page(request: Request, site: str, path: str, **names: str) -> Response:
+    parts = parts_of(path)
+    if parts is None or parts[:1] == [API]:
+        raise not_found("Không tìm thấy trang")
+    if parts[:1] == [ASSETS] and parts[1:2] in ([site], [SHARED]) and parts[-1] != INDEX:
+        opened = open_file(WEB, parts[1:])
+        if opened is not None:
+            return file_response(request, opened, parts[-1], STRICT)
+    if parts and PurePosixPath(parts[-1]).suffix:
+        raise not_found("Không tìm thấy file")
+    return web_index(site, names)
+
+
+class AppPages(NamedTuple):
+    title: str
+    folder: list[str] | None
+
+
+async def read(request: Request, query: str, name: str) -> Record | None:
     try:
         async with request.app.state.database.transaction() as connection:
-            folder = await connection.fetchval(FIND, name)
+            return await connection.fetchrow(query, name)
     except UNAVAILABLE:
         raise HTTPException(503, "Không kết nối được cơ sở dữ liệu") from None
-    parts = parts_of(folder) if folder else None
-    if not parts:
-        raise not_found("Không tìm thấy giao diện của ứng dụng")
-    return [name, *parts]
+
+
+async def pages_of(request: Request, name: str) -> AppPages:
+    if not re.fullmatch(NAME_PATTERN, name):
+        raise not_found("Không tìm thấy ứng dụng")
+    row = await read(request, FIND, name)
+    parts = parts_of(row["ui"]) if row and row["ui"] else None
+    if parts:
+        return AppPages(row["title"], [name, *parts])
+    if row and row["modeled"]:
+        return AppPages(row["title"], None)
+    raise not_found("Không tìm thấy giao diện của ứng dụng")
+
+
+async def model_file(request: Request, name: str, title: str) -> Response:
+    row = await read(request, ENTITIES, name)
+    entities = MODEL_ENTITIES.validate_json(row["entities"] if row else "[]")
+    content = {"name": name, "title": title, "entities": [item.described() for item in entities]}
+    return JSONResponse(content, headers=STRICT | {"Cache-Control": "no-store"})
 
 
 @router.api_route("/apps/{name}", methods=["GET", "HEAD"])
 async def app_root(request: Request, name: str) -> Response:
-    await folder_of(request, name)
+    await pages_of(request, name)
     return RedirectResponse(f"/apps/{name}/", 308, SECURITY)
 
 
 @router.api_route("/apps/{name}/{path:path}", methods=["GET", "HEAD"])
 async def app_file(request: Request, name: str, path: str) -> Response:
-    folder = await folder_of(request, name)
+    title, folder = await pages_of(request, name)
+    if folder is None:
+        if path == MODEL_FILE:
+            return await model_file(request, name, title)
+        return web_page(request, MODEL, path, name=name, title=title)
     parts = parts_of(path)
     if parts is None or parts[:1] == [API]:
         raise not_found("Không tìm thấy file")

@@ -240,6 +240,18 @@ def test_apps_come_with_roles_processes_and_state_of_keys(client, admin):
     }
 
 
+def test_app_with_entities_has_pages_without_ui_folder(client, admin, database):
+    manifest = {key: MANIFEST[key] for key in ("name", "title", "version", "roles")}
+    database.apps = [
+        app_row(manifest=json.dumps(manifest | {"entities": [{"name": "loai_don"}]})),
+        app_row(name="don-la", manifest=json.dumps(manifest)),
+    ]
+
+    found = client.get("/console/api/apps", headers=admin).json()
+
+    assert [app["ui"] for app in found] == [True, False]
+
+
 def test_removed_app_stays_in_list_and_unfinished_app_does_not(client, admin, database):
     database.apps = [
         app_row(applied_at=None, removed_at=NOW),
@@ -429,24 +441,14 @@ def test_job_list_leaves_out_checks_and_job_has_lines_and_plan(client, admin, da
     assert (missing.status_code, missing.json()["detail"]) == (404, NO_JOB)
 
 
-@pytest.fixture
-def folder(tmp_path, monkeypatch):
-    path = tmp_path / "console"
-    (path / "js").mkdir(parents=True)
-    (path / "index.html").write_text("<!doctype html>\n", encoding="utf-8")
-    (path / "js" / "main.js").write_text("export {};\n", encoding="utf-8")
-    monkeypatch.setattr(console, "FOLDER", path)
-    return path
-
-
-def test_page_is_open_and_runs_only_its_own_scripts(client, folder):
+def test_page_is_open_and_runs_only_its_own_scripts(client):
     root = client.get("/console")
     page = client.get("/console/")
-    script = client.get("/console/js/main.js")
+    script = client.get("/console/assets/console/js/app/main.js")
 
     assert (root.status_code, root.headers["location"]) == (308, "/console/")
     assert (page.status_code, page.headers["cache-control"]) == (200, "no-store")
-    assert (script.status_code, script.text) == (200, "export {};\n")
+    assert (script.status_code, script.headers["cache-control"]) == (200, "no-cache")
     for reply in (root, page, script):
         policy = reply.headers["content-security-policy"]
         assert "default-src 'none'" in policy
@@ -455,20 +457,23 @@ def test_page_is_open_and_runs_only_its_own_scripts(client, folder):
 
 
 @pytest.mark.parametrize("path", ["ung-dung", "nguoi-dung", "he-thong"])
-def test_path_of_page_returns_index(client, folder, path):
+def test_path_of_page_returns_index(client, path):
     reply = client.get(f"/console/{path}")
 
-    assert (reply.status_code, reply.text) == (200, "<!doctype html>\n")
+    assert (reply.status_code, reply.text) == (200, client.get("/console/").text)
 
 
 @pytest.mark.parametrize(
-    "path", ["js/khong-co.js", "api/khong-co", "%2e%2e/console.py", ".git/config"]
+    "path",
+    [
+        "assets/console/js/khong-co.js",
+        "assets/model/js/app/main.js",
+        "assets/console/index.html",
+        "js/app/main.js",
+        "api/khong-co",
+        "%2e%2e/console.py",
+        ".git/config",
+    ],
 )
-def test_missing_or_hidden_file_is_not_found(client, folder, path):
+def test_missing_or_hidden_file_is_not_found(client, path):
     assert client.get(f"/console/{path}").status_code == 404
-
-
-def test_page_is_not_found_without_index(client, folder):
-    (folder / "index.html").unlink()
-
-    assert client.get("/console/").status_code == 404

@@ -6,7 +6,7 @@ import sys
 import pytest
 
 from saigonos_core import apps
-from saigonos_core.app_database import ApplyError
+from saigonos_core.app_database import ApplyError, AppState, UnreachableError
 from saigonos_core.manifest import MANIFEST, schema_text
 
 VALID = {
@@ -64,6 +64,69 @@ def test_check_accepts_absolute_folder(folder, capsys):
 def test_check_reports_missing_folder(folder, capsys):
     assert apps.main(["check", "khong-co"]) == 1
     assert capsys.readouterr().out == "Không tìm thấy thư mục khong-co.\n"
+
+
+@pytest.fixture
+def installed(monkeypatch):
+    known = AppState("1.2.0", False, frozenset({"don-tu.can-bo"}), frozenset(), {}, [])
+
+    def answer(state):
+        async def app_state(name):
+            if isinstance(state, Exception):
+                raise state
+            return known._replace(**state) if state is not None else None
+
+        monkeypatch.setattr(apps, "app_state", app_state)
+
+    return answer
+
+
+@pytest.mark.parametrize(
+    ("state", "said"),
+    [
+        (
+            None,
+            "Kế hoạch cài đặt:\n- Cài đặt mới ứng dụng.\n- Thêm role don-tu.can-bo.\n",
+        ),
+        ({}, "Kế hoạch cài đặt: bảng, file SQL và role không có gì thay đổi.\n"),
+        (
+            {"version": "2.0.0"},
+            "Gói này là phiên bản 1.2.0, cũ hơn phiên bản 2.0.0 đang cài đặt.\n"
+            "Kế hoạch cài đặt:\n- Đổi từ phiên bản 2.0.0 sang 1.2.0.\n",
+        ),
+        (
+            UnreachableError("Không kết nối được PostgreSQL."),
+            "Chưa lập được kế hoạch cài đặt vì hệ thống chưa chạy.\n",
+        ),
+    ],
+    ids=["cai-moi", "khong-doi", "ban-cu-hon", "he-thong-chua-chay"],
+)
+def test_check_prints_plan_when_asked(folder, installed, capsys, state, said):
+    installed(state)
+
+    assert apps.main(["check", "--plan", "don-tu"]) == 0
+    assert capsys.readouterr().out == f"Ứng dụng don-tu 1.2.0 không có lỗi.\n{said}"
+
+
+def test_check_fails_when_app_cannot_be_installed(folder, installed, capsys):
+    (folder / "database").mkdir()
+    (folder / "database" / "0001_don.sql").write_text("SELECT 1;\n", encoding="utf-8")
+    (folder / MANIFEST).write_text(json.dumps(VALID | {"database": "database"}), encoding="utf-8")
+    installed({"applied": {"0001_don.sql": "mã băm khác"}})
+
+    assert apps.main(["check", "--plan", "don-tu"]) == 1
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        "Ứng dụng chưa cài đặt được:",
+        "- File 0001_don.sql đã được chạy trước đó nhưng nội dung đã thay đổi. "
+        "Mỗi thay đổi của cơ sở dữ liệu cần được viết thành một file SQL mới.",
+    ]
+
+
+def test_check_reports_other_errors_of_database(folder, installed, capsys):
+    installed(ApplyError("PostgreSQL từ chối kết nối: sai mật khẩu."))
+
+    assert apps.main(["check", "--plan", "don-tu"]) == 1
+    assert capsys.readouterr().out.endswith("PostgreSQL từ chối kết nối: sai mật khẩu.\n")
 
 
 def test_schema_prints_json_schema_of_manifest(capsys):

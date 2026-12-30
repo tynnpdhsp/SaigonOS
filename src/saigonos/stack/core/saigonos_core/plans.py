@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from saigonos_core.app_database import AppState, SqlFile, changed_file, sql_files
+from saigonos_core.app_database import AppState, SqlFile, change_of, changed_file, sql_files
 from saigonos_core.manifest import Manifest
 
 OLDER = "Gói này là phiên bản {version}, cũ hơn phiên bản {installed} đang cài đặt."
@@ -12,6 +12,12 @@ NEW_KEY = (
     "Service {name} cần khóa {key}. Hãy thêm khóa vào file .env của máy chủ "
     "rồi chạy lệnh saigonos up."
 )
+
+REINSTALLED = "Cài đặt lại ứng dụng đã gỡ, dữ liệu cũ được dùng tiếp."
+FIRST_TIME = "Cài đặt mới ứng dụng."
+UPDATED = "Đổi từ phiên bản {installed} sang {version}."
+FILE_RUN = "Chạy file {name}."
+ROLE_ADDED = "Thêm role {name}."
 
 
 class PlannedRole(BaseModel):
@@ -30,6 +36,7 @@ class Plan(BaseModel):
     warnings: list[str] = []
     roles: list[PlannedRole] = []
     dropped_roles: list[str] = []
+    model: list[str] = []
     sql: list[str] = []
     processes: list[str] = []
     ui: bool = False
@@ -50,6 +57,7 @@ def plan_of(manifest: Manifest, folder: Path, state: AppState | None) -> Plan:
     known = state.roles if state else frozenset()
     keys = state.keys if state else frozenset()
     applied = state.applied if state else {}
+    change = change_of(manifest, state.model if state else [])
     plan = Plan(
         name=manifest.name,
         title=manifest.title,
@@ -60,15 +68,17 @@ def plan_of(manifest: Manifest, folder: Path, state: AppState | None) -> Plan:
             changed_file(file.name)
             for file in files
             if applied.get(file.name, file.checksum) != file.checksum
-        ],
+        ]
+        + (change.problems if change else []),
         roles=[
             PlannedRole(name=role.name, description=role.description, new=role.name not in known)
             for role in manifest.roles
         ],
         dropped_roles=sorted(known - {role.name for role in manifest.roles}),
+        model=change.lines if change else [],
         sql=[file.name for file in files if file.name not in applied],
         processes=process_files(folder, manifest),
-        ui=manifest.ui is not None,
+        ui=manifest.has_pages,
     )
     if plan.installed and version_key(manifest.version) < version_key(plan.installed):
         plan.warnings.append(OLDER.format(version=manifest.version, installed=plan.installed))
@@ -78,3 +88,17 @@ def plan_of(manifest: Manifest, folder: Path, state: AppState | None) -> Plan:
         if service.key is not None and service.key not in keys
     ]
     return plan
+
+
+def steps_of(plan: Plan) -> list[str]:
+    steps = []
+    if plan.removed:
+        steps.append(REINSTALLED)
+    elif plan.installed is None:
+        steps.append(FIRST_TIME)
+    elif plan.installed != plan.version:
+        steps.append(UPDATED.format(installed=plan.installed, version=plan.version))
+    steps += plan.model
+    steps += [FILE_RUN.format(name=name) for name in plan.sql]
+    steps += [ROLE_ADDED.format(name=role.name) for role in plan.roles if role.new]
+    return steps

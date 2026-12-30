@@ -55,7 +55,7 @@ Khi sửa việc gỡ ứng dụng, cần tuân theo các quy tắc sau:
 
 Service `core` phục vụ giao diện của ứng dụng bằng [`saigonos_core/ui.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/ui.py). Khi sửa phần này, cần tuân theo các quy tắc sau:
 
-- Ứng dụng đã cài đặt là ứng dụng có `applied_at` trong bảng `core.apps`. Role `core_service` chỉ đọc được các cột `name`, `schema_name`, `manifest` và `applied_at` của bảng này.
+- Ứng dụng đã cài đặt là ứng dụng có `applied_at` trong bảng `core.apps`. Role `core_service` chỉ đọc được các cột `name`, `schema_name`, `title`, `version`, `manifest`, `created_at`, `applied_at` và `removed_at` của bảng này.
 - Mỗi phần của đường dẫn phải khớp mẫu `SEGMENT`, nên `.`, `..`, tên bắt đầu bằng dấu chấm, dấu `\` và ký tự điều khiển bị từ chối. Hàm `open_file` mở từng thư mục rồi tới file bằng `O_NOFOLLOW`, mỗi lần mở tính từ thư mục vừa mở. Do đó, không có symlink nào được đi theo, kể cả symlink trỏ vào trong thư mục `ui`. Không thay hàm này bằng `os.path.realpath` hay `StaticFiles`.
 - Loại nội dung lấy từ bảng `TYPES` theo phần mở rộng, không lấy từ file `mime.types` của image. Khi giao diện cần một loại file mới, thêm phần mở rộng vào bảng này.
 
@@ -73,4 +73,23 @@ Service `installer` thực hiện các yêu cầu của [console quản trị](.
 - Hàm `plan_of` trong [`saigonos_core/plans.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/plans.py) lập kế hoạch mà không thay đổi gì. Khi bản khai báo có mục mới làm thay đổi hệ thống, thêm mục đó vào kế hoạch.
 - Service chạy bằng tài khoản sở hữu thư mục làm việc, lấy từ biến `SAIGONOS_OWNER` mà lệnh `saigonos init` ghi vào file `.env`.
 
-Giao diện của console nằm trong thư mục [`saigonos_core/console`](https://github.com/tynnpdhsp/SaigonOS/tree/main/src/saigonos/stack/core/saigonos_core/console), viết bằng JavaScript module và không có bước build. Chính sách `Content-Security-Policy` của console không cho script, style viết thẳng trong HTML và tài nguyên từ nơi khác. Kiểm thử `test_console_pages.py` kiểm tra các quy tắc này.
+## Mô hình dữ liệu
+
+Mục `entities` của bản khai báo được khai trong [`saigonos_core/entities.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/entities.py). Lệnh DDL được sinh trong [`saigonos_core/model_sql.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/model_sql.py). Khi sửa hai phần này, cần tuân theo các quy tắc sau:
+
+- Hàm `model_change` so mô hình mới với mô hình đã lưu trong bảng `core.app_models`, không đọc cấu trúc bảng thật. Hàm chỉ trả về danh sách câu lệnh và lời mô tả, nên kế hoạch và lệnh cài đặt dùng cùng một kết quả.
+- Các câu lệnh chạy bằng role sở hữu schema qua `core.run_app_sql`, rồi `core.record_model` ghi mô hình mới trong cùng transaction. Hàm này lấy tên ứng dụng từ `session_user`.
+- Không sinh lệnh xóa cột hay xóa bảng. Trường bị bỏ nằm trong `hidden_fields`, thực thể bị bỏ có `hidden` là `true`.
+- Tên ràng buộc có dạng `<thực thể>_<trường>_<loại>`, với loại là `text`, `range`, `choice`, `unique` hoặc `ref`. Màn hình đọc tên này từ lỗi của PostgREST để báo lỗi ở đúng ô nhập. Giới hạn 28 và 26 ký tự của hai tên giữ cho tên ràng buộc không dài quá 63 ký tự.
+- Trường `text` dùng collation `vi-x-icu` để xếp đúng thứ tự tiếng Việt. Index của trường `unique` dùng collation `C`, nên không phải tạo lại index khi image PostgreSQL có phiên bản ICU mới.
+- PostgreSQL 18 không cho đổi biểu thức của cột ảo khi bảng có ràng buộc `CHECK`. Do đó, cột `search_text` được xóa rồi tạo lại. Cột này không lưu dữ liệu.
+
+## Giao diện của lõi
+
+Giao diện do lõi phục vụ nằm trong thư mục [`saigonos_core/web`](https://github.com/tynnpdhsp/SaigonOS/tree/main/src/saigonos/stack/core/saigonos_core/web), gồm `console` cho console quản trị, `model` cho màn hình sinh từ mô hình và `shared` cho phần dùng chung. Giao diện viết bằng JavaScript module và không có bước build. Khi sửa phần này, cần tuân theo các quy tắc sau:
+
+- File được phục vụ tại `/console/assets/` và `/apps/<tên>/assets/` theo đúng cấu trúc thư mục, nên đường dẫn tương đối trong lệnh `import` đúng cả trên ổ cứng lẫn trên trình duyệt. File của `console` không được `import` file của `model` và ngược lại.
+- Chính sách `Content-Security-Policy` không cho script, style viết thẳng trong HTML và tài nguyên từ nơi khác. Trang `index.html` của `model` chỉ được thay tên và tiêu đề của ứng dụng, đã đổi các ký tự đặc biệt của HTML.
+- Quyền ở màn hình chỉ để ẩn nút. Cơ sở dữ liệu quyết định ai được làm gì.
+
+Kiểm thử `test_web_pages.py` kiểm tra các file này.

@@ -2,7 +2,7 @@
 import json
 import logging
 from datetime import UTC, datetime
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from tempfile import SpooledTemporaryFile
 from typing import Annotated, Any, Literal, Self
 from uuid import UUID
@@ -23,19 +23,9 @@ from saigonos_core.manifest import NAME_LENGTH, NAME_PATTERN
 from saigonos_core.processes import process_titles
 from saigonos_core.system import INSTALLER_SILENCE, STATE, System, system_of
 
-FOLDER = Path(__file__).with_name("console")
 PART_SIZE = 1024 * 1024
 LARGEST_PACKAGE = 100 * PART_SIZE
 JOBS_SHOWN = 20
-API = "api"
-SECURITY = ui.SECURITY | {
-    "Content-Security-Policy": (
-        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
-        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-    ),
-    "Referrer-Policy": "no-referrer",
-}
-
 APPS = """
 SELECT name, title, version, manifest, applied_at, removed_at FROM core.apps ORDER BY title, name
 """
@@ -195,7 +185,7 @@ def app_info(row: Record, base: Path, keys: frozenset[str]) -> AppInfo:
         installed=installed,
         applied_at=row["applied_at"],
         removed_at=row["removed_at"],
-        ui=installed and manifest.get("ui") is not None,
+        ui=installed and bool(manifest.get("ui") or manifest.get("entities")),
         roles=[AppRole(**role) for role in manifest.get("roles", [])],
         processes=processes_of(base, row["name"], manifest.get("processes")) if installed else [],
         services=[
@@ -326,20 +316,9 @@ async def get_system(request: Request, admin: Admin) -> System:
 
 @pages.api_route("/console", methods=["GET", "HEAD"])
 async def console_root() -> Response:
-    return RedirectResponse("/console/", 308, SECURITY)
+    return RedirectResponse("/console/", 308, ui.STRICT)
 
 
 @pages.api_route("/console/{path:path}", methods=["GET", "HEAD"])
 async def console_file(request: Request, path: str) -> Response:
-    parts = ui.parts_of(path)
-    if parts is None or parts[:1] == [API]:
-        raise HTTPException(404, "Không tìm thấy trang", SECURITY)
-    opened = ui.open_file(FOLDER, parts) if parts else None
-    if opened is not None:
-        return ui.file_response(request, opened, parts[-1], SECURITY)
-    if parts and PurePosixPath(parts[-1]).suffix:
-        raise HTTPException(404, "Không tìm thấy file", SECURITY)
-    index = ui.open_file(FOLDER, [ui.INDEX])
-    if index is None:
-        raise HTTPException(404, "Không tìm thấy trang", SECURITY)
-    return ui.file_response(request, index, ui.INDEX, SECURITY)
+    return ui.web_page(request, "console", path)

@@ -5,7 +5,8 @@ import pytest
 
 from saigonos_core.app_database import AppState
 from saigonos_core.manifest import Manifest
-from saigonos_core.plans import PlannedRole, plan_of
+from saigonos_core.model_sql import STORED
+from saigonos_core.plans import PlannedRole, plan_of, steps_of
 
 SQL = "CREATE TABLE don (id bigint);\n"
 DATA = {
@@ -48,6 +49,7 @@ def state(**changes):
         "roles": frozenset({"don-tu.can-bo"}),
         "keys": frozenset({"DON_TU_AI_KEY"}),
         "applied": {"0001_don.sql": hashlib.sha256(SQL.encode()).hexdigest()},
+        "model": [],
     }
     return AppState(**(values | changes))
 
@@ -99,3 +101,71 @@ def test_app_without_folders_has_short_plan(tmp_path):
     plan = plan_of(Manifest.model_validate(data), tmp_path, None)
 
     assert (plan.sql, plan.processes, plan.warnings, plan.ui) == ([], [], [], False)
+
+
+ENTITY = {
+    "name": "loai_don",
+    "title": "Loại đơn",
+    "fields": [{"name": "ten", "title": "Tên"}, {"name": "ghi_chu", "title": "Ghi chú"}],
+    "access": [{"roles": ["don-tu.can-bo"], "allow": ["read"]}],
+}
+
+
+def test_plan_lists_changes_of_model(folder):
+    data = {key: DATA[key] for key in ("name", "title", "version", "roles")}
+    new = Manifest.model_validate(data | {"entities": [ENTITY]})
+    kept = STORED.validate_python([{"entity": ENTITY}])
+    dropped = Manifest.model_validate(
+        data | {"entities": [ENTITY | {"fields": ENTITY["fields"][:1]}]}
+    )
+
+    added = plan_of(new, folder, None)
+
+    assert (added.model, added.ui) == (["Thêm bảng loai_don (Loại đơn) có 2 trường."], True)
+    assert plan_of(new, folder, state(model=kept)).model == []
+    assert plan_of(dropped, folder, state(model=kept)).model == [
+        "Ẩn trường ghi_chu của bảng loai_don khỏi API, dữ liệu được giữ lại."
+    ]
+
+
+def test_plan_refuses_model_that_cannot_change(folder):
+    fields = [ENTITY["fields"][0], {"name": "ghi_chu", "title": "Ghi chú", "type": "date"}]
+    manifest = Manifest.model_validate(DATA | {"entities": [ENTITY | {"fields": fields}]})
+
+    plan = plan_of(manifest, folder, state(model=STORED.validate_python([{"entity": ENTITY}])))
+
+    assert plan.problems == [
+        "Trường ghi_chu của bảng loai_don đang có kiểu text, không đổi được sang date. "
+        "Hãy thêm một trường mới."
+    ]
+
+
+def test_steps_tell_what_installing_does(folder):
+    manifest = Manifest.model_validate(DATA | {"entities": [ENTITY]})
+    done = {name: hashlib.sha256(SQL.encode()).hexdigest() for name in ("0001_don.sql",)}
+
+    steps = steps_of(plan_of(manifest, folder, state(applied=done)))
+
+    assert steps == [
+        "Đổi từ phiên bản 1.1.0 sang 1.2.0.",
+        "Thêm bảng loai_don (Loại đơn) có 2 trường.",
+        "Chạy file 0002_chi_muc.sql.",
+        "Thêm role don-tu.nguoi-gui.",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("old", "first"),
+    [
+        (None, ["Cài đặt mới ứng dụng."]),
+        (state(removed=True), ["Cài đặt lại ứng dụng đã gỡ, dữ liệu cũ được dùng tiếp."]),
+        (state(version="1.2.0", roles=frozenset({"don-tu.can-bo", "don-tu.nguoi-gui"})), []),
+    ],
+    ids=["moi", "da-go", "cung-phien-ban"],
+)
+def test_first_step_depends_on_installed_version(tmp_path, old, first):
+    data = {key: DATA[key] for key in ("name", "title", "version", "roles")}
+
+    steps = steps_of(plan_of(Manifest.model_validate(data), tmp_path, old))
+
+    assert [step for step in steps if "role" not in step] == first

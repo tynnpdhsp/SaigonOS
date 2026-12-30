@@ -209,7 +209,11 @@ def test_check_passes_without_starting_any_service(apps_stack, tmp_path):
     result = apps_stack.saigonos("apply", "--check", str(app))
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert printed_last(result.stdout, "Ứng dụng nghi-phep 0.1.0 không có lỗi.\n")
+    assert printed_last(
+        result.stdout,
+        "Ứng dụng nghi-phep 0.1.0 không có lỗi.\n"
+        "Chưa lập được kế hoạch cài đặt vì hệ thống chưa chạy.\n",
+    )
     assert project_containers(apps_stack) == []
 
 
