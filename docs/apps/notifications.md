@@ -49,7 +49,7 @@ Lời gọi `GET /core/notifications` trả về các thông báo gửi cho ngư
 | `created_at` | Thời điểm tạo |
 | `read_at` | Thời điểm người nhận đánh dấu đã đọc. Giá trị `null` nghĩa là chưa đọc |
 
-Lời gọi `POST /core/notifications/{id}/read` đánh dấu một thông báo là đã đọc và trả về thông báo đó. Người dùng chỉ thấy và chỉ đánh dấu được thông báo gửi cho chính mình. Với thông báo của người khác, lời gọi nhận mã 404 như khi thông báo không tồn tại.
+Lời gọi `POST /core/notifications/{id}/read` đánh dấu một thông báo là đã đọc và trả về thông báo đó. Người dùng chỉ thấy và chỉ đánh dấu được thông báo gửi cho chính mình. Với thông báo của người khác, lời gọi nhận mã 404 như khi thông báo không tồn tại. Lời gọi `POST /core/notifications/read-all` đánh dấu mọi thông báo của người gọi trong ứng dụng là đã đọc.
 
 ## Nhận thông báo mới
 

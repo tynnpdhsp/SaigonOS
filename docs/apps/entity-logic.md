@@ -87,6 +87,8 @@ Trường kiểu `code` nhận mã khi dòng được tạo, theo mẫu ở `pat
 
 `{number:4}` là số thứ tự có ít nhất 4 chữ số, `{year}` là năm và `{month}` là tháng tạo dòng. Mẫu có `{year}` thì số thứ tự đếm lại từ 1 mỗi năm, có thêm `{month}` thì đếm lại mỗi tháng. Các số liên tiếp nhau, vì lần tạo bị lỗi không lấy mất số. Mã không đổi khi sửa dòng.
 
+Ở thực thể có [quy trình](entity-workflow.md), `at` là trạng thái mà dòng được cấp mã. Ví dụ, `"at": "da_ky"` chỉ cấp số văn bản khi đã ký.
+
 ## Bảng con
 
 Thực thể có `part_of` là bảng con. Các dòng của bảng con được nhập ngay trong form của dòng cha và lưu cùng lúc với dòng cha:

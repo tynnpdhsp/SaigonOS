@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Tạo ứng dụng trên console
 
-Quản trị viên tạo được ứng dụng ngay trên [console](console.md) bằng cách chọn và điền, không cần viết mã. Ứng dụng tạo theo cách này có cơ sở dữ liệu, quyền theo vai trò, API, các màn hình danh sách, chi tiết, thêm, sửa, xóa và phần nhập, xuất Excel.
+Quản trị viên tạo được ứng dụng ngay trên [console](console.md) bằng cách chọn và điền, không cần viết mã. Ứng dụng tạo theo cách này có cơ sở dữ liệu, quyền theo vai trò, quy trình duyệt, việc tự động, API, các màn hình danh sách, chi tiết, thêm, sửa, xóa và phần nhập, xuất Excel.
 
 Các bước trên trang này dùng ứng dụng quản lý thiết bị làm ví dụ, gồm phòng, thiết bị và phiếu báo hỏng.
 
@@ -14,7 +14,7 @@ Các bước trên trang này dùng ứng dụng quản lý thiết bị làm v�
    - Mẫu có sẵn: có sẵn bảng, vai trò và dữ liệu mẫu để xem thử.
    - Sao chép một ứng dụng đang có: lấy bảng, trường, vai trò và quyền. Dữ liệu không được chép.
 
-Trang soạn có năm mục là Thông tin, Dữ liệu, Vai trò và quyền, Xem thử và Phát hành. Mọi thay đổi được tự lưu vào bản nháp. Người dùng của ứng dụng chưa thấy gì cho tới khi bản nháp được phát hành. Hai nút Hoàn tác và Làm lại ở góc trên lấy lại các bước vừa làm. Bản nháp đang soạn nằm ở đầu trang Ứng dụng.
+Trang soạn có bảy mục là Thông tin, Dữ liệu, Vai trò và quyền, Quy trình, Tự động hóa, Xem thử và Phát hành. Mọi thay đổi được tự lưu vào bản nháp. Người dùng của ứng dụng chưa thấy gì cho tới khi bản nháp được phát hành. Hai nút Hoàn tác và Làm lại ở góc trên lấy lại các bước vừa làm. Bản nháp đang soạn nằm ở đầu trang Ứng dụng.
 
 ![Mục Dữ liệu của trang soạn](../assets/console/builder-data.png)
 
@@ -102,9 +102,45 @@ Mỗi vai trò là một nhóm người dùng có cùng quyền, ví dụ Quản
 
 Đơn vị của mỗi người được đặt ở trang [Người dùng](console.md#quản-lý-người-dùng) của console. Các quyền này được cơ sở dữ liệu kiểm tra, nên lời gọi API trực tiếp cũng phải tuân theo. File đính kèm có quyền theo dòng: ai xem được dòng thì mở được file của dòng.
 
+## Quy trình
+
+Mục Quy trình đặt các bước xử lý cho một bảng, ví dụ đơn nghỉ được gửi, trưởng phòng duyệt, rồi giám đốc duyệt khi nghỉ trên 3 ngày. Chọn bảng ở danh sách bên trái, rồi chọn một trong bốn cách bắt đầu:
+
+| Cách bắt đầu | Các bước có sẵn |
+|---|---|
+| Duyệt một cấp | Người tạo gửi, một người duyệt, từ chối hoặc trả lại |
+| Duyệt hai cấp | Thêm cấp duyệt thứ hai, luôn cần hoặc chỉ khi vượt một mức, ví dụ trên 3 ngày hoặc trên 5 triệu đồng |
+| Tiếp nhận và xử lý yêu cầu | Bộ phận tiếp nhận phân công người xử lý, có hạn xử lý |
+| Tự đặt các bước | Hai trạng thái đầu và cuối để thêm dần |
+
+Console hỏi ai duyệt ở từng cấp rồi vẽ các bước. Ba mẫu đầu có sẵn các nút Thu hồi, Trả lại, Hủy hoặc Mở lại. Bấm vào một ô hoặc một mũi tên trên hình vẽ để sửa:
+
+- Trạng thái có tên, màu, hạn xử lý và lúc nhắc hạn. Chọn thêm dòng có sửa được ở trạng thái này không, người xử lý có chuyển được cho người khác không và hệ thống làm gì khi quá hạn.
+- Hành động là một nút trên trang của dòng. Mỗi hành động có người được bấm, điều kiện, các trường phải điền, ý kiến bắt buộc hay không và số người phải cùng đồng ý.
+
+![Soạn quy trình trên hình vẽ](../assets/console/builder-flow.png)
+
+Người tạo dòng không tự duyệt được dòng của mình. Người dùng của ứng dụng có thêm trang Chờ tôi xử lý với số đếm trên menu, ủy quyền được cho người khác khi vắng mặt và nhận thông báo ở chuông. Trang [Quy trình duyệt của thực thể](../apps/entity-workflow.md) mô tả đầy đủ cách hoạt động.
+
+Ngày nghỉ dùng để tính hạn theo ngày làm việc được nhập ở [trang Hệ thống](console.md#lịch-làm-việc).
+
+## Tự động hóa
+
+Mục Tự động hóa đặt các việc mà hệ thống tự làm. Mỗi việc gồm ba phần:
+
+1. Chạy lúc nào: khi thêm dòng, khi một trường đổi, khi tới một trạng thái, khi quá hạn xử lý, trước hoặc sau một ngày ghi ở dòng, hoặc theo lịch.
+2. Chỉ chạy với dòng: các điều kiện, ví dụ Tình trạng là Hỏng.
+3. Các việc cần làm: gửi thông báo, đổi giá trị trường, thêm dòng vào một bảng hoặc chuyển trạng thái.
+
+Nội dung thông báo chèn được giá trị của trường, ví dụ `[Tên] đang hỏng`. Thông báo hiện ở chuông của ứng dụng, và gửi thêm qua email hoặc vào nhóm Telegram khi hệ thống đã có [cấu hình](notifications.md).
+
+![Soạn một việc tự động](../assets/console/builder-automation.png)
+
+Sau khi phát hành, [trang của ứng dụng](console.md#tự-động-hóa-của-ứng-dụng) có nút tắt, bật từng việc và nhật ký các lần chạy. Trang [Tự động hóa](../apps/automations.md) mô tả đầy đủ cách chạy.
+
 ## Xem thử
 
-Mục Xem thử mở đúng các màn hình sẽ phát hành, với dữ liệu mẫu. Ô Xem với vai trò cho biết mỗi vai trò thấy gì và làm được gì. Ô bên cạnh đổi sang cỡ màn hình điện thoại.
+Mục Xem thử mở đúng các màn hình sẽ phát hành, với dữ liệu mẫu. Ô Xem với vai trò cho biết mỗi vai trò thấy gì và làm được gì. Ô bên cạnh chọn một người trong vai trò đó, để thử bước cần nhiều người duyệt hoặc quyền theo đơn vị. Quy trình, thông báo và việc tự động đều chạy ở đây, trừ các việc theo ngày và theo lịch. Ô tiếp theo đổi sang cỡ màn hình điện thoại.
 
 Dữ liệu ở đây nằm trong trình duyệt. Thêm, sửa, xóa ở đây không ảnh hưởng tới dữ liệu thật.
 

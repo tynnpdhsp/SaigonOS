@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Quy trình
 
-Quy trình của ứng dụng là các file BPMN 2.0 trong thư mục `processes` của ứng dụng. Lệnh cài đặt triển khai các file này vào Operaton. Ứng dụng bắt đầu quy trình và xử lý việc qua API của service `core`, với access token của ứng dụng. Ví dụ trên trang này lấy từ quy trình đặt phòng của ứng dụng mẫu, gồm file [`processes/dat-phong.bpmn`](https://github.com/tynnpdhsp/SaigonOS/blob/main/examples/phong-may/processes/dat-phong.bpmn) và các hàm trong file [`database/0004_quy_trinh.sql`](https://github.com/tynnpdhsp/SaigonOS/blob/main/examples/phong-may/database/0004_quy_trinh.sql).
+Quy trình của ứng dụng là các file BPMN 2.0 trong thư mục `processes` của ứng dụng. Lệnh cài đặt triển khai các file này vào Operaton. Ứng dụng bắt đầu quy trình và xử lý việc qua API của service `core`, với access token của ứng dụng. Khi chỉ cần duyệt từng dòng dữ liệu qua vài bước, khai [`workflow` của thực thể](entity-workflow.md) thì không phải viết BPMN. Ví dụ trên trang này lấy từ quy trình đặt phòng của ứng dụng mẫu, gồm file [`processes/dat-phong.bpmn`](https://github.com/tynnpdhsp/SaigonOS/blob/main/examples/phong-may/processes/dat-phong.bpmn) và các hàm trong file [`database/0004_quy_trinh.sql`](https://github.com/tynnpdhsp/SaigonOS/blob/main/examples/phong-may/database/0004_quy_trinh.sql).
 
 ## File BPMN của ứng dụng
 

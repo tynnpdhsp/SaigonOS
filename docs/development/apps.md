@@ -103,6 +103,20 @@ Mục `entities` của bản khai báo được khai trong [`saigonos_core/entit
 - Trường `text` dùng collation `vi-x-icu` để xếp đúng thứ tự tiếng Việt. Index của trường `unique` dùng collation `C`, nên không phải tạo lại index khi image PostgreSQL có phiên bản ICU mới.
 - PostgreSQL 18 không cho đổi biểu thức của cột ảo khi bảng có ràng buộc `CHECK`. Do đó, cột `search_text` được xóa rồi tạo lại. Cột này không lưu dữ liệu.
 
+## Quy trình và tự động hóa của mô hình
+
+Mục `workflow` được khai trong [`saigonos_core/workflows.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/workflows.py), mục `automations` trong [`saigonos_core/automations.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/automations.py). Các hàm SQL tương ứng được sinh trong [`saigonos_core/model_workflow.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/model_workflow.py) và [`saigonos_core/model_automations.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/model_automations.py), file BPMN được sinh trong [`saigonos_core/flow_bpmn.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/flow_bpmn.py). Khi sửa các phần này, cần tuân theo các quy tắc sau:
+
+- Trạng thái ở bảng của ứng dụng là bản gốc, Operaton chỉ đi theo. Trigger `core.flow_changed` ghi dòng vừa đổi vào `core.row_moves` trong cùng transaction. Vòng lặp trong [`saigonos_core/flows.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/flows.py) đưa quy trình trên Operaton tới đúng bước, rồi xóa dòng trong hàng đợi khi số `version` chưa đổi. Lời gọi của người dùng không chờ Operaton.
+- `state_at` là khóa của một lần tới trạng thái. Phiếu bầu, việc chuyển người xử lý và timer đều gắn với giá trị này, nên những gì thuộc lần trước không có hiệu lực khi dòng quay lại cùng trạng thái.
+- Người được bấm lấy từ `core.hats`, gồm chính người gọi và những người đã ủy quyền hoặc chuyển việc cho người đó. Người tạo dòng bị loại ở cả hai phía, để không tự duyệt được qua ủy quyền.
+- Timer nhắc hạn và quá hạn gọi hàm `due_<thực thể>` qua vòng lặp bước máy làm. Hàm bỏ qua lời gọi có `step` khác `state_at` hiện tại.
+- Lỗi báo cho người dùng dùng mã `PT403`, `PT404`, `PT409` và `PT422`. PostgREST đổi các mã này thành mã HTTP tương ứng.
+- Việc tự động chạy trong constraint trigger hoãn tới cuối transaction. Hàm `core.perform_run` bọc mỗi lần chạy trong một transaction con, ghi lỗi vào `core.automation_runs` và không làm hỏng thao tác của người dùng.
+- Bảng `core.automation_touches` ghi các dòng do việc tự động vừa đổi, để biết chuỗi đã dài bao nhiêu lượt. Bảng này được dọn mỗi giờ.
+- Việc theo ngày và theo lịch chạy từ [`saigonos_core/automation_runner.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/automation_runner.py). Khóa duy nhất của `core.automation_runs` gồm việc, dòng và ngày, nên xét lại nhiều lần không chạy lại.
+- Các kịch bản trong [`tests/flows.json`](https://github.com/tynnpdhsp/SaigonOS/blob/main/tests/flows.json) và [`tests/automations.json`](https://github.com/tynnpdhsp/SaigonOS/blob/main/tests/automations.json) chạy ở cả bản xem thử trong trình duyệt lẫn PostgreSQL. Khi đổi cách hoạt động của quy trình, thêm kịch bản vào hai file này.
+
 ## Giao diện của lõi
 
 Giao diện do lõi phục vụ nằm trong thư mục [`saigonos_core/web`](https://github.com/tynnpdhsp/SaigonOS/tree/main/src/saigonos/stack/core/saigonos_core/web), gồm `console` cho console quản trị, `model` cho màn hình sinh từ mô hình và `shared` cho phần dùng chung, trong đó có phần đọc và ghi file Excel. Giao diện viết bằng JavaScript module và không có bước build. Khi sửa phần này, cần tuân theo các quy tắc sau:
