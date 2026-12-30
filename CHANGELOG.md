@@ -7,9 +7,34 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.14.0] - 2026-12-31
+
+### Thêm
+
+- Mỗi bảng sinh từ `entities` có nhiều màn hình với `views`: danh sách có gom nhóm, dòng tổng và sửa ngay trong bảng, bảng Kanban, lịch theo tháng và tuần, lưới ảnh, báo cáo hai chiều. Bộ lọc nhận các khoảng thời gian như tuần này, tháng trước. Trang `docs/apps/entity-screens.md` hướng dẫn cách dùng.
+- Trang chủ của ứng dụng với `home`, gồm đoạn chữ, số liệu so với kỳ trước, biểu đồ cột, đường, tròn và danh sách ngắn. Số liệu do cơ sở dữ liệu tính bằng quyền của người xem.
+- Menu tự sắp xếp với `menu`, sáu màu chính với `color` và logo riêng với `logo`.
+- Mẫu in với `prints`, in ra giấy A4, lưu thành PDF hoặc tải về file Word, theo thể thức của Nghị định 30/2020/NĐ-CP. Trang chi tiết chia được thành các thẻ với `tabs`.
+- Người dùng tự chọn cột, cách sắp xếp và lưu bộ lọc riêng cho từng màn hình. Chọn nhiều dòng để duyệt, xuất Excel hoặc xóa một lần.
+- Trang cổng tại `/portal/` liệt kê các ứng dụng mà người đăng nhập có vai trò. Địa chỉ gốc của hệ thống chuyển tới trang này khi chưa đặt ứng dụng mặc định. Trước đây địa chỉ gốc trả về lỗi 404.
+- Trang tạo ứng dụng có mục Màn hình và mục Mẫu in. Trang `docs/admin/leave-app.md` hướng dẫn từng bước tạo một ứng dụng nghỉ phép.
+- Mẫu ứng dụng Văn bản đến và đi. Năm mẫu có sẵn được thêm màn hình, trang chủ, mẫu in và việc tự động.
+- Mã tự tăng đếm lại mỗi năm mà không ghi năm trong mã với `{number:2:year}`, dùng cho số văn bản.
+- Hành động của quy trình hỏi thêm được các trường không bắt buộc với `optional`. Tên của dòng lấy được từ một công thức cho ra chữ.
+- Điều kiện trên `state`, `choice` và `multi_choice` nhận một danh sách giá trị.
+- API của service `core` có `/core/screens` và `/core/me/apps`.
+
 ### Thay đổi
 
 - Khi nâng cấp, lệnh `saigonos init` xóa khỏi thư mục làm việc các file mà phiên bản mới không còn dùng. File do người vận hành tự thêm được giữ lại.
+- Ứng dụng không được đặt tên `portal`, vì đây là tên route và client của lõi.
+- Giới hạn tần suất của console chỉ tính các lời gọi API, không tính các file giao diện. Nhờ đó, mở Xem thử nhiều lần liên tiếp không còn bị chặn.
+- Lệnh `saigonos doctor` có thêm dòng "Trang cổng".
+
+### Sửa lỗi
+
+- Trang chi tiết báo lỗi `inner is not defined` khi một bảng khác có hai trường liên kết tới bảng đang mở, hoặc khi dòng không có tên.
+- Trang tạo ứng dụng bỏ lỡ lượt bấm khi bản nháp được lưu xong đúng lúc đang nhấn chuột.
 
 ## [1.13.0] - 2026-12-30
 
@@ -619,7 +644,8 @@ Phiên bản này không có file release riêng. Các thay đổi dưới đây
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.13.0...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.14.0...HEAD
+[1.14.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.14.0
 [1.13.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.13.0
 [1.12.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.12.0
 [1.11.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.11.0
