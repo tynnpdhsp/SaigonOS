@@ -28,7 +28,7 @@ make check
 
 Lệnh này kiểm tra thông tin giấy phép của mọi file bằng `reuse lint`, kiểm tra lỗi và định dạng mã bằng `ruff`, đối chiếu [DEPENDENCIES.md](DEPENDENCIES.md) với các lock file, rồi chạy unit test và test luật OPA. Lệnh `make format` tự sửa định dạng mã.
 
-Integration test chạy cả hệ thống bằng Docker Compose. Mỗi nhóm kiểm thử cần khoảng 3 GB RAM, và một lượt chạy mất khoảng 40 phút. CI chạy các kiểm thử này ở mỗi pull request. Chi tiết được trình bày ở trang [Kiểm thử](docs/development/testing.md).
+Integration test chạy cả hệ thống bằng Docker Compose. Mỗi nhóm kiểm thử cần khoảng 3 GB RAM, và một lượt chạy mất khoảng một giờ. CI chạy các kiểm thử này ở mỗi pull request. Chi tiết được trình bày ở trang [Kiểm thử](docs/development/testing.md).
 
 ```bash
 make integration
