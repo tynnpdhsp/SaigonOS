@@ -245,7 +245,7 @@
               ]
             },
             {
-              "name": "duyet_lan_2",
+              "name": "dong_y_mua",
               "title": "Đồng ý mua",
               "from": [
                 "cho_cap_2"
@@ -261,7 +261,7 @@
               "votes": 3
             },
             {
-              "name": "da_mua",
+              "name": "bao_da_mua",
               "title": "Báo đã mua",
               "from": [
                 "da_duyet"
@@ -399,7 +399,7 @@
         "comments": true,
         "automations": [
           {
-            "name": "nhac_ngay_can",
+            "name": "nhac_khi_sap_toi_ngay_can",
             "title": "Nhắc khi sắp tới ngày cần hàng",
             "on": {
               "event": "day",
@@ -429,7 +429,7 @@
             ]
           },
           {
-            "name": "bao_da_mua",
+            "name": "bao_nguoi_de_nghi_khi_da",
             "title": "Báo người đề nghị khi đã mua",
             "on": {
               "event": "state",

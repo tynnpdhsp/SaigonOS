@@ -458,7 +458,7 @@
             ]
           },
           {
-            "name": "nhac_truoc_ngay_nghi",
+            "name": "nhac_ban_giao_truoc_ngay",
             "title": "Nhắc bàn giao trước ngày nghỉ",
             "on": {
               "event": "day",
