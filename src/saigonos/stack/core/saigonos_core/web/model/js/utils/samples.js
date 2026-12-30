@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { plain } from "./text.js";
+import { plain } from "../../../shared/js/utils/names.js";
 
 export const ME = { id: "toi", name: "Trần Minh Anh" };
 const OTHER = { id: "nguoi-khac", name: "Lê Quốc Đạt" };

@@ -25,8 +25,7 @@ export function jobResult(job, app) {
         "p",
         { class: "notice-links" },
         app.ui ? outside(`/apps/${app.name}/`, "Mở ứng dụng") : null,
-        link(`ung-dung/${app.name}`, "Xem chi tiết"),
-        app.roles.length > 0 ? link("nguoi-dung", "Gán role cho người dùng") : null,
+        link(`ung-dung/${app.name}`, app.roles.length > 0 ? "Chọn người dùng cho từng vai trò" : "Xem chi tiết"),
       ),
     );
   }

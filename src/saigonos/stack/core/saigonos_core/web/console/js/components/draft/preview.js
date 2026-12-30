@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+import { h } from "../../../../shared/js/components/dom.js";
+import { selectInput } from "../../../../shared/js/components/labeled.js";
+import { button } from "../../../../shared/js/components/link.js";
+import { notice } from "../../../../shared/js/components/notice.js";
+import { panel } from "../../../../shared/js/components/panel.js";
+import { BASE } from "../../../../shared/js/utils/site.js";
+import { listTemplates, modelOf } from "../../services/drafts.js";
+import { problemList } from "./problems.js";
+
+const ROLE = "vai-tro-xem";
+const SCREENS = [
+  { value: "wide", title: "Máy tính" },
+  { value: "narrow", title: "Điện thoại" },
+];
+
+export function previewView({ editor, signal, open }) {
+  const node = h("div", {}, panel("Xem thử", h("p", { class: "muted" }, "Đang chuẩn bị màn hình…")));
+
+  async function start() {
+    await editor.flush();
+    if (editor.problems.length > 0) {
+      node.replaceChildren(panel("Chưa xem thử được", problemList(editor, open)));
+      return;
+    }
+    const model = await modelOf(editor.id, signal);
+    const template = editor.template && (await listTemplates(signal)).find((item) => item.name === editor.template);
+    const samples = template?.samples ?? {};
+    let role = model.roles[0];
+    const frame = h("iframe", { class: "preview", src: `${BASE}xem-thu/`, title: "Màn hình của ứng dụng" });
+
+    function listen({ origin, source, data }) {
+      if (origin !== location.origin || source !== frame.contentWindow) {
+        return;
+      }
+      if (data.ready) {
+        frame.contentWindow.postMessage({ model, role, tables: editor.tables, samples }, location.origin);
+      } else if (data.tables) {
+        editor.tables = data.tables;
+      }
+    }
+
+    const reload = () => frame.contentWindow.location.replace(`${BASE}xem-thu/`);
+    window.addEventListener("message", listen, { signal });
+    node.replaceChildren(
+      panel("Xem thử", h("div", { class: "preview-area" }, frame), {
+        flush: true,
+        tools: h(
+          "div",
+          { class: "toolbar preview-tools" },
+          h("label", { for: ROLE }, "Xem với vai trò"),
+          selectInput(ROLE, role.name, model.roles.map((item) => ({ value: item.name, title: item.description })), (name) => {
+            role = model.roles.find((item) => item.name === name);
+            reload();
+          }),
+          selectInput("man-hinh", "wide", SCREENS, (value) => frame.classList.toggle("narrow", value === "narrow"), { "aria-label": "Cỡ màn hình" }),
+          button("Tạo lại dữ liệu mẫu", () => {
+            editor.tables = null;
+            reload();
+          }, { kind: "secondary" }),
+        ),
+      }),
+      h("p", { class: "muted preview-note" }, "Dữ liệu ở đây chỉ để thử và nằm trong trình duyệt. Thêm, sửa, xóa thoải mái, dữ liệu thật không bị ảnh hưởng."),
+    );
+  }
+
+  start().catch((error) => {
+    if (error.name !== "AbortError") {
+      node.replaceChildren(panel("Xem thử", notice("error", error.message)));
+    }
+  });
+  return { node, refresh() {} };
+}

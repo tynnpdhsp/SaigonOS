@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import { appPage } from "../pages/app.js";
 import { appsPage } from "../pages/apps.js";
+import { draftPage } from "../pages/draft.js";
 import { installPage } from "../pages/install.js";
 import { jobPage } from "../pages/job.js";
+import { newPage } from "../pages/new.js";
 import { systemPage } from "../pages/system.js";
 import { userPage } from "../pages/user.js";
 import { usersPage } from "../pages/users.js";
@@ -17,6 +19,8 @@ const ROUTES = [
   { pattern: /^ung-dung$/, menu: "ung-dung", page: appsPage },
   { pattern: /^ung-dung\/([a-z0-9-]+)$/, menu: "ung-dung", page: appPage },
   { pattern: /^cai-dat$/, menu: "ung-dung", page: installPage },
+  { pattern: /^tao-ung-dung$/, menu: "ung-dung", page: newPage },
+  { pattern: /^ban-nhap\/([0-9]+)(?:\/(thong-tin|du-lieu|vai-tro|xem-thu|phat-hanh))?$/, menu: "ung-dung", page: draftPage },
   { pattern: /^yeu-cau\/([0-9]+)$/, menu: "ung-dung", page: jobPage },
   { pattern: /^nguoi-dung$/, menu: "nguoi-dung", page: usersPage },
   { pattern: /^nguoi-dung\/([A-Za-z0-9-]+)$/, menu: "nguoi-dung", page: userPage },

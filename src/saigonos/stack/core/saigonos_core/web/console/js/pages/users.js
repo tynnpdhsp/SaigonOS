@@ -9,7 +9,7 @@ import { fullName } from "../../../shared/js/utils/format.js";
 
 const PAGE_SIZE = 20;
 const KEYCLOAK = "/auth/admin/saigonos/console/#/saigonos/users";
-const HEADERS = [["Người dùng"], ["Email"], ["Role"], ["Tài khoản"], [""]];
+const HEADERS = [["Người dùng"], ["Email"], ["Vai trò"], ["Tài khoản"], [""]];
 
 function userRow(person, roles, known) {
   const mine = roles.map((role) => role.name).filter((name) => name === "admin" || known.has(name));
@@ -18,7 +18,7 @@ function userRow(person, roles, known) {
     h("td", { class: "wrap" }, person.email ?? ""),
     h("div", { class: "tags" }, mine.length > 0 ? mine.map((name) => tag(name, name === "admin" ? "gold" : "blue")) : "Chưa có"),
     person.enabled ? tag("Đang bật", "green") : tag("Đã tắt", "gray"),
-    h("td", { class: "end" }, link(`nguoi-dung/${person.id}`, "Gán role")),
+    h("td", { class: "end" }, link(`nguoi-dung/${person.id}`, "Chọn vai trò")),
   );
 }
 
@@ -64,7 +64,7 @@ export async function usersPage({ query, signal, go }) {
       : null;
   return {
     title: "Người dùng",
-    text: "Gán và gỡ role của từng ứng dụng.",
+    text: "Chọn vai trò của từng người ở từng ứng dụng.",
     tools: [outside(KEYCLOAK, "Tạo tài khoản ở Keycloak", "button button-secondary")],
     content: [
       panel("Danh sách người dùng", [table(HEADERS, rows, search ? "Không tìm thấy người dùng nào." : "Chưa có người dùng nào."), pager], {

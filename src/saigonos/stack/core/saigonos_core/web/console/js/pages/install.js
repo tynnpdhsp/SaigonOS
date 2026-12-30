@@ -43,7 +43,7 @@ function planPanels(plan) {
       ]),
     ),
     ...(plan.model.length > 0 ? [panel("Thay đổi của mô hình dữ liệu", list(plan.model))] : []),
-    panel("Role", table([["Tên"], ["Mô tả"], ["Thay đổi"]], roles, "Ứng dụng không có role riêng."), { flush: true }),
+    panel("Vai trò", table([["Tên"], ["Mô tả"], ["Thay đổi"]], roles, "Ứng dụng không có vai trò riêng."), { flush: true }),
   ];
 }
 
@@ -125,8 +125,8 @@ export async function installPage({ signal }) {
 
   box.append(chooser());
   return {
-    title: "Cài đặt ứng dụng",
-    text: "Cài đặt ứng dụng mới hoặc cập nhật ứng dụng đang dùng.",
+    title: "Cài đặt từ gói",
+    text: "Cài đặt ứng dụng mới hoặc cập nhật ứng dụng đang dùng bằng gói có sẵn.",
     back: ["ung-dung", "Ứng dụng"],
     content: [box],
   };

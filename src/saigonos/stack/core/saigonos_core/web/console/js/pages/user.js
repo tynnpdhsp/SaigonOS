@@ -57,7 +57,7 @@ export async function userPage({ params: [id], signal }) {
       mine = new Set((await rolesOf(id, signal)).map((role) => role.name));
       save.disabled = changes().length === 0;
     }
-    result.replaceChildren(notice("success", "Đã lưu role của người dùng. Thay đổi có hiệu lực sau tối đa 1 phút."));
+    result.replaceChildren(notice("success", "Đã lưu vai trò của người dùng. Thay đổi có hiệu lực sau tối đa 1 phút."));
   }
 
   return {
@@ -75,7 +75,7 @@ export async function userPage({ params: [id], signal }) {
           ["Quyền quản trị", admin ? tag("Quản trị viên", "gold") : "Không"],
         ]),
       ),
-      withRoles.length > 0 ? form : notice("info", "Chưa có ứng dụng nào có role để gán."),
+      withRoles.length > 0 ? form : notice("info", "Chưa có ứng dụng nào có vai trò để chọn."),
       result,
       withRoles.length > 0 ? h("div", { class: "actions" }, save) : null,
     ],

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { ApiError } from "../../../shared/js/services/api.js";
 import { alias } from "../utils/model.js";
-import { plain } from "../utils/text.js";
+import { plain } from "../../../shared/js/utils/names.js";
 
 const LOST = "Không tìm thấy dữ liệu này.";
 const words = new Intl.Collator("vi", { numeric: false, sensitivity: "variant" });

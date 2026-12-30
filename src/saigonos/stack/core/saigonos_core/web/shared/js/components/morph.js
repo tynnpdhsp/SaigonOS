@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+import { HANDLERS } from "./dom.js";
+
+const TICKED = new Set(["checkbox", "radio"]);
+
+const keyOf = (node) => node.dataset?.key ?? (node.id || null);
+
+function same(old, fresh) {
+  return old.nodeType === fresh.nodeType && old.nodeName === fresh.nodeName && old.type === fresh.type && keyOf(old) === keyOf(fresh);
+}
+
+function patchAttributes(old, fresh) {
+  for (const { name } of [...old.attributes]) {
+    if (!fresh.hasAttribute(name)) {
+      old.removeAttribute(name);
+    }
+  }
+  for (const { name, value } of fresh.attributes) {
+    if (old.getAttribute(name) !== value) {
+      old.setAttribute(name, value);
+    }
+  }
+}
+
+function patchHandlers(old, fresh) {
+  for (const key of old[HANDLERS] ?? []) {
+    old[key] = null;
+  }
+  for (const key of fresh[HANDLERS] ?? []) {
+    old[key] = fresh[key];
+  }
+  old[HANDLERS] = fresh[HANDLERS];
+}
+
+function patchChildren(old, fresh) {
+  const keyed = new Map([...old.children].filter(keyOf).map((node) => [keyOf(node), node]));
+  let at = old.firstChild;
+  for (const next of [...fresh.childNodes]) {
+    const key = keyOf(next);
+    const found = key ? keyed.get(key) : at && !keyOf(at) && same(at, next) ? at : null;
+    if (!found) {
+      old.insertBefore(next, at);
+      continue;
+    }
+    if (found === at) {
+      at = at.nextSibling;
+    } else {
+      old.insertBefore(found, at);
+    }
+    morph(found, next);
+  }
+  while (at) {
+    const gone = at;
+    at = at.nextSibling;
+    gone.remove();
+  }
+}
+
+function patchValue(old, fresh) {
+  if (TICKED.has(old.type)) {
+    old.checked = fresh.checked;
+  } else if ("value" in old && old.nodeName !== "LI" && old.nodeName !== "BUTTON" && old.value !== fresh.value) {
+    old.value = fresh.value;
+  }
+}
+
+export function morph(old, fresh) {
+  if (!same(old, fresh)) {
+    old.replaceWith(fresh);
+    return fresh;
+  }
+  if (old.nodeType === Node.TEXT_NODE) {
+    if (old.data !== fresh.data) {
+      old.data = fresh.data;
+    }
+    return old;
+  }
+  if (old.dataset?.keep === undefined) {
+    patchAttributes(old, fresh);
+    patchHandlers(old, fresh);
+    patchChildren(old, fresh);
+    patchValue(old, fresh);
+  }
+  return old;
+}
+
+export function live(draw) {
+  let node = draw();
+  return {
+    node,
+    refresh() {
+      node = morph(node, draw());
+    },
+  };
+}

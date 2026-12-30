@@ -15,7 +15,7 @@ export function columnsOf(entity, without = null) {
 export function rowTable({ model, entity, rows, columns, headers, empty, go }) {
   function cellOf(field, row, first) {
     const content = first ? link(entity.path(row.id), entity.nameOf(row)) : shown(model, field, row);
-    return h("td", { class: first ? "cell-main" : isNumeric(field) ? "nowrap number" : null }, content);
+    return h("td", { class: first ? "cell-main" : isNumeric(field) ? "nowrap number" : field.unique ? "nowrap" : null }, content);
   }
 
   function open(event, row) {

@@ -7,11 +7,11 @@
     "roles": [
       {
         "name": "thiet-bi.quan-ly",
-        "description": "Quản lý phòng, thiết bị và mọi phiếu báo hỏng"
+        "description": "Quản lý thiết bị"
       },
       {
         "name": "thiet-bi.nhan-vien",
-        "description": "Xem thiết bị, gửi và sửa phiếu báo hỏng của mình"
+        "description": "Nhân viên"
       }
     ],
     "entities": [

@@ -331,7 +331,7 @@ def test_model_for_preview_is_complete_and_waits_for_valid_draft(call):
     model = call("GET", f"drafts/{draft['id']}/model").json()
 
     assert (model["name"], model["title"]) == ("quan-ly-thiet-bi", "Quản lý thiết bị")
-    assert model["roles"][0]["description"].startswith("Quản lý phòng")
+    assert model["roles"][0]["description"].startswith("Quản lý thiết bị")
     assert model["entities"][0]["fields"][1]["max_length"] == 200
     assert model["entities"][0]["access"][0]["own"] is False
     empty = new(call, title="Nghỉ phép")
@@ -434,6 +434,27 @@ def test_deleted_draft_is_gone(call):
 )
 def test_next_version_raises_the_middle_number(installed, expected):
     assert next_version(installed) == expected
+
+
+def test_required_field_added_to_published_table_needs_value_for_old_rows(call):
+    draft = new(call, app="don-tu")
+    manifest = draft["manifest"]
+    manifest["entities"][0]["fields"] = [
+        {"name": "ten", "title": "Tên", "required": True},
+        {"name": "muc", "title": "Mức", "type": "integer", "required": True, "default": 1},
+        {"name": "cha", "title": "Cha", "type": "reference", "entity": "moi", "required": True},
+    ]
+    fresh = {"name": "moi", "title": "Mới", "access": manifest["entities"][0]["access"]}
+    fresh["fields"] = [{"name": "ten", "title": "Tên", "required": True}]
+    manifest["entities"].append(fresh)
+
+    reply = call("PUT", f"drafts/{draft['id']}", json={"revision": 1, "manifest": manifest})
+
+    assert reply.json()["problems"] == [
+        {"path": ["entities", 0, "fields", 0, "default"], "message": drafts.NEEDS_DEFAULT},
+        {"path": ["entities", 0, "fields", 2, "required"], "message": drafts.NO_REQUIRED_LINK},
+    ]
+    assert refused(call("POST", f"drafts/{draft['id']}/package")) == (409, drafts.NOT_READY)
 
 
 def test_each_folder_of_code_is_a_problem():
