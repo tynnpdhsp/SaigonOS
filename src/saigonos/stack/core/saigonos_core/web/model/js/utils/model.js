@@ -25,6 +25,7 @@ export const alias = (field) => `${field.name}Row`;
 export const nameOf = (field) => `${field.name}_name`;
 export const WHOLE = "wholeRow";
 
+const EVERY = "~";
 const WHOLE_LIST = { name: "", kind: "list", roles: [], columns: [], where: [], sort: [], totals: [], edit: false };
 
 function shortened(text) {
@@ -89,8 +90,13 @@ class Entity {
     return found.length > 0 ? found : [{ ...WHOLE_LIST, title: this.title }];
   }
 
+  // Danh sách không có bộ lọc riêng, để mở đúng các dòng tạo ra một số liệu
+  get wholeList() {
+    return this.screens.find((view) => view.kind === "list" && view.where.length === 0) ?? { ...WHOLE_LIST, name: EVERY, title: this.title };
+  }
+
   screen(name) {
-    return this.screens.find((view) => view.name === name) ?? this.screens[0];
+    return name === EVERY ? this.wholeList : (this.screens.find((view) => view.name === name) ?? this.screens[0]);
   }
 
   kindAt(path) {

@@ -299,6 +299,21 @@ export function memorySource(model, tables, changed, crowd = []) {
       });
     },
 
+    async patchRow(entity, row, values) {
+      own(entity, "update", row.id);
+      save(() => book.change(entity, row.id, values));
+    },
+
+    async screensOf() {
+      return logOf(tables).screens?.[model.person.id] ?? {};
+    },
+
+    async keepScreen(place, settings) {
+      const log = logOf(tables);
+      log.screens = { ...log.screens, [model.person.id]: { ...log.screens?.[model.person.id], [place]: settings } };
+      changed(tables);
+    },
+
     async deleteRow(entity, row) {
       const kept = own(entity, "delete", row.id);
       save(() => {

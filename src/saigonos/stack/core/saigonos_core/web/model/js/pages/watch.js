@@ -22,7 +22,7 @@ export async function watchPage({ model, query, signal, go }) {
     const next = { bang: entity.name, "trang-thai": state, trang: 1, ...changes };
     go(`theo-doi?${new URLSearchParams(Object.entries(next).filter(([, value]) => value))}`);
   };
-  const filters = state ? [[STATE, state]] : [];
+  const filters = state ? [[STATE, "eq", state]] : [];
   const { rows, total } = await listRows(model, entity, { watched: true, filters, page }, signal);
   const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const busy = entity.flow.states.filter((item) => !item.end);

@@ -13,6 +13,7 @@ const ICONS = {
   plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
   open: '<path d="M14 4h6v6"/><line x1="20" y1="4" x2="11" y2="13"/><path d="M18 14v6H4V6h6"/>',
   back: '<polyline points="15 6 9 12 15 18"/>',
+  right: '<polyline points="9 6 15 12 9 18"/>',
   down: '<polyline points="6 9 12 15 18 9"/>',
   up: '<polyline points="6 15 12 9 18 15"/>',
   calendar:

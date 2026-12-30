@@ -21,7 +21,7 @@ async function linkedNames(model, entity, events, signal) {
     const ids = new Set(events.flatMap(({ changes }) => changes?.[field.name] ?? []).filter((id) => id !== null));
     const target = model.entity(field.entity);
     for (const id of ids) {
-      const { rows } = await listRows(model, target, { filters: [["id", id]], size: 1 }, signal);
+      const { rows } = await listRows(model, target, { filters: [["id", "eq", id]], size: 1 }, signal);
       names.set(`${field.name}:${id}`, rows[0] ?? null);
     }
   }

@@ -180,4 +180,8 @@ export async function updateRow(entity, row, values, lines) {
   await (entity.parts.length > 0 ? saveWhole(entity, row, values, lines) : change(entity, row, "PATCH", values));
 }
 
+export const patchRow = (entity, row, values) => change(entity, row, "PATCH", values);
 export const deleteRow = (entity, row) => change(entity, row, "DELETE");
+
+export const screensOf = () => call("/core/screens");
+export const keepScreen = (place, settings) => call(`/core/screens/${place}`, { method: "PUT", json: settings });

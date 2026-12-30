@@ -13,10 +13,10 @@ import { historyPanel } from "../components/history.js";
 import { columnsOf, lineTable, rowTable } from "../components/rowtable.js";
 import { deleteRow, linesOf, listRows, rowOf, stepsOf, turnsOf } from "../services/rows.js";
 import { shownPart } from "../utils/figures.js";
+import { filteredPath } from "../utils/asked.js";
 import { layoutOf } from "../utils/layout.js";
 import { alias } from "../utils/model.js";
 import { shown } from "../utils/values.js";
-import { filteredPath } from "./rows.js";
 
 const NOTHING = "Chưa có";
 const RELATED = 5;
@@ -34,13 +34,13 @@ const origin = (row) =>
   h("p", { class: "origin" }, `${row.owner_name ? `${row.owner_name} tạo` : "Tạo"} lúc ${moment(row.created_at)}, sửa lần cuối lúc ${moment(row.updated_at)}.`);
 
 async function related({ model, id, signal, go }, { entity, field, title }) {
-  const { rows, total } = await listRows(model, entity, { filters: [[field.name, id]], size: RELATED }, signal);
+  const { rows, total } = await listRows(model, entity, { filters: [[field.name, "eq", id]], size: RELATED }, signal);
   const name = inner(entity.title);
   const listed = !entity.whole;
   const tools = h(
     "div",
     { class: "related-tools" },
-    listed && total > RELATED ? link(filteredPath(entity, field, id), `Xem tất cả ${total} ${name}`) : null,
+    listed && total > RELATED ? link(filteredPath(entity, [[field.name, "eq", id]]), `Xem tất cả ${total} ${name}`) : null,
     listed && entity.can("create") ? button(`Thêm ${name}`, () => go(`${entity.path("them")}?${field.name}=${id}`), { kind: "secondary", symbol: "plus" }) : null,
   );
   const table = rowTable({ model, entity, rows, columns: columnsOf(entity, field.name), empty: `Chưa có ${name} nào.`, go });

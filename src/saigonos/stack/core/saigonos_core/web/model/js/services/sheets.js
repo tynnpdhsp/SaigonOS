@@ -24,6 +24,11 @@ export async function exportedRows(model, entity, asked, signal) {
   return { columns, rows: found.map((row) => columns.map((column) => column.read(row))) };
 }
 
+export function sheetRows(model, entity, rows) {
+  const columns = sheetColumns(model, entity);
+  return { columns, rows: rows.map((row) => columns.map((column) => column.read(row))) };
+}
+
 async function namesOf(model, entity, field, signal) {
   const found = new Names();
   if (field.type === "person") {

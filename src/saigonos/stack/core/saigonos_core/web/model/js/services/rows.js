@@ -39,4 +39,7 @@ export const fileUrl = (file) => source.fileUrl(file);
 export const addRows = (entity, rows) => source.addRows(entity, rows);
 export const createRow = (entity, values, lines) => source.createRow(entity, values, lines);
 export const updateRow = (entity, row, values, lines) => source.updateRow(entity, row, values, lines);
+export const patchRow = (entity, row, values) => source.patchRow(entity, row, values);
 export const deleteRow = (entity, row) => source.deleteRow(entity, row);
+export const screensOf = () => source.screensOf();
+export const keepScreen = (place, settings) => source.keepScreen(place, settings);
