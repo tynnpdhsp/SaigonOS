@@ -27,6 +27,7 @@ CORE_HEALTH_PATH = "/core/health"
 CORE_USER_PATH = "/core/me"
 CONSOLE_PATH = "/console/"
 CONSOLE_API_PATH = "/console/api/apps"
+PORTAL_PATH = "/portal/"
 AUTHORIZATION_PATH = f"{REALM_PATH}/protocol/openid-connect/auth"
 OPERATON_LOGIN_PATH = "/operaton/oauth2/authorization/operaton"
 OPERATON_CALLBACK_PATH = "/operaton/login/oauth2/code/operaton"
@@ -50,6 +51,7 @@ TARGETS_POLL = 2
 MONITORING_NAME = "Giám sát"
 NETWORKS_NAME = "Dải mạng của service bên ngoài"
 DEFAULT_APP_NAME = "Địa chỉ gốc"
+PORTAL_NAME = "Trang cổng"
 LAKE_NAME = "Hồ dữ liệu"
 LAKE_PROBE = ("exec", "-T", "core", "python", "-c", "import duckdb")
 ILLEGAL_INSTRUCTION = 132
@@ -434,36 +436,52 @@ def app_checks(home: Path, url: str, certificate: str | None = None) -> list[Che
     return checks
 
 
-def default_app_state(name: str, status: int, location: str | None) -> tuple[bool, str]:
-    page = f"/apps/{name}/"
+def root_state(name: str, page: str, status: int, location: str | None) -> tuple[bool, str]:
     if status == 302 and location == page:
-        return True, f"chuyển tới giao diện của ứng dụng {name} tại {page}"
+        return True, f"địa chỉ gốc chuyển tới {name} tại {page}"
     return False, f"địa chỉ gốc nhận mã {status}, đúng ra là 302 tới {page}. Hãy chạy saigonos up"
 
 
-def default_app_checks(home: Path, url: str, certificate: str | None = None) -> list[Check]:
-    name = parse_env(read_env_lines(home)).get(DEFAULT_APP_KEY, "")
-    if not name:
-        return []
+def default_app_problem(home: Path, name: str) -> str | None:
     if not NAME.fullmatch(name):
-        detail = f"{DEFAULT_APP_KEY} có giá trị không phải tên ứng dụng: {name}"
-        return [Check(DEFAULT_APP_NAME, False, detail)]
+        return f"{DEFAULT_APP_KEY} có giá trị không phải tên ứng dụng: {name}"
     folders = {folder.name: folder for folder in app_folders(home / APPS_FOLDER)}
     if name not in folders:
-        return [Check(DEFAULT_APP_NAME, False, f"ứng dụng mặc định {name} chưa được cài đặt")]
+        return f"ứng dụng mặc định {name} chưa được cài đặt"
     try:
         pages = has_pages(read_manifest(folders[name]))
     except (OSError, ValueError, AppFolderError):
-        detail = f"không đọc được bản khai báo của ứng dụng mặc định {name}"
-        return [Check(DEFAULT_APP_NAME, False, detail)]
-    if not pages:
-        return [Check(DEFAULT_APP_NAME, False, f"ứng dụng mặc định {name} không có giao diện")]
+        return f"không đọc được bản khai báo của ứng dụng mặc định {name}"
+    return None if pages else f"ứng dụng mặc định {name} không có giao diện"
+
+
+def portal_state(url: str, certificate: str | None) -> tuple[bool, str]:
+    status = fetch(f"{url}{PORTAL_PATH}", certificate).status
+    if status != 200:
+        return False, f"lời gọi {PORTAL_PATH} nhận mã {status}, đúng ra là 200"
+    reply = fetch(f"{url}/", certificate)
+    return root_state("trang cổng", PORTAL_PATH, reply.status, reply.headers.get("Location"))
+
+
+def default_app_state(name: str, url: str, certificate: str | None) -> tuple[bool, str]:
+    reply = fetch(f"{url}/", certificate)
+    page = f"/apps/{name}/"
+    title = f"giao diện của ứng dụng {name}"
+    return root_state(title, page, reply.status, reply.headers.get("Location"))
+
+
+def root_checks(home: Path, url: str, certificate: str | None = None) -> list[Check]:
+    app = parse_env(read_env_lines(home)).get(DEFAULT_APP_KEY, "")
+    problem = default_app_problem(home, app) if app else None
+    if problem:
+        return [Check(DEFAULT_APP_NAME, False, problem)]
+    name = DEFAULT_APP_NAME if app else PORTAL_NAME
     try:
-        reply = fetch(f"{url}/", certificate)
+        if app:
+            return [Check(name, *default_app_state(app, url, certificate))]
+        return [Check(name, *portal_state(url, certificate))]
     except (OSError, HTTPException) as error:
-        return [Check(DEFAULT_APP_NAME, False, f"không kết nối được tới {url}: {error}")]
-    state = default_app_state(name, reply.status, reply.headers.get("Location"))
-    return [Check(DEFAULT_APP_NAME, *state)]
+        return [Check(name, False, f"không kết nối được tới {url}: {error}")]
 
 
 def has_avx2(cpu_info: Path = CPU_INFO) -> bool | None:
@@ -592,14 +610,14 @@ def run_checks(home: Path, url: str) -> list[Check]:
     lake = lake_checks(home, services)
     telegram = telegram_checks(home, services)
     apps = app_checks(home, url, certificate)
-    default_app = default_app_checks(home, url, certificate)
+    root = root_checks(home, url, certificate)
     return [
         *services,
         *gateway,
+        *root,
         *lake,
         *telegram,
         *apps,
-        *default_app,
         *service_key_checks(home),
         *network_checks(home),
     ]

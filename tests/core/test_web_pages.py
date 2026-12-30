@@ -9,6 +9,7 @@ from saigonos_core.ui import CORE_LOGO, MODEL, SHARED, WEB
 LICENCE = "-".join(("SPDX", "License", "Identifier"))
 PAGES = {
     "console": ("console/index.html", "/console/", "main.js"),
+    "cong": ("portal/index.html", "/portal/", "main.js"),
     "ung-dung": (f"{MODEL}/index.html", "/apps/{{name}}/", "main.js"),
     "xem-thu": (f"{MODEL}/preview.html", "/console/xem-thu/", "preview.js"),
 }

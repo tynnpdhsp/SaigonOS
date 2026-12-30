@@ -1,0 +1,11 @@
+{
+  "name": "portal",
+  "desc": "Service core: trang cổng liệt kê các ứng dụng của người đang đăng nhập",
+  "uris": ["/portal", "/portal/*"],
+  "upstream": {
+    "type": "roundrobin",
+    "nodes": {
+      "core:8000": 1
+    }
+  }
+}

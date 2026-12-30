@@ -1,0 +1,92 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+.portal-logo {
+  width: 32px;
+  height: 32px;
+}
+
+.portal {
+  max-width: 808px;
+  margin: 0 auto;
+  padding-top: 40px;
+}
+
+.portal h1 {
+  margin: 0 0 20px;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.my-apps {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+  list-style: none;
+}
+
+.my-apps li + li {
+  border-top: 1px solid var(--line);
+}
+
+.my-apps a {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 72px;
+  padding: 12px 20px;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.my-apps a:hover {
+  background: var(--hover);
+}
+
+.my-apps a:focus-visible {
+  outline-offset: -2px;
+}
+
+.my-apps img,
+.my-apps .app-mark {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+
+.my-apps .app-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.my-apps .app-mark svg {
+  width: 20px;
+  height: 20px;
+}
+
+.my-apps a > svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  color: var(--faint);
+}
+
+@media (max-width: 640px) {
+  .portal {
+    padding-top: 24px;
+  }
+
+  .my-apps a {
+    padding: 12px 16px;
+  }
+}

@@ -82,6 +82,7 @@ RESERVED_NAMES = frozenset(
         "main",
         "memory",
         "operaton",
+        "portal",
         "postgres",
         "public",
         "realm-management",

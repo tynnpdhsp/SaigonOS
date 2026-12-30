@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { h, icon } from "../components/dom.js";
 import { fullName } from "../utils/format.js";
+import { CLIENT } from "../utils/site.js";
+
+const PORTAL = "portal";
 
 export function drawAccount(claims, position, logout, more = []) {
   const name = fullName(claims);
@@ -21,6 +24,7 @@ export function drawAccount(claims, position, logout, more = []) {
       icon("settings"),
       "Tài khoản và mật khẩu",
     ),
+    CLIENT === PORTAL ? null : h("a", { class: "account-item", href: `/${PORTAL}/` }, icon("apps"), "Ứng dụng của bạn"),
     more.map((item) => h("button", { type: "button", class: "account-item", onclick: () => toggle(false) || item.open() }, icon(item.icon), item.label)),
     h("button", { type: "button", class: "account-item", onclick: logout }, icon("logout"), "Đăng xuất"),
   );

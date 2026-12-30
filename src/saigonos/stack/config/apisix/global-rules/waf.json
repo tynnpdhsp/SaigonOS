@@ -3,7 +3,7 @@
     "saigonos-waf": {
       "_meta": {
         "filter": [
-          ["uri", "~~", "^/(api|apps|core|console)(/|$)"],
+          ["uri", "~~", "^/(api|apps|core|console|portal)(/|$)"],
           ["uri", "!", "~~", "^/core/files/[^/]+/content$"],
           ["uri", "!", "~~", "^/console/api/(packages/[^/]+/parts/[0-9]+|drafts/[0-9]+/files/(sheet|data)/[a-z0-9_-]+)$"]
         ]
@@ -13,7 +13,7 @@
     "coraza-filter": {
       "_meta": {
         "filter": [
-          ["uri", "~~", "^/(api|apps|core|console)(/|$)"],
+          ["uri", "~~", "^/(api|apps|core|console|portal)(/|$)"],
           ["uri", "!", "~~", "^/core/files/[^/]+/content$"],
           ["uri", "!", "~~", "^/console/api/(packages/[^/]+/parts/[0-9]+|drafts/[0-9]+/files/(sheet|data)/[a-z0-9_-]+)$"]
         ]

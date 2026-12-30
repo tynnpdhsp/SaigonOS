@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-:root[data-color="teal"] {
+[data-color="teal"] {
   --primary: #0f766e;
   --primary-hover: #1a827a;
   --primary-active: #0b524d;
@@ -7,7 +7,7 @@
   --primary-ring: rgba(11, 82, 77, 0.36);
 }
 
-:root[data-color="blue"] {
+[data-color="blue"] {
   --primary: #1a66b3;
   --primary-hover: #2b74be;
   --primary-active: #114a85;
@@ -15,7 +15,7 @@
   --primary-ring: rgba(17, 74, 133, 0.36);
 }
 
-:root[data-color="brown"] {
+[data-color="brown"] {
   --primary: #85562a;
   --primary-hover: #906133;
   --primary-active: #5f3c1b;
@@ -23,7 +23,7 @@
   --primary-ring: rgba(95, 60, 27, 0.36);
 }
 
-:root[data-color="red"] {
+[data-color="red"] {
   --primary: #b3372f;
   --primary-hover: #be463e;
   --primary-active: #862720;
@@ -31,7 +31,7 @@
   --primary-ring: rgba(134, 39, 32, 0.36);
 }
 
-:root[data-color="gray"] {
+[data-color="gray"] {
   --primary: #475569;
   --primary-hover: #566479;
   --primary-active: #334155;

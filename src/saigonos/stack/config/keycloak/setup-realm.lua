@@ -77,6 +77,7 @@ local REFERENCES = {
 local OPERATON = "operaton"
 local GRAFANA = "grafana"
 local CONSOLE = "console"
+local PORTAL = "portal"
 local ADMIN_API_SCOPE = "kc-admin-api"
 local MONITORING = "monitoring"
 local PROFILE = "saigonos.profile"
@@ -526,8 +527,8 @@ local function grafana_settings(flow_id)
     }
 end
 
-local function console_settings(flow_id)
-    local page = saigonos_url .. "/console/"
+local function page_settings(path, flow_id)
+    local page = saigonos_url .. path
     return {
         protocol = "openid-connect",
         publicClient = true,
@@ -544,8 +545,16 @@ local function console_settings(flow_id)
             ["pkce.code.challenge.method"] = "S256",
             ["post.logout.redirect.uris"] = page,
         },
-        authenticationFlowBindingOverrides = { browser = flow_id },
+        authenticationFlowBindingOverrides = flow_id and { browser = flow_id },
     }
+end
+
+local function console_settings(flow_id)
+    return page_settings("/console/", flow_id)
+end
+
+local function portal_settings()
+    return page_settings("/portal/")
 end
 
 local ADMIN_CLIENTS = {
@@ -572,6 +581,14 @@ local ADMIN_CLIENTS = {
         realm_roles = { "authenticated", "admin" },
         client_scope = ADMIN_API_SCOPE,
     },
+}
+
+local PORTAL_CLIENT = {
+    client_id = PORTAL,
+    name = "SaigonOS",
+    description = "Trang cổng liệt kê các ứng dụng của người đăng nhập",
+    settings = portal_settings,
+    realm_roles = { "authenticated" },
 }
 
 local function differs(current, wanted)
@@ -725,7 +742,7 @@ local function setup_token(spec)
     end
     local path = REALM .. "/clients/" .. find_client(spec.client_id).id
     local changed = setup_roles(path .. "/scope-mappings/realm", spec.realm_roles)
-    if not find(call("GET", path .. "/default-client-scopes"), spec.client_scope) then
+    if spec.client_scope and not find(call("GET", path .. "/default-client-scopes"), spec.client_scope) then
         call("PUT", path .. "/default-client-scopes/" .. find_scope(spec.client_scope).id)
         changed = true
     end
@@ -812,6 +829,8 @@ changed = setup_mapper(find_scope(BASIC_SCOPE), AMR_MAPPER) or changed
 changed = setup_references(session_max_age()) or changed
 changed = add_texts() or changed
 changed = setup_admin_clients() or changed
+changed = setup_client(PORTAL_CLIENT) or changed
+changed = setup_token(PORTAL_CLIENT) or changed
 if not changed then
     print("Realm " .. REALM .. " không cần thay đổi")
 end

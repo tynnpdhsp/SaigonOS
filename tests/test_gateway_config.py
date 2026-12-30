@@ -95,9 +95,10 @@ def test_coraza_runs_in_rewrite_phase_right_after_plugin_that_hands_it_the_body(
         "/console/",
         "/console/api/jobs",
         "/console/api/packages/0b9c/parts/0/khac",
+        "/portal/",
     ],
 )
-def test_waf_checks_api_apps_core_and_console(uri):
+def test_waf_checks_paths_of_core(uri):
     for plugin in WAF["plugins"].values():
         assert matches(plugin["_meta"]["filter"], uri)
 
@@ -331,21 +332,24 @@ def test_grafana_route_follows_monitoring_profile_and_asks_opa_like_admin_pages(
     assert route["upstream"]["nodes"] == {"grafana:3000": 1}
 
 
-def test_root_route_redirects_to_default_app_only_when_env_names_one():
+def test_root_route_redirects_to_default_app_or_portal():
     route = json.loads((APISIX / "routes" / "default-app.json").read_text(encoding="utf-8"))
     loader = (APISIX / "load-routes.lua").read_text(encoding="utf-8")
     routes = COMPOSE.split("\n  routes:\n", 1)[1].split("\n\n", 1)[0]
 
     assert route["uri"] == "/"
-    assert route["labels"] == {"saigonos.setting": "SAIGONOS_DEFAULT_APP"}
-    assert route["plugins"] == {
-        "redirect": {"uri": "/apps/${SAIGONOS_DEFAULT_APP}/", "ret_code": 302}
-    }
+    assert route["plugins"] == {"redirect": {"uri": "${SAIGONOS_FIRST_PAGE}", "ret_code": 302}}
     assert "upstream" not in route
     assert "SAIGONOS_DEFAULT_APP: ${SAIGONOS_DEFAULT_APP:-}" in routes
-    assert 'labels["saigonos.setting"]' in loader
-    assert 'reason = setting .. " để trống"' in loader
-    assert "SAIGONOS_DEFAULT_APP = default_app," in loader
+    assert '"/apps/" .. default_app .. "/" or "/portal/"' in loader
+
+
+def test_portal_route_serves_pages_without_asking_for_token():
+    route = json.loads((APISIX / "routes" / "portal.json").read_text(encoding="utf-8"))
+
+    assert route["uris"] == ["/portal", "/portal/*"]
+    assert "plugins" not in route
+    assert route["upstream"]["nodes"] == {"core:8000": 1}
 
 
 def test_routes_and_realm_services_know_which_profiles_are_on():

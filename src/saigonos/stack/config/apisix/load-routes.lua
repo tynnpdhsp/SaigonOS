@@ -33,7 +33,7 @@ local values = {
     SAIGONOS_WAF_MODE = mode,
     SAIGONOS_WAF_ENGINE = engines[mode],
     SAIGONOS_WAF_ISSUER = (os.getenv("SAIGONOS_URL") or "") .. "/auth/realms/saigonos",
-    SAIGONOS_DEFAULT_APP = default_app,
+    SAIGONOS_FIRST_PAGE = default_app ~= "" and "/apps/" .. default_app .. "/" or "/portal/",
 }
 
 local profiles = {}
@@ -66,17 +66,10 @@ for _, path in ipairs(arg) do
     local url = admin_url .. "/apisix/admin/" .. resource.path .. "/" .. name
     local labels = (cjson.decode(body) or {}).labels
     local profile = type(labels) == "table" and labels["saigonos.profile"] or nil
-    local setting = type(labels) == "table" and labels["saigonos.setting"] or nil
-    local reason
     if profile and not profiles[profile] then
-        reason = "profile " .. profile .. " đang tắt"
-    elseif setting and (values[setting] or "") == "" then
-        reason = setting .. " để trống"
-    end
-    if reason then
         local response = send("DELETE", url)
         if response.status == 200 then
-            print("Đã gỡ " .. resource.label .. " " .. name .. " vì " .. reason)
+            print("Đã gỡ " .. resource.label .. " " .. name .. " vì profile " .. profile .. " đang tắt")
         elseif response.status ~= 404 then
             fail("Không gỡ được " .. resource.label .. " " .. name .. ": " .. response.body)
         end

@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import pytest
-from app_api import AppApi, install, named, refresh
+from app_api import AppApi, claims_of, install, named, refresh
 
 pytestmark = pytest.mark.integration
 
@@ -137,3 +137,22 @@ def test_everyone_keeps_their_own_columns_and_filters(desk):
     assert api.core(desk.clerk, "PUT", "/screens/ho_so.dang_mo;x", body={}).status == 422
     stranger = desk.stack.new_user()
     assert api.core(stranger, "GET", "/screens").status == 403
+
+
+def test_portal_lists_only_apps_of_the_person_and_its_token_opens_none_of_them(desk):
+    stack, app = desk.stack, TOLD["app"]
+
+    def open_portal(user):
+        reply, _ = stack.browser_login("portal", f"{stack.url}/portal/", user)
+        token = json.loads(reply.body)["access_token"]
+        found = stack.call("GET", f"{stack.url}/core/me/apps", token=token)
+        return token, json.loads(found.body)
+
+    token, apps = open_portal(desk.clerk)
+    refused = stack.call("GET", f"{stack.url}/apps/{app}/api/ho_so?select=id", token=token)
+
+    address = {"name": app, "title": TOLD["title"], "url": f"/apps/{app}/"}
+    assert apps == [address | {"logo": None, "color": "green"}]
+    assert claims_of(token)["realm_access"]["roles"] == ["authenticated"]
+    assert refused.status in (401, 403)
+    assert open_portal(stack.new_user())[1] == []

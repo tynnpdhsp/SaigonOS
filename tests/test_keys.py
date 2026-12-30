@@ -176,5 +176,6 @@ def test_doctor_lists_network_check_after_service_checks(home, monkeypatch):
     monkeypatch.setattr("saigonos.doctor.service_checks", lambda home: [])
     monkeypatch.setattr("saigonos.doctor.gateway_checks", lambda *args: [])
     monkeypatch.setattr("saigonos.doctor.app_checks", lambda *args: [])
+    monkeypatch.setattr("saigonos.doctor.root_checks", lambda *args: [])
 
     assert [check.name for check in run_checks(home, "http://localhost:9080")] == [NETWORKS_NAME]

@@ -159,6 +159,22 @@ END
 $$;
 GRANT EXECUTE ON FUNCTION core.my_screens(), core.keep_screen(text, jsonb) TO authenticated;
 
+-- Người gọi chỉ thấy ứng dụng có giao diện mà họ có vai trò, không cần vai trò đó trong access token
+CREATE FUNCTION core.my_apps() RETURNS TABLE (name text, title text, color text, logo boolean)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT apps.name, apps.title, apps.manifest ->> 'color',
+        apps.manifest ? 'logo' AND NOT apps.manifest ? 'ui'
+    FROM core.apps
+    WHERE apps.applied_at IS NOT NULL AND apps.manifest ?| '{ui,entities}' AND EXISTS (
+        SELECT FROM core.people_roles AS held
+        WHERE held.person = core.uid() AND held.role = ANY (core.app_roles(apps.name))
+    )
+    ORDER BY apps.title COLLATE "vi-x-icu", apps.name
+$$;
+GRANT EXECUTE ON FUNCTION core.my_apps() TO authenticated;
+
 ALTER TABLE core.app_draft_files
     DROP CONSTRAINT app_draft_files_name_check,
     ADD CONSTRAINT app_draft_files_name_check

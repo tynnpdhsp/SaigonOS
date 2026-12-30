@@ -14,6 +14,6 @@ Các quy tắc sau áp dụng cho giao diện trong thư mục `ui`:
 - File và thư mục có tên bắt đầu bằng dấu chấm, symlink và địa chỉ có `..` không được phục vụ.
 - Ứng dụng chưa cài đặt nhận mã 404, kể cả khi thư mục đã được chép vào thư mục `apps`.
 
-Quản trị viên có thể cho địa chỉ gốc của hệ thống chuyển tới giao diện của một ứng dụng, như ở mục [Ứng dụng mặc định](../admin/configuration.md#ứng-dụng-mặc-định).
+Quản trị viên có thể cho địa chỉ gốc của hệ thống chuyển tới giao diện của một ứng dụng, như ở mục [Trang cổng và ứng dụng mặc định](../admin/configuration.md#trang-cổng-và-ứng-dụng-mặc-định).
 
 Giao diện không cần đăng nhập để tải về. Dữ liệu được lấy qua API của ứng dụng bằng access token, như ở trang [Đăng nhập](login.md) và [Dữ liệu và API](database.md).

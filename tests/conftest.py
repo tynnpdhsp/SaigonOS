@@ -77,6 +77,8 @@ class Gateway:
         self.routes["/core/me", True] = (401, b"")
         self.routes["/console/", False] = (200, b"<!doctype html>")
         self.routes["/console/api/apps", False] = (401, b"")
+        self.routes["/", False] = (302, b"", {"Location": "/portal/"})
+        self.routes["/portal/", False] = (200, b"<!doctype html>")
         self.routes[WAF_PROBE_PATH, False] = (403, b'{"code": "SGN04"}')
         callback = f"{seen_url or self.url}/operaton/login/oauth2/code/operaton"
         query = urlencode({"client_id": "operaton", "redirect_uri": callback})
