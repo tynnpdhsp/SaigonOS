@@ -32,17 +32,17 @@ const ICONS = {
 
 export const HANDLERS = Symbol("handlers");
 
-export function h(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
+function dressed(node, props, children) {
   for (const [key, value] of Object.entries(props)) {
     if (value === undefined || value === null || value === false) {
       continue;
     }
-    if (key === "class") {
-      node.className = value;
-    } else if (key.startsWith("on")) {
+    if (key.startsWith("on")) {
       node[key] = value;
       node[HANDLERS] = [...(node[HANDLERS] ?? []), key];
+    } else if (key === "style") {
+      // Chính sách của trang chặn thuộc tính style viết thẳng, nhưng cho đặt qua CSSOM
+      node.style.cssText = value;
     } else {
       node.setAttribute(key, value === true ? "" : value);
     }
@@ -51,21 +51,12 @@ export function h(tag, props = {}, ...children) {
   return node;
 }
 
+export function h(tag, props = {}, ...children) {
+  return dressed(document.createElement(tag), props, children);
+}
+
 export function svg(tag, props = {}, ...children) {
-  const node = document.createElementNS(SVG, tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (value === undefined || value === null || value === false) {
-      continue;
-    }
-    if (key.startsWith("on")) {
-      node[key] = value;
-      node[HANDLERS] = [...(node[HANDLERS] ?? []), key];
-    } else {
-      node.setAttribute(key, value === true ? "" : value);
-    }
-  }
-  node.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false));
-  return node;
+  return dressed(document.createElementNS(SVG, tag), props, children);
 }
 
 export function icon(name) {

@@ -16,7 +16,12 @@ function patchAttributes(old, fresh) {
     }
   }
   for (const { name, value } of fresh.attributes) {
-    if (old.getAttribute(name) !== value) {
+    if (old.getAttribute(name) === value) {
+      continue;
+    }
+    if (name === "style") {
+      old.style.cssText = value;
+    } else {
       old.setAttribute(name, value);
     }
   }
@@ -86,10 +91,25 @@ export function morph(old, fresh) {
 
 export function live(draw) {
   let node = draw();
+  let busy = false;
+  let again = false;
   return {
     node,
+    // Gỡ ô đang gõ thì trình duyệt gọi onblur ngay giữa lúc vẽ. Lần vẽ đó chờ lần này xong
     refresh() {
-      node = morph(node, draw());
+      again = true;
+      if (busy) {
+        return;
+      }
+      busy = true;
+      try {
+        while (again) {
+          again = false;
+          node = morph(node, draw());
+        }
+      } finally {
+        busy = false;
+      }
     },
   };
 }
