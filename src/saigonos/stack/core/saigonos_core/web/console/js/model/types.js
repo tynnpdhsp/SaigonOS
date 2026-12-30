@@ -10,6 +10,8 @@ export const TYPES = [
   { type: "date", title: "Ngày", about: "Ngày mua, hạn nộp" },
   { type: "datetime", title: "Ngày và giờ", about: "Lúc bắt đầu, lúc kết thúc" },
   { type: "time", title: "Giờ", about: "Giờ mở cửa, giờ giao hàng" },
+  { type: "person", title: "Người", about: "Người duyệt, người phụ trách" },
+  { type: "file", title: "File đính kèm", about: "Ảnh, hợp đồng, biên bản" },
   { type: "reference", title: "Liên kết bảng khác", about: "Thiết bị thuộc phòng nào" },
   { type: "code", title: "Mã tự tăng", about: "Số phiếu DN-2026-0001", computed: true },
   { type: "formula", title: "Công thức", about: "Thành tiền, số ngày nghỉ", computed: true },
@@ -36,19 +38,25 @@ export const TAKES = [
   { value: "max", title: "Lớn nhất" },
 ];
 export const NAMING = new Set(["text", "long_text", "code"]);
+export const MAKER = { name: "owner", title: "Người tạo", type: "person" };
 const TYPED = ["text", "long_text", "integer", "number", "boolean", "date", "datetime", "time"];
+const ENTERED = [...TYPED, "choice", "multi_choice", "reference", "person", "file"];
 const OPTIONS = {
-  required: [...TYPED, "choice", "multi_choice", "reference"],
-  unique: ["text", "integer", "number", "date", "datetime", "time", "choice", "reference"],
+  required: ENTERED,
+  unique: ["text", "integer", "number", "date", "datetime", "time", "choice", "reference", "person"],
   max_length: ["text", "long_text"],
   format: ["text"],
   min: ["integer", "number"],
   max: ["integer", "number"],
   unit: ["integer", "number", "formula", "rollup"],
   decimals: ["number", "formula", "rollup"],
+  plain: ["integer", "formula", "rollup"],
   choices: ["choice", "multi_choice"],
-  default: [...TYPED, "choice"],
-  show_when: [...TYPED, "choice", "multi_choice", "reference"],
+  default: [...TYPED, "choice", "person"],
+  show_when: ENTERED,
+  editors: ENTERED,
+  role: ["person"],
+  many: ["file"],
   entity: ["reference"],
   pattern: ["code"],
   formula: ["formula"],

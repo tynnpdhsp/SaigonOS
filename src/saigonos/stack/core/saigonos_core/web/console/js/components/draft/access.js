@@ -1,55 +1,69 @@
 // SPDX-License-Identifier: Apache-2.0
 import { confirm } from "../../../../shared/js/components/dialog.js";
 import { h, icon } from "../../../../shared/js/components/dom.js";
-import { labeled, selectInput, textInput } from "../../../../shared/js/components/labeled.js";
+import { labeled, selectInput, textInput, tick } from "../../../../shared/js/components/labeled.js";
 import { button } from "../../../../shared/js/components/link.js";
 import { live } from "../../../../shared/js/components/morph.js";
 import { notice } from "../../../../shared/js/components/notice.js";
 import { panel } from "../../../../shared/js/components/panel.js";
-import { addRole, describeRole, dropRole, giveRights, levelOf, LEVELS, rightsOf } from "../../model/manifest.js";
+import { addRole, changedRights, describeRole, dropRole, giveRights, levelOf, LEVELS, rightsOf, scopesOf } from "../../model/manifest.js";
 import { said } from "../../model/problems.js";
 import { focusOn } from "./focus.js";
 
 const CUSTOM = { value: "custom", title: "Tự chọn…" };
-const NONE = { value: "", title: "Không" };
-const OWN = { value: "own", title: "Dòng của mình" };
-const ALL = { value: "all", title: "Mọi dòng" };
-const PARTS = [
-  { right: "read", title: "Xem", items: [NONE, OWN, ALL] },
-  { right: "create", title: "Thêm", items: [NONE, { value: "all", title: "Có" }] },
-  { right: "update", title: "Sửa", items: [NONE, OWN, ALL] },
-  { right: "delete", title: "Xóa", items: [NONE, OWN, ALL] },
+const SCOPED = [
+  { right: "read", title: "Xem" },
+  { right: "update", title: "Sửa" },
+  { right: "delete", title: "Xóa" },
 ];
-const RANK = { "": 0, own: 1, all: 2 };
+
+const inner = (title) => title.charAt(0).toLowerCase() + title.slice(1);
+
+function summary(entity, rights) {
+  const rows = scopesOf(entity).map(({ scope, short }) => {
+    const given = SCOPED.filter(({ right }) => rights[right]?.includes(scope)).map(({ title }) => inner(title));
+    return given.length > 0 ? `${short}: ${given.join(", ")}` : null;
+  });
+  return [...rows, rights.create ? "Được thêm dòng mới" : null].filter(Boolean);
+}
 
 function askRights(entity, role, start) {
   return new Promise((resolve) => {
     let rights = { ...start };
+    const change = (right, scope) => (event) => {
+      rights = changedRights(entity, rights, right, scope, event.target.checked);
+      view.refresh();
+    };
+    const cellOf = ({ right, title }, { scope, title: rows }) => {
+      const covered = scope !== "all" && rights[right]?.includes("all");
+      const checked = covered || Boolean(rights[right]?.includes(scope));
+      return h("td", { "data-key": `${right}-${scope}` }, h("input", { id: `quyen-${right}-${scope}`, type: "checkbox", checked, disabled: covered, "aria-label": `${title} ${inner(rows)}`, onchange: change(right, scope) }));
+    };
     const view = live(() =>
       h(
         "div",
-        { class: "fields rights" },
-        PARTS.map(({ right, title, items }) =>
-          labeled(
-            `quyen-${right}`,
-            title,
-            selectInput(`quyen-${right}`, rights[right] ?? "", items, (value) => {
-              rights = { ...rights, [right]: value || undefined };
-              const least = Math.max(RANK[rights.update ?? ""], RANK[rights.delete ?? ""]);
-              if (RANK[rights.read ?? ""] < least) {
-                rights.read = least === 2 ? "all" : "own";
-              }
-              view.refresh();
-            }),
+        {},
+        h(
+          "div",
+          { class: "table-wrap" },
+          h(
+            "table",
+            { class: "scopes" },
+            h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Các dòng"), SCOPED.map(({ title }) => h("th", { scope: "col" }, title)))),
+            h("tbody", {}, scopesOf(entity).map((row) => h("tr", { "data-key": row.scope }, h("th", { scope: "row" }, row.title), SCOPED.map((part) => cellOf(part, row))))),
           ),
         ),
+        tick("quyen-create", "Thêm được dòng mới", Boolean(rights.create), (checked) => {
+          rights = changedRights(entity, checked ? rights : { ...rights, create: [] }, "create", "all", checked);
+          view.refresh();
+        }),
       ),
     );
     const box = h(
       "dialog",
-      { class: "dialog", "aria-labelledby": "dialog-title" },
+      { class: "dialog dialog-scopes", "aria-labelledby": "dialog-title" },
       h("h2", { id: "dialog-title" }, `${role.description}: quyền ở bảng ${entity.title}`),
-      h("p", {}, "Dòng của mình là dòng do chính người đó thêm. Người sửa hoặc xóa được thì cũng xem được."),
+      h("p", {}, "Dòng của mình là dòng do chính người đó thêm. Đơn vị của mỗi người được đặt ở trang Người dùng. Người sửa hoặc xóa được thì cũng xem được."),
       view.node,
       h(
         "div",
@@ -123,12 +137,11 @@ export function accessView({ editor }) {
     const custom = level === CUSTOM.value;
     const id = `muc-${at}-${place}`;
     const items = [...LEVELS.map((item) => ({ value: item.level, title: item.title })), CUSTOM];
-    const said_ = PARTS.filter(({ right }) => rights[right]).map(({ right, title }) => (rights[right] === "own" ? `${title} của mình` : title));
     return h(
       "td",
       { "data-key": id },
       selectInput(id, level, items, (value) => choose(at, role, value), { "aria-label": `Quyền của ${role.description} ở bảng ${entity.title}` }),
-      custom ? h("button", { type: "button", class: "text-button rights-text", onclick: () => choose(at, role, CUSTOM.value) }, said_.join(", ")) : null,
+      custom ? h("button", { type: "button", class: "text-button rights-text", onclick: () => choose(at, role, CUSTOM.value) }, summary(entity, rights).map((line) => h("span", {}, line))) : null,
     );
   }
 

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+import { MAKER } from "./types.js";
+
 const PIECES = /"(?:[^"]|"")*"|\[[^\]]*\]|[a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?|[^"[a-z_]+|[\s\S]/g;
 const NAME = /^[a-z_]/;
-const LINKED = new Set(["multi_choice", "reference"]);
+const LINKED = new Set(["multi_choice", "reference", "file"]);
 
 export const FUNCTIONS = [
   { name: "IF", about: "IF(điều kiện, a, b) là a khi điều kiện đúng, ngược lại là b" },
@@ -23,8 +25,8 @@ export const FUNCTIONS = [
 
 export const mapNames = (text, change) => (text.match(PIECES) ?? []).map((piece) => (NAME.test(piece) ? change(piece) : piece)).join("");
 
-export function operandsOf(manifest, entity, { except = null, links = true } = {}) {
-  const own = entity.fields.filter((field) => field !== except && field.title);
+export function operandsOf(manifest, entity, { except = null, links = true, maker = true } = {}) {
+  const own = [...entity.fields.filter((field) => field !== except && field.title), ...(maker ? [MAKER] : [])];
   const inside = links ? own.filter((field) => field.entity) : [];
   const found = [
     ...own.map((field) => ({ name: field.name, title: field.title, field, entity })),

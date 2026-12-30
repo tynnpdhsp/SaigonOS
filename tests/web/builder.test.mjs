@@ -6,7 +6,7 @@ import { WEB } from "./env.mjs";
 
 const edit = await import(`${WEB}console/js/model/manifest.js`);
 const { bracketed, operandsOf, shownFormula, storedFormula } = await import(`${WEB}console/js/model/formula.js`);
-const { renameField, sourcesOf } = await import(`${WEB}console/js/model/places.js`);
+const { firstPair, renameField, sourcesOf } = await import(`${WEB}console/js/model/places.js`);
 const { placeOf } = await import(`${WEB}console/js/model/problems.js`);
 const { kindOf } = await import(`${WEB}console/js/model/types.js`);
 
@@ -100,7 +100,22 @@ test("trường mới của mỗi kiểu có sẵn tùy chọn hợp lý", () =>
   assert.equal(add("code").pattern, "DNM-{year}-{number:4}");
   assert.deepEqual(add("rollup").rollup, { table: "dong_hang", take: "count" });
   assert.deepEqual([add("formula").formula, add("multi_choice").choices, add("time").type], ["", [], "time"]);
-  assert.deepEqual(sourcesOf(app, table("mat_hang")).map(({ table: name, link }) => [name, link]), [["dong_hang", "mat_hang"]]);
+  assert.deepEqual(sourcesOf(app, table("mat_hang")).filter((item) => !item.matched).map(({ table: name, link }) => [name, link]), [["dong_hang", "mat_hang"]]);
+});
+
+test("số liệu lấy từ bảng không liên kết ghép theo người và theo năm", () => {
+  const [order, item] = [table("de_nghi"), table("mat_hang")];
+  item.fields.push({ name: "nguoi", title: "Người", type: "person" }, { name: "nam", title: "Năm", type: "integer" });
+  order.fields.push({ name: "nam", title: "Năm", type: "formula", formula: "YEAR(ngay)" });
+  const source = sourcesOf(app, item).find((found) => found.matched && found.table === "de_nghi");
+
+  const rollup = edit.sourceIn(item, source);
+  assert.deepEqual(rollup, { table: "de_nghi", match: [{ field: "nguoi", to: "owner" }], take: "count" });
+  assert.deepEqual(firstPair(item, order, {}, [...rollup.match, { field: "owner" }]), { field: "nam", to: "nam" });
+  item.fields.push({ name: "so_don", title: "Số đơn", type: "rollup", rollup: { ...rollup, match: [...rollup.match, { field: "nam", to: "nam" }] } });
+  edit.retitleField(app, order, fresh, order.fields.at(-1), "Năm đề nghị");
+  assert.deepEqual(item.fields.at(-1).rollup.match, [{ field: "nguoi", to: "owner" }, { field: "nam", to: "nam_de_nghi" }]);
+  assert.ok(!sourcesOf(app, order).some((found) => found.table === "de_nghi"));
 });
 
 test("đổi kiểu giữ các tùy chọn còn hợp với kiểu mới", () => {
