@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { paired } from "../utils/names.js";
 import { h } from "./dom.js";
 
 export function table(headers, rows, empty) {
@@ -6,7 +7,7 @@ export function table(headers, rows, empty) {
     return h("p", { class: "empty" }, empty);
   }
   const head = headers.map((header) =>
-    header instanceof HTMLTableCellElement ? header : h("th", { scope: "col", class: header[1] }, header[0]),
+    header instanceof HTMLTableCellElement ? header : h("th", { scope: "col", class: header[1] }, paired(header[0])),
   );
   return h(
     "div",

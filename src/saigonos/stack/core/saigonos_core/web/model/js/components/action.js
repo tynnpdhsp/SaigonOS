@@ -7,6 +7,7 @@ import { act, colleagues, pass } from "../services/rows.js";
 import { STATE } from "../utils/flow.js";
 import { control } from "./fields.js";
 import { picker } from "./picker.js";
+import { chosenIn } from "./rowform.js";
 
 const NOTE = "y-kien";
 const RECEIVER = "nguoi-nhan";
@@ -18,32 +19,57 @@ function noteBox(needed) {
   return { input, node: labeled(NOTE, "Ý kiến", input, { needed, wide: true, hint: needed ? null : "Không bắt buộc." }) };
 }
 
-const chosen = (entity, field, row) => {
-  if (field.type === "person" && row[field.name] !== null) {
-    const names = (row[`${field.name}_name`] ?? "").split(", ");
-    return field.many ? row[field.name].map((id, index) => ({ id, name: names[index] ?? "" })) : { id: row[field.name], name: names[0] };
-  }
-  const found = field.entity && row[`${field.name}Row`];
-  return found ? { id: found.id, name: entity.model.entity(field.entity).fullNameOf(found), row: found } : null;
-};
-
-export function actionDialog(model, entity, row, action, person = null) {
-  const inputs = action.fields.map((name) => {
-    const field = { ...entity.field(name), required: true };
-    return control(entity, field, row[name] ?? null, { linked: chosen(entity, field, row), prefix: "hanh-dong" });
+// Ý kiến và các trường của hành động, hỏi một lần cho một hoặc nhiều dòng
+function answerForm(entity, row, action) {
+  const inputs = [...action.fields, ...action.optional].map((name) => {
+    const field = { ...entity.field(name), required: action.fields.includes(name) };
+    return control(entity, field, row?.[name] ?? null, { linked: row && chosenIn(entity, field, row), prefix: "hanh-dong" });
   });
   const note = action.note === "none" ? null : noteBox(action.note === "required");
+  const body = [inputs.length > 0 ? h("div", { class: "fields" }, inputs.map((input) => input.node)) : null, note?.node ?? null];
 
-  async function work(done) {
+  function read() {
     const found = inputs.map((input) => [input, input.read()]);
     const wrong = found.find(([, { ok }]) => !ok);
     if (wrong) {
       wrong[0].focus();
-      return WRONG;
+      return null;
     }
     const data = Object.fromEntries(found.map(([input, { value }]) => [input.field.name, value]));
+    return { note: note?.input.value.trim() || null, data: inputs.length > 0 ? data : null };
+  }
+  return { body, inputs, read };
+}
+
+export function bulkActionDialog(entity, rows, action, work) {
+  const form = answerForm(entity, null, action);
+  return ask({
+    title: `${action.title}: ${rows.length} dòng`,
+    text: "Mỗi dòng được xử lý riêng. Dòng nào không được thì giữ nguyên.",
+    body: form.body,
+    action: action.title,
+    danger: action.style === "danger",
+    async work(done) {
+      const answer = form.read();
+      if (!answer) {
+        return WRONG;
+      }
+      done(await work(answer));
+      return null;
+    },
+  });
+}
+
+export function actionDialog(model, entity, row, action, person = null) {
+  const { body, inputs, read } = answerForm(entity, row, action);
+
+  async function work(done) {
+    const answer = read();
+    if (!answer) {
+      return WRONG;
+    }
     try {
-      done(await act(entity, row, action.name, { note: note?.input.value.trim() || null, data: inputs.length > 0 ? data : null, person }));
+      done(await act(entity, row, action.name, { ...answer, person }));
     } catch (error) {
       const { field, text } = explained(error, model, entity);
       const input = field && inputs.find((item) => item.field.name === field.name);
@@ -55,7 +81,7 @@ export function actionDialog(model, entity, row, action, person = null) {
 
   return ask({
     title: `${action.title}: ${entity.mention(row)}`,
-    body: [inputs.length > 0 ? h("div", { class: "fields" }, inputs.map((input) => input.node)) : null, note?.node ?? null],
+    body,
     action: action.title,
     danger: action.style === "danger",
     work,

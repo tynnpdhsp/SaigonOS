@@ -1,0 +1,275 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+.sheet-area {
+  overflow-x: auto;
+}
+
+.sheet {
+  width: 210mm;
+  min-height: 297mm;
+  margin: 0 auto 20px;
+  padding: 20mm 15mm 20mm 30mm;
+  background: #ffffff;
+  box-shadow: var(--shadow);
+  color: #000000;
+  font: 14pt/1.35 "Times New Roman", "Liberation Serif", Tinos, serif;
+  text-wrap: wrap;
+}
+
+.sheet-wide {
+  width: 297mm;
+  min-height: 210mm;
+}
+
+.sheet p {
+  margin: 0;
+}
+
+.sheet-head {
+  display: grid;
+  grid-template-columns: 42fr 58fr;
+  text-align: center;
+}
+
+.sheet-head-alone {
+  display: block;
+}
+
+.sheet-over,
+.sheet-agency,
+.sheet-nation {
+  font-size: 12pt;
+}
+
+.sheet-agency,
+.sheet-nation,
+.sheet-motto {
+  font-weight: 700;
+}
+
+.sheet-over,
+.sheet-agency {
+  text-transform: uppercase;
+}
+
+.sheet-nation {
+  white-space: nowrap;
+}
+
+.sheet-motto,
+.sheet-number,
+.sheet-day {
+  font-size: 13pt;
+}
+
+.sheet-motto span {
+  display: inline-block;
+  padding-bottom: 1pt;
+  border-bottom: 0.75pt solid #000000;
+}
+
+.sheet-agency span,
+.sheet-ruled {
+  display: inline-block;
+}
+
+.sheet .sheet-aside {
+  font-weight: 400;
+}
+
+.sheet-agency span::after,
+.sheet-ruled::after {
+  display: block;
+  width: 40%;
+  margin: 2pt auto 0;
+  border-bottom: 0.75pt solid #000000;
+  content: "";
+}
+
+.sheet .sheet-number,
+.sheet .sheet-day {
+  margin-top: 6pt;
+}
+
+.sheet-day {
+  font-style: italic;
+}
+
+.sheet-head-alone .sheet-day {
+  text-align: right;
+}
+
+.sheet-title {
+  margin: 18pt 0 12pt;
+  font-weight: 700;
+  text-align: center;
+}
+
+.sheet .sheet-text p {
+  margin-bottom: 6pt;
+}
+
+.sheet-justify {
+  text-align: justify;
+}
+
+.sheet-justify p {
+  text-indent: 1cm;
+}
+
+.sheet-left {
+  text-align: left;
+}
+
+.sheet-center {
+  text-align: center;
+}
+
+.sheet-right {
+  text-align: right;
+}
+
+.sheet-bold {
+  font-weight: 700;
+}
+
+.sheet-italic {
+  font-style: italic;
+}
+
+.sheet-table {
+  width: calc(100% - 1px);
+  margin: 6pt 0 10pt;
+  border-collapse: collapse;
+  font-size: 13pt;
+}
+
+.sheet-fixed {
+  table-layout: fixed;
+}
+
+.sheet-table th,
+.sheet-table td,
+.sheet-table tbody tr:last-child > td {
+  padding: 3pt 5pt;
+  border: 0.75pt solid #000000;
+  background: none;
+  color: #000000;
+}
+
+.sheet-table th {
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+}
+
+.sheet-table td {
+  text-wrap: wrap;
+}
+
+.sheet-table td.sheet-left {
+  text-align: left;
+}
+
+.sheet-table td.sheet-center {
+  text-align: center;
+}
+
+.sheet-table td.sheet-right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sheet-table tr {
+  break-inside: avoid;
+}
+
+.sheet-signs {
+  display: flex;
+  margin-top: 14pt;
+  text-align: center;
+  break-inside: avoid;
+}
+
+.sheet-signs > div {
+  flex: 1 1 0;
+  padding: 0 4pt;
+}
+
+.sheet-receivers {
+  font-size: 11pt;
+  text-align: left;
+}
+
+.sheet-receivers p:first-child {
+  font-size: 12pt;
+  font-style: italic;
+  font-weight: 700;
+}
+
+.sheet-signer,
+.sheet-note {
+  font-size: 13pt;
+}
+
+.sheet-signer,
+.sheet-name {
+  font-weight: 700;
+}
+
+.sheet-note {
+  font-style: italic;
+}
+
+.sheet .sheet-name {
+  margin-top: 60pt;
+}
+
+@page {
+  margin: 20mm 15mm 20mm 30mm;
+  size: A4;
+}
+
+@page wide {
+  margin: 20mm 15mm 20mm 30mm;
+  size: A4 landscape;
+}
+
+@media print {
+  body {
+    background: #ffffff;
+  }
+
+  .sidebar,
+  .topbar,
+  .page-head,
+  .backdrop,
+  .content > :not(.sheet-area) {
+    display: none !important;
+  }
+
+  .layout,
+  .shell {
+    display: block;
+    min-height: 0;
+  }
+
+  .content {
+    padding: 0;
+  }
+
+  .sheet-area {
+    overflow: visible;
+  }
+
+  .sheet {
+    width: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .sheet-wide {
+    page: wide;
+  }
+}

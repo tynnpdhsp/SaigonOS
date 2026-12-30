@@ -28,6 +28,11 @@ LIST = "list"
 LINK = "link"
 FILE = "file"
 MOVING = ((DATE, TODAY), (DATETIME, NOW), (PERSON, ME), (PEOPLE, ME))
+PERIODS = (
+    TODAY,
+    *(f"{side}_{part}" for part in ("week", "month") for side in ("this", "last", "next")),
+    *(f"{side}_{part}" for part in ("quarter", "year") for side in ("this", "last")),
+)
 OPERATORS = ("=", "!=", "<", "<=", ">", ">=", "filled", "empty")
 ORDERED = (NUMBER, DATE, DATETIME, TIME)
 UNARY = ("filled", "empty")
@@ -37,6 +42,9 @@ Operator = Literal["=", "!=", "<", "<=", ">", ">=", "filled", "empty"]
 FieldPath = Annotated[
     str, Field(pattern=f"{SQL_NAME_PATTERN[:-1]}(?:\\.[a-z_][a-z0-9_]*)?$", max_length=60)
 ]
+
+
+Text = Annotated[str, Field(max_length=VALUE_LENGTH)]
 
 
 class Subject(NamedTuple):
@@ -62,11 +70,12 @@ class Condition(BaseModel):
         "=",
         description="Phép so sánh: =, !=, <, <=, >, >=, filled là có giá trị, empty là để trống.",
     )
-    value: StrictBool | int | float | Annotated[str, Field(max_length=VALUE_LENGTH)] | None = Field(
+    value: StrictBool | int | float | Text | list[Text] | None = Field(
         None,
         description=(
             "Giá trị để so sánh. Với ngày, today là ngày hiện tại. Với ngày giờ, now là "
-            "thời điểm hiện tại. Với người, me là người đang thao tác."
+            "thời điểm hiện tại. Với người, me là người đang thao tác. Với trường có các lựa chọn "
+            "và phép = hoặc !=, một mảng nghĩa là một trong các giá trị."
         ),
     )
     other: FieldPath | None = Field(
@@ -85,8 +94,13 @@ class Condition(BaseModel):
         return self
 
 
-def value_problem(condition: Condition, subject: Subject) -> str | None:
+def value_problem(condition: Condition, subject: Subject, periods: bool) -> str | None:
     value, kind = condition.value, subject.kind
+    if isinstance(value, list):
+        good = subject.choices and value and set(value) <= set(subject.choices)
+        return None if good and len(set(value)) == len(value) else "các lựa chọn của trường"
+    if periods and kind in (DATE, DATETIME) and (condition.op == "=" and value in PERIODS):
+        return None
     if kind == NUMBER:
         good = isinstance(value, int | float) and not isinstance(value, bool)
         return None if good else "một số"
@@ -112,7 +126,9 @@ def value_problem(condition: Condition, subject: Subject) -> str | None:
     return None
 
 
-def condition_problem(condition: Condition, subjects: Subjects) -> str | None:
+def condition_problem(
+    condition: Condition, subjects: Subjects, periods: bool = False
+) -> str | None:
     subject = subjects(condition.field)
     if subject is None:
         return f"Không có trường {condition.field} để xét điều kiện."
@@ -123,7 +139,7 @@ def condition_problem(condition: Condition, subjects: Subjects) -> str | None:
     if condition.other is None:
         if subject.kind in (LINK, FILE):
             return f"Trường {subject.title} chỉ xét được có giá trị hoặc để trống."
-        wanted = value_problem(condition, subject)
+        wanted = value_problem(condition, subject, periods)
         return wanted and f"Giá trị so sánh với trường {subject.title} phải là {wanted}."
     other = subjects(condition.other)
     if other is None:
@@ -152,6 +168,16 @@ def literal(condition: Condition, kind: str) -> str:
     return f"{text}::{SQL_TYPES[kind]}" if kind in SQL_TYPES else text
 
 
+def any_sql(first: str, condition: Condition, kind: str, unknown: bool) -> str:
+    values = f"ARRAY[{', '.join(quote(value) for value in condition.value or [])}]"
+    if kind == LIST:
+        found = f"coalesce({first} && {values}, false)"
+        return found if condition.op == "=" else f"NOT {found}"
+    if condition.op == "=":
+        return f"coalesce({first} = ANY ({values}), {'true' if unknown else 'false'})"
+    return f"coalesce({first} <> ALL ({values}), true)"
+
+
 def condition_sql(
     condition: Condition, subjects: Subjects, column: Callable[[str], str], unknown: bool
 ) -> str:
@@ -160,6 +186,8 @@ def condition_sql(
     first = column(condition.field)
     if condition.op in UNARY:
         return f"{first} IS {'NOT ' if condition.op == 'filled' else ''}NULL"
+    if isinstance(condition.value, list):
+        return any_sql(first, condition, kind, unknown)
     second = column(condition.other) if condition.other else literal(condition, kind)
     if kind in (LIST, PEOPLE):
         found = f"coalesce({second} = ANY ({first}), false)"

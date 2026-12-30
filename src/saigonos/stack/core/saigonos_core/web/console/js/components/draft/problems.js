@@ -12,6 +12,10 @@ export function problemList(editor, open) {
       editor.opened = place.field;
       editor.openedRule = place.rule;
       editor.openedStep = place.step ?? null;
+      editor.area = "table";
+    } else if (place.area) {
+      editor.area = place.area;
+      editor.openedStep = place.step ?? null;
     }
     open(place.tab);
   };

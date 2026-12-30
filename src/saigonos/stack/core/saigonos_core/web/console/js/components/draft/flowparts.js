@@ -2,6 +2,7 @@
 import { h, icon } from "../../../../shared/js/components/dom.js";
 import { labeled, selectInput, textInput, tick } from "../../../../shared/js/components/labeled.js";
 import { button } from "../../../../shared/js/components/link.js";
+import { forgetValue } from "../../model/follow.js";
 import { operandsOf } from "../../model/formula.js";
 import { deadlineText, doerChoices, doerFrom, doerText, dropAction, dropState, NOTES, retitleAction, retitleState, STYLES, tidyAction, tidyState, UNITS, valueOfDoer } from "../../model/flows.js";
 import { moved } from "../../model/manifest.js";
@@ -151,7 +152,10 @@ export function flowParts(editor, at, refresh, toggle) {
             : null,
           button("Xóa trạng thái", () => {
             editor.openedStep = null;
-            change((item, target) => dropState(target, item));
+            change((item, target, manifest) => {
+              dropState(target, item);
+              forgetValue(manifest, target, "state", item.name);
+            });
           }, { kind: "danger-line", symbol: "trash", disabled: flow.states.length <= 2 }),
         ),
       );
@@ -199,6 +203,12 @@ export function flowParts(editor, at, refresh, toggle) {
         tidyAction(item);
       });
     const flip = (key, name) => (checked) => put(key, checked ? [...(action[key] ?? []), name] : (action[key] ?? []).filter((item) => item !== name));
+    const need = (name) => (checked) =>
+      change((item) => {
+        item.fields = [...(item.fields ?? []).filter((other) => other !== name), ...(checked ? [name] : [])];
+        item.optional &&= item.optional.filter((other) => other !== name);
+        tidyAction(item);
+      });
     const askable = entity.fields.filter((field) => field.title && !isComputed(field));
     const states = flow.states.map((state) => ({ value: state.name, title: state.title || "Chưa đặt tên" }));
     const several = action.by.some((doer) => !doer.own);
@@ -230,8 +240,15 @@ export function flowParts(editor, at, refresh, toggle) {
             "div",
             { class: "field field-wide", "data-key": id("dien") },
             h("span", { class: "field-label" }, "Trường phải điền khi bấm"),
-            h("div", { class: "choices tight" }, askable.map((field) => pick(id(`dien-${field.name}`), field.title, action.fields?.includes(field.name) ?? false, flip("fields", field.name)))),
+            h("div", { class: "choices tight" }, askable.map((field) => pick(id(`dien-${field.name}`), field.title, action.fields?.includes(field.name) ?? false, need(field.name)))),
             under("fields") ? h("p", { class: "field-problem" }, under("fields")) : null,
+          ),
+          h(
+            "div",
+            { class: "field field-wide", "data-key": id("hoi-them") },
+            h("span", { class: "field-label" }, "Trường hỏi thêm khi bấm, để trống cũng được"),
+            h("div", { class: "choices tight" }, askable.filter((field) => !action.fields?.includes(field.name)).map((field) => pick(id(`hoi-${field.name}`), field.title, action.optional?.includes(field.name) ?? false, flip("optional", field.name)))),
+            under("optional") ? h("p", { class: "field-problem" }, under("optional")) : null,
           ),
           h(
             "div",

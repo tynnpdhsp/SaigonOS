@@ -5,7 +5,7 @@ import { button } from "../../../../shared/js/components/link.js";
 import { notice } from "../../../../shared/js/components/notice.js";
 import { panel } from "../../../../shared/js/components/panel.js";
 import { BASE } from "../../../../shared/js/utils/site.js";
-import { listTemplates, modelOf } from "../../services/drafts.js";
+import { listTemplates, logoOf, modelOf } from "../../services/drafts.js";
 import { rowsFromSheets } from "../../services/sheets.js";
 import { problemList } from "./problems.js";
 
@@ -16,6 +16,14 @@ const SCREENS = [
   { value: "wide", title: "Máy tính" },
   { value: "narrow", title: "Điện thoại" },
 ];
+
+// Vai trò xem được nhiều nhất trong các vai trò thấy màn hình cần mở
+function viewerOf(model, { table, roles = [] }) {
+  const entity = model.entities.find((item) => item.name === table);
+  const offered = model.roles.filter((role) => roles.length === 0 || roles.includes(role.name));
+  const scope = (role) => Math.max(0, ...(entity?.access ?? []).filter((rule) => rule.roles.includes(role.name) && rule.allow.includes("read")).map((rule) => (rule.own || rule.unit || rule.person ? 1 : 2)));
+  return offered.toSorted((one, two) => scope(two) - scope(one))[0];
+}
 
 export function previewView({ editor, signal, open }) {
   const node = h("div", {}, panel("Xem thử", h("p", { class: "muted" }, "Đang chuẩn bị màn hình…")));
@@ -30,8 +38,11 @@ export function previewView({ editor, signal, open }) {
     const template = editor.template && (await listTemplates(signal)).find((item) => item.name === editor.template);
     const sheets = await rowsFromSheets(editor, signal, SHOWN);
     const samples = { ...template?.samples, ...Object.fromEntries(sheets.map(({ name, rows }) => [name, rows])) };
-    let role = model.roles[0];
+    const logo = model.logo && (await logoOf(editor.id, model.logo, signal));
+    let role = editor.visit ? (viewerOf(model, editor.visit) ?? model.roles[0]) : model.roles[0];
     let person = null;
+    const { visit } = editor;
+    editor.visit = null;
     const people = h("select", { id: PERSON, class: "input", "aria-label": "Người xem", onchange: ({ target }) => reload(target.value) });
     const frame = h("iframe", { class: "preview", src: `${BASE}xem-thu/`, title: "Màn hình của ứng dụng" });
 
@@ -40,7 +51,7 @@ export function previewView({ editor, signal, open }) {
         return;
       }
       if (data.ready) {
-        frame.contentWindow.postMessage({ model, role, person, tables: editor.tables, samples }, location.origin);
+        frame.contentWindow.postMessage({ model, role, person, tables: editor.tables, samples, logo, visit }, location.origin);
       } else if (data.people) {
         people.replaceChildren(...data.people.map((item) => h("option", { value: item.id, selected: item.id === data.person }, `${item.name}, ${item.unit}`)));
       } else if (data.tables) {

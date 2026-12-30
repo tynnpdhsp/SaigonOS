@@ -72,6 +72,7 @@ Dòng mới ở trạng thái đầu tiên của `states`. Mỗi quy trình có 
 | `by` | Những người được bấm |
 | `when` | Các [điều kiện](entity-logic.md#điều-kiện) mà dòng phải đạt thì mới bấm được |
 | `fields` | Các trường phải điền khi bấm |
+| `optional` | Các trường được hỏi thêm khi bấm, để trống cũng được |
 | `note` | Ý kiến của người bấm: `none` là không hỏi, `optional` là không bắt buộc, `required` là bắt buộc. Mặc định là `optional` |
 | `votes` | Số người phải cùng bấm thì dòng mới chuyển trạng thái, từ 2 đến 20. Giá trị `all` là mọi người trong `by` |
 | `side` | Hành động phụ như Thu hồi, Hủy, Mở lại. Dòng không được tính là đang chờ người có nút này |

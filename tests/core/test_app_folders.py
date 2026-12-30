@@ -69,6 +69,17 @@ def test_only_manifest_and_declared_folders_are_put_in_place(tmp_path, apps):
     ]
 
 
+@pytest.mark.parametrize("logo", ["anh/logo.png", "data/logo.png"], ids=["rieng", "trong-data"])
+def test_logo_goes_with_the_app(tmp_path, apps, logo):
+    folder = source(tmp_path, "mot")
+    (folder / logo).parent.mkdir(exist_ok=True)
+    (folder / logo).write_bytes(b"\x89PNG")
+
+    put_in_place(folder, apps, APP.model_copy(update={"logo": logo}))
+
+    assert (apps / "don-tu" / logo).read_bytes() == b"\x89PNG"
+
+
 def test_old_version_comes_back_after_failure(tmp_path, apps):
     put_in_place(source(tmp_path, "mot"), apps, APP)
     restore_old(apps, "don-tu")

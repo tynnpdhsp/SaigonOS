@@ -8,7 +8,14 @@ import pytest
 from click.testing import CliRunner
 
 from saigonos.cli import main
-from saigonos.home import BYTECODE_FOLDER, GLOB_SPECIALS, SECRET_KEYS, copy_tree, origin_pattern
+from saigonos.home import (
+    BYTECODE_FOLDER,
+    GLOB_SPECIALS,
+    SECRET_KEYS,
+    SHIPPED_FILE,
+    copy_tree,
+    origin_pattern,
+)
 
 STACK = files("saigonos").joinpath("stack")
 SETTING_KEYS = [
@@ -191,6 +198,47 @@ def test_init_again_keeps_env_and_restores_stack_files(home):
     assert (home / "compose.yaml").read_bytes() == STACK.joinpath("compose.yaml").read_bytes()
     assert extra_route.exists()
     assert "Các mật khẩu trong file .env được giữ nguyên." in result.output
+
+
+def test_init_removes_files_dropped_by_new_version_and_keeps_files_of_others(home):
+    init("--home", home)
+    record = home / SHIPPED_FILE
+    gone = ["config/loki/old/rules.yaml", "core/saigonos_core/web/console/js/old.js"]
+    for name in [*gone, "config/apisix/routes/extra.json"]:
+        (home / name).parent.mkdir(exist_ok=True)
+        (home / name).write_text("", encoding="utf-8")
+    outside = home.parent / "outside.txt"
+    outside.write_text("", encoding="utf-8")
+    lost = "config/loki/never-there.yaml"
+    listed = [*record.read_text(encoding="utf-8").splitlines(), *gone, "../outside.txt", lost]
+    record.write_text("\n".join(listed) + "\n", encoding="utf-8")
+
+    result = init("--home", home)
+
+    assert result.exit_code == 0
+    assert [name for name in gone if (home / name).exists()] == []
+    assert not (home / "config" / "loki" / "old").exists()
+    assert (home / "config" / "loki" / "config.yaml").is_file()
+    assert (home / "config" / "apisix" / "routes" / "extra.json").is_file()
+    assert outside.is_file()
+    assert record.read_text(encoding="utf-8").splitlines() == sorted(dict(stack_files()))
+
+
+def test_init_over_version_without_list_removes_only_old_code_of_core(home):
+    init("--home", home)
+    (home / SHIPPED_FILE).unlink()
+    old = home / "core" / "saigonos_core" / "old" / "gone.py"
+    old.parent.mkdir()
+    old.write_text("", encoding="utf-8")
+    extra = home / "config" / "extra.yaml"
+    extra.write_text("", encoding="utf-8")
+
+    result = init("--home", home)
+
+    assert result.exit_code == 0
+    assert not old.parent.exists()
+    assert extra.is_file()
+    assert (home / "core" / "saigonos_core" / "main.py").is_file()
 
 
 def test_init_fills_only_missing_and_empty_values(home):

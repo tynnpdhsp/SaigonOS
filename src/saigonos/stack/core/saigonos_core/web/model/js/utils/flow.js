@@ -28,7 +28,7 @@ export class Flow {
 
   // Hành động mà người tạo thường chọn ngay sau khi lưu, ví dụ Gửi duyệt
   sending(state) {
-    return this.actions.find((action) => action.from.includes(state) && !action.side && action.fields.length === 0 && action.note !== "required" && action.by.some((doer) => doer.own));
+    return this.actions.find((action) => action.from.includes(state) && !action.side && action.fields.length + action.optional.length === 0 && action.note !== "required" && action.by.some((doer) => doer.own));
   }
 
   // Các trạng thái đã qua, trạng thái hiện tại rồi tới đường đi thường gặp cho tới lúc kết thúc

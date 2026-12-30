@@ -32,7 +32,7 @@ from saigonos_core.entities import (
     ENTITY_RULES,
     Entity,
 )
-from saigonos_core.entity_checks import entity_errors
+from saigonos_core.entity_checks import entity_errors, home_errors, menu_errors
 from saigonos_core.patterns import (
     NAME_PATTERN,
     SQL_NAME_PATTERN,
@@ -40,6 +40,14 @@ from saigonos_core.patterns import (
     TITLE_LENGTH,
     RoleName,
 )
+from saigonos_core.screen_rules import (
+    COLOR_LITERAL,
+    HOME_LITERALS,
+    HOME_RULES,
+    MENU_LITERALS,
+    MENU_RULES,
+)
+from saigonos_core.screens import BLOCKS, COLORS, MENU, AppColor, Block, MenuItem
 from saigonos_core.starting import starts_in
 
 MANIFEST = "saigonos-app.json"
@@ -74,6 +82,7 @@ RESERVED_NAMES = frozenset(
         "main",
         "memory",
         "operaton",
+        "portal",
         "postgres",
         "public",
         "realm-management",
@@ -159,6 +168,8 @@ CALLS_PER_MINUTE = 20
 MOST_CALLS_PER_MINUTE = 600
 SEGMENT = "[A-Za-z0-9_-][A-Za-z0-9_.-]*"
 FOLDER_PATTERN = f"^{SEGMENT}(?:/{SEGMENT})*/?$"
+LOGO_PATTERN = f"^{SEGMENT}(?:/{SEGMENT})*\\.(?:png|jpg|jpeg|webp|svg)$"
+LOGO_SIZE = 200 * 1024
 REQUIRED_FILES = {
     "database": ("*.sql", "không có file .sql nào"),
     "processes": ("*.bpmn", "không có file .bpmn nào"),
@@ -245,7 +256,18 @@ RULES = {
         "không dấu, chữ số, dấu chấm, dấu gạch ngang, dấu gạch dưới, dấu / và dấu *. "
         "Ví dụ: /chat/completions hoặc /models/**."
     ),
+    ("logo",): (
+        "Logo là một file .png, .jpg, .webp hoặc .svg trong thư mục ứng dụng. Ví dụ: logo.png."
+    ),
+    **{("home", *place): rule for place, rule in HOME_RULES.items()},
+    **{("menu", *place): rule for place, rule in MENU_RULES.items()},
     **ENTITY_RULES,
+}
+LITERALS = {
+    ("color",): COLOR_LITERAL,
+    **{("home", *place): text for place, text in HOME_LITERALS.items()},
+    **{("menu", *place): text for place, text in MENU_LITERALS.items()},
+    **ENTITY_LITERALS,
 }
 MESSAGES = {
     "missing": "Thiếu trường bắt buộc.",
@@ -303,6 +325,7 @@ JSON_MESSAGES = {
 }
 
 Folder = Annotated[str, Field(pattern=FOLDER_PATTERN, max_length=FOLDER_LENGTH)]
+Logo = Annotated[str, Field(pattern=LOGO_PATTERN, max_length=FOLDER_LENGTH)]
 AccessPath = Annotated[str, Field(pattern=ACCESS_PATH_PATTERN, max_length=ACCESS_PATH_LENGTH)]
 Method = Literal["GET", "POST", "PATCH", "PUT", "DELETE"]
 ColumnName = Annotated[str, Field(pattern=SQL_NAME_PATTERN, max_length=COLUMN_LENGTH)]
@@ -688,6 +711,7 @@ class ExternalService(BaseModel):
 
 
 FOLDER = TypeAdapter(Folder)
+LOGO = TypeAdapter(Logo)
 ROLE_NAME = TypeAdapter(RoleName)
 
 
@@ -767,6 +791,31 @@ class Manifest(BaseModel):
             "Mô hình dữ liệu của ứng dụng. Khi cài đặt, lõi tạo bảng, Row-Level Security và API "
             "cho mỗi thực thể. Ứng dụng không có thư mục ui thì lõi phục vụ màn hình danh sách "
             "và nhập liệu sinh từ mô hình."
+        ),
+    )
+    home: list[Block] = Field(
+        default_factory=list,
+        max_length=BLOCKS,
+        description=(
+            "Trang chủ của ứng dụng sinh từ entities, gồm các khối số liệu, biểu đồ, danh sách "
+            "ngắn và đoạn chữ. Số liệu được tính theo quyền của người xem."
+        ),
+    )
+    menu: list[MenuItem] = Field(
+        default_factory=list,
+        max_length=MENU,
+        description=(
+            "Các mục của menu, theo thứ tự. Không khai thì menu gồm trang chủ và mọi thực thể."
+        ),
+    )
+    color: AppColor = Field(
+        "green",
+        description="Màu chính của ứng dụng sinh từ entities: " + ", ".join(COLORS) + ".",
+    )
+    logo: Logo | None = Field(
+        None,
+        description=(
+            "File logo hiện trên menu, tính từ thư mục ứng dụng, tối đa 200 KB. Ví dụ: logo.png."
         ),
     )
     database: Folder | None = Field(
@@ -916,6 +965,26 @@ class Manifest(BaseModel):
             raise ValidationError.from_exception_data("entities", errors)
         return entities
 
+    @field_validator("home")
+    @classmethod
+    def home_uses_entities_of_app(cls, home: list[Block], info: ValidationInfo) -> list[Block]:
+        entities, roles = info.data.get("entities"), info.data.get("roles")
+        if entities is not None and roles is not None:
+            errors = home_errors(home, entities, {role.name for role in roles})
+            if errors:
+                raise ValidationError.from_exception_data("home", errors)
+        return home
+
+    @field_validator("menu")
+    @classmethod
+    def menu_opens_pages_of_app(cls, menu: list[MenuItem], info: ValidationInfo) -> list[MenuItem]:
+        entities, home = info.data.get("entities"), info.data.get("home")
+        if entities is not None:
+            errors = menu_errors(menu, entities, home != [])
+            if errors:
+                raise ValidationError.from_exception_data("menu", errors)
+        return menu
+
     @field_validator("search")
     @classmethod
     def search_tables_are_unique(cls, search: list[SearchTable]) -> list[SearchTable]:
@@ -1026,8 +1095,8 @@ def message(error: Any) -> str:
     path = tuple(part for part in without_rule_kind(error["loc"]) if isinstance(part, str))
     if kind == "string_pattern_mismatch":
         return RULES[path]
-    if kind == "literal_error" and path in ENTITY_LITERALS:
-        return ENTITY_LITERALS[path]
+    if kind == "literal_error" and path in LITERALS:
+        return LITERALS[path]
     return MESSAGES.get(kind, "Giá trị không hợp lệ.").format(**error.get("ctx", {}))
 
 
@@ -1075,6 +1144,15 @@ def read_manifest(folder: Path) -> tuple[Any, Problem | None]:
 def scan(path: Path | str) -> list[os.DirEntry[str]]:
     with os.scandir(path) as found:
         return sorted(found, key=lambda entry: entry.name)
+
+
+def logo_problem(root: Path, logo: str) -> str | None:
+    path = root / logo
+    if path.is_symlink() or not path.is_file() or not os.access(path, os.R_OK):
+        return f'Không tìm thấy file "{logo}".'
+    if path.stat().st_size > LOGO_SIZE:
+        return f'File "{logo}" lớn hơn {LOGO_SIZE // 1024} KB.'
+    return None
 
 
 def content_problems(relative: PurePosixPath, entries: list[os.DirEntry[str]]) -> list[str]:
@@ -1147,6 +1225,10 @@ def check_app(folder: Path) -> Checked:
         if value is not None:
             folders[field] = PurePosixPath(value.rstrip("/"))
             problems += [Problem(field, text) for text in folder_problems(folder, field, value)]
+    logo = valid(LOGO, data.get("logo"))
+    problem_of_logo = logo and logo_problem(folder, logo)
+    if problem_of_logo:
+        problems.append(Problem("logo", problem_of_logo))
     for (first, first_path), (second, second_path) in combinations(folders.items(), 2):
         if overlap(first_path, second_path):
             text = f"Thư mục của {first} và {second} trùng nhau hoặc nằm trong nhau."

@@ -1,6 +1,6 @@
 {
   "title": "Dự án và công việc",
-  "description": "Mỗi dự án có danh sách công việc với trạng thái, mức ưu tiên và hạn hoàn thành.",
+  "description": "Giao việc theo dự án, theo dõi trên bảng Kanban và lịch. Người làm được nhắc trước hạn một ngày.",
   "manifest": {
     "name": "cong-viec",
     "title": "Dự án và công việc",
@@ -31,6 +31,12 @@
             "type": "reference",
             "entity": "du_an",
             "required": true
+          },
+          {
+            "name": "nguoi_lam",
+            "title": "Người làm",
+            "type": "person",
+            "default": "me"
           },
           {
             "name": "trang_thai",
@@ -92,6 +98,12 @@
             "name": "mo_ta",
             "title": "Mô tả",
             "type": "long_text"
+          },
+          {
+            "name": "tai_lieu",
+            "title": "Tài liệu",
+            "type": "file",
+            "many": true
           }
         ],
         "access": [
@@ -124,6 +136,227 @@
               "delete"
             ],
             "own": true
+          },
+          {
+            "roles": [
+              "cong-viec.thanh-vien"
+            ],
+            "allow": [
+              "update"
+            ],
+            "person": "nguoi_lam"
+          }
+        ],
+        "comments": true,
+        "automations": [
+          {
+            "name": "bao_khi_giao_viec",
+            "title": "Báo khi giao việc",
+            "on": {
+              "event": "create"
+            },
+            "when": [
+              {
+                "field": "nguoi_lam",
+                "op": "filled"
+              }
+            ],
+            "do": [
+              {
+                "kind": "notify",
+                "to": [
+                  {
+                    "person": "nguoi_lam"
+                  }
+                ],
+                "title": "Bạn được giao việc {ten}",
+                "body": "Dự án {du_an}, hạn {han}."
+              }
+            ]
+          },
+          {
+            "name": "bao_khi_doi_nguoi_lam",
+            "title": "Báo khi đổi người làm",
+            "on": {
+              "event": "change",
+              "fields": [
+                "nguoi_lam"
+              ]
+            },
+            "when": [
+              {
+                "field": "nguoi_lam",
+                "op": "filled"
+              }
+            ],
+            "do": [
+              {
+                "kind": "notify",
+                "to": [
+                  {
+                    "person": "nguoi_lam"
+                  }
+                ],
+                "title": "Bạn được giao việc {ten}",
+                "body": "Dự án {du_an}, hạn {han}."
+              }
+            ]
+          },
+          {
+            "name": "nhac_truoc_han_mot_ngay",
+            "title": "Nhắc trước hạn một ngày",
+            "on": {
+              "event": "day",
+              "field": "han",
+              "days": -1,
+              "at": "08:00"
+            },
+            "when": [
+              {
+                "field": "trang_thai",
+                "op": "!=",
+                "value": "xong"
+              }
+            ],
+            "do": [
+              {
+                "kind": "notify",
+                "to": [
+                  {
+                    "person": "nguoi_lam"
+                  }
+                ],
+                "title": "Mai là hạn của việc {ten}",
+                "body": "Dự án {du_an}, đang {trang_thai}."
+              }
+            ]
+          }
+        ],
+        "views": [
+          {
+            "name": "viec_cua_toi",
+            "title": "Việc của tôi",
+            "columns": [
+              "du_an",
+              "trang_thai",
+              "uu_tien",
+              "han"
+            ],
+            "where": [
+              {
+                "field": "nguoi_lam",
+                "value": "me"
+              },
+              {
+                "field": "trang_thai",
+                "op": "!=",
+                "value": "xong"
+              }
+            ],
+            "sort": [
+              {
+                "field": "han"
+              }
+            ],
+            "edit": true
+          },
+          {
+            "name": "bang_cong_viec",
+            "title": "Bảng công việc",
+            "kind": "board",
+            "columns": [
+              "du_an",
+              "nguoi_lam",
+              "han",
+              "uu_tien"
+            ],
+            "by": {
+              "field": "trang_thai"
+            },
+            "sort": [
+              {
+                "field": "han"
+              }
+            ]
+          },
+          {
+            "name": "lich_han",
+            "title": "Lịch hạn",
+            "kind": "calendar",
+            "columns": [
+              "nguoi_lam"
+            ],
+            "where": [
+              {
+                "field": "trang_thai",
+                "op": "!=",
+                "value": "xong"
+              }
+            ],
+            "by": {
+              "field": "uu_tien"
+            },
+            "date": "han"
+          },
+          {
+            "name": "theo_du_an",
+            "title": "Theo dự án",
+            "columns": [
+              "nguoi_lam",
+              "trang_thai",
+              "uu_tien",
+              "han"
+            ],
+            "by": {
+              "field": "du_an"
+            },
+            "sort": [
+              {
+                "field": "han"
+              }
+            ]
+          },
+          {
+            "name": "qua_han",
+            "title": "Quá hạn",
+            "columns": [
+              "du_an",
+              "nguoi_lam",
+              "trang_thai",
+              "han"
+            ],
+            "where": [
+              {
+                "field": "han",
+                "op": "<",
+                "value": "today"
+              },
+              {
+                "field": "trang_thai",
+                "op": "!=",
+                "value": "xong"
+              }
+            ],
+            "sort": [
+              {
+                "field": "han"
+              }
+            ]
+          },
+          {
+            "name": "viec_theo_nguoi",
+            "title": "Việc theo người",
+            "kind": "report",
+            "roles": [
+              "cong-viec.quan-ly"
+            ],
+            "by": {
+              "field": "nguoi_lam"
+            },
+            "split": {
+              "field": "trang_thai"
+            },
+            "date": "han"
           }
         ]
       },
@@ -137,6 +370,13 @@
             "title": "Tên dự án",
             "required": true,
             "unique": true
+          },
+          {
+            "name": "phu_trach",
+            "title": "Người phụ trách",
+            "type": "person",
+            "role": "cong-viec.quan-ly",
+            "default": "me"
           },
           {
             "name": "bat_dau",
@@ -159,6 +399,40 @@
             "name": "muc_tieu",
             "title": "Mục tiêu",
             "type": "long_text"
+          },
+          {
+            "name": "so_viec",
+            "title": "Số việc",
+            "type": "rollup",
+            "rollup": {
+              "table": "cong_viec",
+              "link": "du_an",
+              "take": "count"
+            }
+          },
+          {
+            "name": "da_xong",
+            "title": "Đã xong",
+            "type": "rollup",
+            "rollup": {
+              "table": "cong_viec",
+              "link": "du_an",
+              "take": "count",
+              "where": [
+                {
+                  "field": "trang_thai",
+                  "value": "xong"
+                }
+              ]
+            }
+          },
+          {
+            "name": "tien_do",
+            "title": "Tiến độ",
+            "type": "formula",
+            "unit": "%",
+            "decimals": 0,
+            "formula": "IF(so_viec = 0, 0, da_xong / so_viec * 100)"
           }
         ],
         "access": [
@@ -181,30 +455,215 @@
               "read"
             ]
           }
+        ],
+        "views": [
+          {
+            "name": "danh_sach_du_an",
+            "title": "Danh sách dự án",
+            "columns": [
+              "tien_do",
+              "da_xong",
+              "so_viec",
+              "phu_trach",
+              "ket_thuc",
+              "dang_mo"
+            ],
+            "sort": [
+              {
+                "field": "ket_thuc"
+              }
+            ]
+          },
+          {
+            "name": "dang_thuc_hien",
+            "title": "Đang thực hiện",
+            "columns": [
+              "tien_do",
+              "phu_trach",
+              "ket_thuc"
+            ],
+            "where": [
+              {
+                "field": "dang_mo",
+                "value": true
+              }
+            ],
+            "sort": [
+              {
+                "field": "ket_thuc"
+              }
+            ]
+          }
+        ],
+        "tabs": [
+          {
+            "title": "Thông tin",
+            "parts": [
+              "fields"
+            ]
+          },
+          {
+            "title": "Công việc",
+            "parts": [
+              "links"
+            ]
+          },
+          {
+            "title": "Lịch sử",
+            "parts": [
+              "history"
+            ]
+          }
         ]
       }
-    ]
+    ],
+    "home": [
+      {
+        "kind": "number",
+        "title": "Việc của tôi chưa xong",
+        "table": "cong_viec",
+        "view": "viec_cua_toi",
+        "where": [
+          {
+            "field": "nguoi_lam",
+            "value": "me"
+          },
+          {
+            "field": "trang_thai",
+            "op": "!=",
+            "value": "xong"
+          }
+        ]
+      },
+      {
+        "kind": "number",
+        "title": "Đến hạn tuần này",
+        "table": "cong_viec",
+        "view": "lich_han",
+        "where": [
+          {
+            "field": "han",
+            "value": "this_week"
+          },
+          {
+            "field": "trang_thai",
+            "op": "!=",
+            "value": "xong"
+          }
+        ]
+      },
+      {
+        "kind": "number",
+        "title": "Việc quá hạn",
+        "table": "cong_viec",
+        "view": "qua_han",
+        "where": [
+          {
+            "field": "han",
+            "op": "<",
+            "value": "today"
+          },
+          {
+            "field": "trang_thai",
+            "op": "!=",
+            "value": "xong"
+          }
+        ]
+      },
+      {
+        "kind": "chart",
+        "title": "Việc theo dự án",
+        "table": "cong_viec",
+        "by": {
+          "field": "du_an"
+        },
+        "split": {
+          "field": "trang_thai"
+        }
+      },
+      {
+        "kind": "chart",
+        "title": "Việc theo trạng thái",
+        "table": "cong_viec",
+        "by": {
+          "field": "trang_thai"
+        },
+        "chart": "pie"
+      },
+      {
+        "kind": "list",
+        "title": "Việc của tôi",
+        "table": "cong_viec",
+        "view": "viec_cua_toi"
+      },
+      {
+        "kind": "list",
+        "title": "Dự án đang thực hiện",
+        "table": "du_an",
+        "view": "dang_thuc_hien"
+      }
+    ],
+    "menu": [
+      {
+        "show": "home"
+      },
+      {
+        "table": "cong_viec",
+        "view": "viec_cua_toi",
+        "icon": "check",
+        "group": "Công việc"
+      },
+      {
+        "table": "cong_viec",
+        "view": "bang_cong_viec"
+      },
+      {
+        "table": "cong_viec",
+        "view": "lich_han",
+        "icon": "calendar"
+      },
+      {
+        "table": "du_an",
+        "icon": "folder",
+        "group": "Dự án"
+      },
+      {
+        "table": "cong_viec",
+        "view": "theo_du_an",
+        "icon": "file"
+      },
+      {
+        "table": "cong_viec",
+        "view": "viec_theo_nguoi",
+        "icon": "chart",
+        "group": "Quản lý"
+      }
+    ],
+    "color": "gray"
   },
   "samples": {
     "du_an": [
       {
         "ten": "Số hóa hồ sơ lưu trữ",
-        "bat_dau": "2026-10-01",
-        "ket_thuc": "2027-03-31",
+        "phu_trach": "nguoi-1",
+        "bat_dau": "-60",
+        "ket_thuc": "+60",
         "dang_mo": true,
         "muc_tieu": "Chuyển hồ sơ giấy của các năm trước thành file có tìm kiếm."
       },
       {
         "ten": "Đào tạo kỹ năng số",
-        "bat_dau": "2026-11-10",
-        "ket_thuc": "2027-01-20",
+        "phu_trach": "nguoi-3",
+        "bat_dau": "-35",
+        "ket_thuc": "+15",
         "dang_mo": true,
         "muc_tieu": "Mỗi phòng có ít nhất hai người dùng thành thạo phần mềm mới."
       },
       {
         "ten": "Sắp xếp lại kho vật tư",
-        "bat_dau": "2026-08-05",
-        "ket_thuc": "2026-11-30",
+        "phu_trach": "nguoi-1",
+        "bat_dau": "-100",
+        "ket_thuc": "-20",
         "dang_mo": false,
         "muc_tieu": "Kiểm kê, dán mã và lập danh sách vật tư."
       }
@@ -213,61 +672,101 @@
       {
         "ten": "Lập danh sách hồ sơ cần số hóa",
         "du_an": 1,
+        "nguoi_lam": "nguoi-1",
         "trang_thai": "xong",
         "uu_tien": "cao",
-        "han": "2026-10-15"
+        "han": "-50"
       },
       {
         "ten": "Quét hồ sơ năm 2024",
         "du_an": 1,
+        "nguoi_lam": "nguoi-2",
         "trang_thai": "dang_lam",
         "uu_tien": "cao",
-        "han": "2027-01-15",
+        "han": "+3",
         "mo_ta": "Ưu tiên hồ sơ nhân sự và tài chính."
       },
       {
         "ten": "Đặt tên file theo quy tắc chung",
         "du_an": 1,
+        "nguoi_lam": "nguoi-4",
         "trang_thai": "dang_lam",
         "uu_tien": "vua",
-        "han": "2027-01-20"
+        "han": "-2"
       },
       {
         "ten": "Kiểm tra chất lượng bản quét",
         "du_an": 1,
+        "nguoi_lam": "nguoi-1",
         "trang_thai": "chua_lam",
         "uu_tien": "vua",
-        "han": "2027-02-10",
+        "han": "+12",
         "mo_ta": "Kiểm tra ngẫu nhiên một phần mười số trang."
+      },
+      {
+        "ten": "Nhập thông tin mô tả hồ sơ",
+        "du_an": 1,
+        "nguoi_lam": "nguoi-6",
+        "trang_thai": "chua_lam",
+        "uu_tien": "vua",
+        "han": "+18"
       },
       {
         "ten": "Soạn tài liệu buổi học đầu tiên",
         "du_an": 2,
+        "nguoi_lam": "nguoi-2",
         "trang_thai": "xong",
         "uu_tien": "vua",
-        "han": "2026-11-20"
+        "han": "-20"
       },
       {
         "ten": "Chốt lịch học với các phòng",
         "du_an": 2,
+        "nguoi_lam": "nguoi-1",
         "trang_thai": "cho_y_kien",
         "uu_tien": "cao",
-        "han": "2027-01-05",
+        "han": "+1",
         "mo_ta": "Phòng Kế toán xin dời sang tuần sau."
       },
       {
         "ten": "Chuẩn bị phòng máy",
         "du_an": 2,
+        "nguoi_lam": "nguoi-4",
         "trang_thai": "chua_lam",
         "uu_tien": "thap",
-        "han": "2027-01-08"
+        "han": "+4"
+      },
+      {
+        "ten": "Gửi thư mời tới từng phòng",
+        "du_an": 2,
+        "nguoi_lam": "nguoi-1",
+        "trang_thai": "dang_lam",
+        "uu_tien": "cao",
+        "han": "0"
+      },
+      {
+        "ten": "Tổng hợp phiếu đăng ký",
+        "du_an": 2,
+        "nguoi_lam": "nguoi-2",
+        "trang_thai": "cho_y_kien",
+        "uu_tien": "vua",
+        "han": "-1"
       },
       {
         "ten": "Kiểm kê vật tư còn dùng được",
         "du_an": 3,
+        "nguoi_lam": "nguoi-6",
         "trang_thai": "xong",
         "uu_tien": "vua",
-        "han": "2026-09-30"
+        "han": "-60"
+      },
+      {
+        "ten": "Dán mã cho từng kệ",
+        "du_an": 3,
+        "nguoi_lam": "nguoi-4",
+        "trang_thai": "xong",
+        "uu_tien": "thap",
+        "han": "-30"
       }
     ]
   }

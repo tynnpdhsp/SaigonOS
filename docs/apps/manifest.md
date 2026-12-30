@@ -31,6 +31,10 @@ Ví dụ bản khai báo của một ứng dụng đặt phòng máy có hai rol
 | `version` | Có | Phiên bản của ứng dụng theo [Semantic Versioning](https://semver.org/lang/vi/), ví dụ `1.2.0` |
 | `roles` | Có | Danh sách realm role của ứng dụng, có ít nhất một role. Mỗi role gồm tên `name` và mô tả `description` |
 | `entities` | Không | Mô hình dữ liệu của ứng dụng, tối đa 40 thực thể. Lõi sinh bảng, API và màn hình từ mô hình này, như ở trang [Sinh ứng dụng từ mô hình dữ liệu](entities.md) |
+| `home` | Không | Các khối của trang chủ, tối đa 20 khối, như ở trang [Màn hình, trang chủ và mẫu in](entity-screens.md#trang-chủ) |
+| `menu` | Không | Các mục của [menu](entity-screens.md#menu-màu-và-logo), tối đa 60 mục |
+| `color` | Không | [Màu chính](entity-screens.md#menu-màu-và-logo) của các màn hình sinh từ mô hình, mặc định là `green` |
+| `logo` | Không | File [logo](entity-screens.md#menu-màu-và-logo) hiện trên menu, tối đa 200 KB |
 | `database` | Không | Thư mục chứa file SQL, có ít nhất một file `.sql`, như ở trang [Dữ liệu và API](database.md) |
 | `processes` | Không | Thư mục chứa file BPMN, có ít nhất một file `.bpmn`, như ở trang [Quy trình](workflow.md) |
 | `ui` | Không | Thư mục chứa giao diện, có file `index.html`, như ở trang [Giao diện](ui.md) |
@@ -44,7 +48,7 @@ Ví dụ bản khai báo của một ứng dụng đặt phòng máy có hai rol
 Bản khai báo tuân theo các quy tắc sau:
 
 - Tên ứng dụng gồm các cụm chữ thường không dấu và chữ số, nối với nhau bằng một dấu gạch ngang. Tên bắt đầu bằng chữ cái và dài tối đa 32 ký tự. Ví dụ: `phong-may`, `don-tu-2`.
-- Tên ứng dụng không bắt đầu bằng `pg-` và không trùng các tên mà lõi đã dùng cho schema, role của cơ sở dữ liệu, client của Keycloak, đường dẫn của API Gateway và catalog, schema của DuckDB khi đọc hồ dữ liệu. Các tên đó gồm `account`, `account-console`, `admin-cli`, `anon`, `api`, `apps`, `auth`, `auth-admin`, `authenticated`, `authenticator`, `broker`, `centrifugo`, `console`, `core`, `core-service`, `default-app`, `grafana`, `information-schema`, `keycloak`, `lake`, `main`, `memory`, `operaton`, `postgres`, `public`, `realm-management`, `realtime`, `saigonos`, `security-admin-console`, `snapshots`, `system`, `temp` và `workflow`.
+- Tên ứng dụng không bắt đầu bằng `pg-` và không trùng các tên mà lõi đã dùng cho schema, role của cơ sở dữ liệu, client của Keycloak, đường dẫn của API Gateway và catalog, schema của DuckDB khi đọc hồ dữ liệu. Các tên đó gồm `account`, `account-console`, `admin-cli`, `anon`, `api`, `apps`, `auth`, `auth-admin`, `authenticated`, `authenticator`, `broker`, `centrifugo`, `console`, `core`, `core-service`, `default-app`, `grafana`, `information-schema`, `keycloak`, `lake`, `main`, `memory`, `operaton`, `portal`, `postgres`, `public`, `realm-management`, `realtime`, `saigonos`, `security-admin-console`, `snapshots`, `system`, `temp` và `workflow`.
 - Tên role có dạng `<tên ứng dụng>.<vai trò>`, ví dụ `phong-may.phu-trach`. Vai trò viết theo quy tắc của tên ứng dụng. Tên role dài tối đa 64 ký tự và không được khai báo hai lần.
 - Tên hiển thị dài tối đa 100 ký tự, mô tả của role dài tối đa 255 ký tự. Hai giá trị này không được để trống, không có khoảng trắng ở đầu hoặc cuối và không chứa ký tự điều khiển.
 - Đường dẫn của thư mục tính từ thư mục ứng dụng, ví dụ `ui` hoặc `web/dist`, và không trỏ ra ngoài thư mục ứng dụng. Các thư mục không trùng nhau và không nằm trong nhau.

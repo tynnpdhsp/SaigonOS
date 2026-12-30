@@ -52,7 +52,7 @@ Mỗi thực thể là một bảng trong schema của ứng dụng. Ví dụ sa
 |---|---|---|
 | `name` | Có | Tên bảng, gồm chữ thường không dấu, chữ số và dấu gạch dưới, dài tối đa 28 ký tự |
 | `title` | Có | Tên hiện trên menu và màn hình |
-| `label` | Không | Trường dùng làm tên của mỗi dòng, ví dụ khi thực thể khác trỏ tới dòng đó. Trường này có kiểu `text`, `long_text` hoặc `code`. Mặc định là trường `text` đầu tiên |
+| `label` | Không | Trường dùng làm tên của mỗi dòng, ví dụ khi thực thể khác trỏ tới dòng đó. Trường này có kiểu `text`, `long_text`, `code` hoặc `formula` cho ra chữ. Mặc định là trường `text` đầu tiên |
 | `fields` | Có | Các trường của thực thể, tối đa 60 trường |
 | `access` | Có | Quyền của các role, như ở mục [Quyền](#quyền). Bảng con không khai mục này |
 | `part_of` | Không | Tên thực thể cha, khi thực thể này là [bảng con](entity-logic.md#bảng-con) |
@@ -60,6 +60,9 @@ Mỗi thực thể là một bảng trong schema của ứng dụng. Ví dụ sa
 | `workflow` | Không | [Quy trình duyệt](entity-workflow.md) của mỗi dòng: các trạng thái, các hành động và người được bấm |
 | `comments` | Không | Khi là `true`, trang chi tiết có phần [Trao đổi](entity-workflow.md#trao-đổi) |
 | `automations` | Không | Các [việc tự động](automations.md) chạy khi dữ liệu thay đổi hoặc tới giờ |
+| `views` | Không | Các [màn hình](entity-screens.md#màn-hình-của-thực-thể): danh sách, bảng Kanban, lịch, lưới ảnh, báo cáo |
+| `tabs` | Không | Các [thẻ của trang chi tiết](entity-screens.md#trang-chi-tiết) |
+| `prints` | Không | Các [mẫu in](entity-screens.md#mẫu-in) ra giấy A4 hoặc file Word |
 
 Một ứng dụng có tối đa 40 thực thể.
 

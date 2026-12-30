@@ -160,7 +160,8 @@ def app_rows(stack, user, method, path, body=None):
 
 def test_app_is_built_from_template_changed_and_reopened(stack, console):
     draft = console.draft(template="thiet-bi", title="Thiết bị mới")
-    rooms = draft["manifest"]["entities"][1]
+    devices, rooms = draft["manifest"]["entities"][:2]
+    count = len(devices["fields"])
     rooms["fields"][1]["hint"] = ODD
     first = console.publish(draft)
     user = stack.new_user(role="thiet-bi-moi.quan-ly")
@@ -179,7 +180,7 @@ def test_app_is_built_from_template_changed_and_reopened(stack, console):
 
     assert (first["version"], first["model"][0]) == (
         "1.0.0",
-        "Thêm bảng Thiết bị (thiet_bi) có 8 trường.",
+        f"Thêm bảng Thiết bị (thiet_bi) có {count} trường.",
     )
     assert added.status == 201
     assert (second["installed"], second["version"]) == ("1.0.0", "1.1.0")

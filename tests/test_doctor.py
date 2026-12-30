@@ -12,7 +12,6 @@ from saigonos.doctor import (
     api_state,
     app_state,
     core_state,
-    default_app_state,
     gateway_checks,
     has_avx2,
     lake_state,
@@ -20,6 +19,7 @@ from saigonos.doctor import (
     monitoring_state,
     operaton_state,
     realtime_state,
+    root_state,
     service_state,
     settled_targets,
     telegram_state,
@@ -99,6 +99,7 @@ def test_doctor_passes_when_everything_works(home, cli, docker, gateway, array):
         f"BÌNH THƯỜNG    Operaton      {OPERATON_OK}",
         f"BÌNH THƯỜNG    Centrifugo    {REALTIME_OK}",
         f"BÌNH THƯỜNG    Tường lửa     {WAF_OK}",
+        f"BÌNH THƯỜNG    Trang cổng    {PORTAL_OK}",
         "Hệ thống hoạt động bình thường.",
     ]
     assert docker.calls == [
@@ -147,7 +148,7 @@ def test_doctor_reports_unreachable_gateway(tmp_path, cli, docker, closed_url):
     assert f"LỖI            Core API      không kết nối được tới {closed_url}: " in result.output
     assert f"LỖI            Centrifugo    không kết nối được tới {closed_url}: " in result.output
     assert f"LỖI            Tường lửa     không kết nối được tới {closed_url}: " in result.output
-    assert result.output.endswith("Có 7 mục lỗi.\n")
+    assert result.output.endswith("Có 8 mục lỗi.\n")
 
 
 def test_doctor_stops_when_compose_fails(home, cli, docker):
@@ -340,7 +341,7 @@ def test_doctor_trusts_root_certificate_of_caddy(caddy_home, cli, docker, truste
 
     assert "BÌNH THƯỜNG    caddy         đang chạy\n" in result.output
     assert docker.calls[-1] == f"{caddy_home.resolve()}: {READ_ROOT_CERTIFICATE}"
-    assert trusted == ["chứng chỉ gốc\n"] * 7
+    assert trusted == ["chứng chỉ gốc\n"] * 8
 
 
 @pytest.mark.parametrize("reply", [{"output": ""}, {"error": "No such file\n", "code": 1}])
@@ -489,7 +490,8 @@ def test_doctor_opens_websocket_with_url_as_origin(home, cli, docker, gateway):
     result = cli("doctor", "--home", home)
 
     assert f"BÌNH THƯỜNG    Centrifugo    {REALTIME_OK}\n" in result.output
-    assert gateway.requests[-3:-1] == ["/realtime/connection/websocket", "/realtime/api"]
+    seen = gateway.requests.index("/realtime/connection/websocket")
+    assert gateway.requests[seen + 1] == "/realtime/api"
 
 
 @pytest.mark.parametrize(
@@ -642,7 +644,8 @@ def test_doctor_reports_unreachable_gateway_for_apps(tmp_path, cli, docker, clos
     assert f"Ứng dụng nghi-phep    không kết nối được tới {closed_url}" in result.output
 
 
-DEFAULT_APP_OK = "chuyển tới giao diện của ứng dụng kpi tại /apps/kpi/"
+PORTAL_OK = "địa chỉ gốc chuyển tới trang cổng tại /portal/"
+DEFAULT_APP_OK = "địa chỉ gốc chuyển tới giao diện của ứng dụng kpi tại /apps/kpi/"
 NOT_REDIRECTED = "địa chỉ gốc nhận mã {status}, đúng ra là 302 tới /apps/kpi/. Hãy chạy saigonos up"
 
 
@@ -656,8 +659,9 @@ NOT_REDIRECTED = "địa chỉ gốc nhận mã {status}, đúng ra là 302 tớ
     ],
     ids=["dung", "chua-co-route", "ung-dung-khac", "ma-khac"],
 )
-def test_default_app_state_needs_302_to_page_of_app(status, location, ok, detail):
-    assert default_app_state("kpi", status, location) == (ok, detail)
+def test_root_state_needs_302_to_page_of_app(status, location, ok, detail):
+    name = "giao diện của ứng dụng kpi"
+    assert root_state(name, "/apps/kpi/", status, location) == (ok, detail)
 
 
 def test_doctor_checks_that_root_goes_to_default_app(home, cli, docker, gateway):
@@ -721,15 +725,32 @@ def test_doctor_reports_default_app_that_is_not_an_app_name(home, cli, docker, g
     assert "SAIGONOS_DEFAULT_APP có giá trị không phải tên ứng dụng: KPI" in result.output
 
 
-def test_doctor_has_no_line_for_root_without_default_app(home, cli, docker, gateway):
+@pytest.mark.parametrize(
+    ("path", "reply", "detail"),
+    [
+        (
+            "/",
+            (404, b""),
+            "địa chỉ gốc nhận mã 404, đúng ra là 302 tới /portal/. Hãy chạy saigonos up",
+        ),
+        ("/portal/", (404, b""), "lời gọi /portal/ nhận mã 404, đúng ra là 200"),
+    ],
+    ids=["dia-chi-goc", "trang-cong"],
+)
+def test_doctor_checks_that_root_goes_to_portal_without_default_app(
+    home, cli, docker, gateway, path, reply, detail
+):
     docker.services(SERVICES, HEALTHY)
     cli("init", "--home", home, "--default-app", "")
+    works = cli("doctor", "--home", home)
+    gateway.routes[path, False] = reply
 
-    result = cli("doctor", "--home", home)
+    fails = cli("doctor", "--home", home)
 
-    assert result.exit_code == 0, result.output
-    assert "Địa chỉ gốc" not in result.output
-    assert "/" not in gateway.requests
+    assert works.exit_code == 0, works.output
+    assert re.search(rf"BÌNH THƯỜNG +Trang cổng +{PORTAL_OK}\n", works.output)
+    assert fails.exit_code == 1
+    assert re.search(rf"LỖI +Trang cổng +{re.escape(detail)}\n", fails.output)
 
 
 def test_doctor_reports_default_app_with_unreadable_manifest(home, cli, docker, gateway):

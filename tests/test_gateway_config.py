@@ -95,9 +95,11 @@ def test_coraza_runs_in_rewrite_phase_right_after_plugin_that_hands_it_the_body(
         "/console/",
         "/console/api/jobs",
         "/console/api/packages/0b9c/parts/0/khac",
+        "/console/api/drafts/7/logo/logo-1.png",
+        "/portal/",
     ],
 )
-def test_waf_checks_api_apps_core_and_console(uri):
+def test_waf_checks_paths_of_core(uri):
     for plugin in WAF["plugins"].values():
         assert matches(plugin["_meta"]["filter"], uri)
 
@@ -107,6 +109,8 @@ def test_waf_checks_api_apps_core_and_console(uri):
     [
         "/core/files/0b9c/content",
         "/console/api/packages/0b9c/parts/12",
+        "/console/api/drafts/7/files/sheet/abc",
+        "/console/api/drafts/7/logo",
         "/auth/realms/saigonos",
         "/auth/admin/saigonos/console/",
         "/operaton/app/cockpit/",
@@ -311,12 +315,16 @@ def test_console_route_checks_token_then_asks_opa_like_admin_pages():
     core = json.loads((APISIX / "routes" / "core.json").read_text(encoding="utf-8"))
     operaton = json.loads((APISIX / "routes" / "operaton.json").read_text(encoding="utf-8"))
 
+    limited = route["plugins"]["limit-count"]["_meta"]
+
     assert route["uris"] == ["/console", "/console/*"]
     assert route["plugins"] == {
         "openid-connect": core["plugins"]["openid-connect"],
-        "limit-count": core["plugins"]["limit-count"],
+        "limit-count": {"_meta": limited} | core["plugins"]["limit-count"],
         "opa": operaton["plugins"]["opa"],
     }
+    assert matches(limited["filter"], "/console/api/apps")
+    assert not matches(limited["filter"], "/console/assets/console/js/app/main.js")
     assert route["upstream"]["nodes"] == {"core:8000": 1}
 
 
@@ -331,21 +339,24 @@ def test_grafana_route_follows_monitoring_profile_and_asks_opa_like_admin_pages(
     assert route["upstream"]["nodes"] == {"grafana:3000": 1}
 
 
-def test_root_route_redirects_to_default_app_only_when_env_names_one():
+def test_root_route_redirects_to_default_app_or_portal():
     route = json.loads((APISIX / "routes" / "default-app.json").read_text(encoding="utf-8"))
     loader = (APISIX / "load-routes.lua").read_text(encoding="utf-8")
     routes = COMPOSE.split("\n  routes:\n", 1)[1].split("\n\n", 1)[0]
 
     assert route["uri"] == "/"
-    assert route["labels"] == {"saigonos.setting": "SAIGONOS_DEFAULT_APP"}
-    assert route["plugins"] == {
-        "redirect": {"uri": "/apps/${SAIGONOS_DEFAULT_APP}/", "ret_code": 302}
-    }
+    assert route["plugins"] == {"redirect": {"uri": "${SAIGONOS_FIRST_PAGE}", "ret_code": 302}}
     assert "upstream" not in route
     assert "SAIGONOS_DEFAULT_APP: ${SAIGONOS_DEFAULT_APP:-}" in routes
-    assert 'labels["saigonos.setting"]' in loader
-    assert 'reason = setting .. " để trống"' in loader
-    assert "SAIGONOS_DEFAULT_APP = default_app," in loader
+    assert '"/apps/" .. default_app .. "/" or "/portal/"' in loader
+
+
+def test_portal_route_serves_pages_without_asking_for_token():
+    route = json.loads((APISIX / "routes" / "portal.json").read_text(encoding="utf-8"))
+
+    assert route["uris"] == ["/portal", "/portal/*"]
+    assert "plugins" not in route
+    assert route["upstream"]["nodes"] == {"core:8000": 1}
 
 
 def test_routes_and_realm_services_know_which_profiles_are_on():

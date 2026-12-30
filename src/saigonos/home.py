@@ -5,7 +5,7 @@ import string
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from ipaddress import ip_address
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 from urllib.parse import urlsplit
 
@@ -36,6 +36,8 @@ OPTIONAL_SERVICES = {
     ),
 }
 BYTECODE_FOLDER = "__pycache__"
+CODE_FOLDER = Path("core", "saigonos_core")
+SHIPPED_FILE = Path(".shipped-files")
 PROCESS_FOLDER = Path("config", "operaton", "processes")
 APPS_FOLDER = Path("apps")
 BACKUP_FOLDER = Path("backups")
@@ -193,7 +195,8 @@ def check_port(port: str, owner: str, option: str, used: list[tuple[str | None, 
             )
 
 
-def copy_tree(source: Traversable, target: Path) -> None:
+def copy_tree(source: Traversable, target: Path, prefix: str = "") -> list[str]:
+    copied = []
     for entry in source.iterdir():
         if entry.name == BYTECODE_FOLDER:
             continue
@@ -201,10 +204,33 @@ def copy_tree(source: Traversable, target: Path) -> None:
         if entry.is_dir():
             path.mkdir(exist_ok=True)
             path.chmod(0o755)
-            copy_tree(entry, path)
+            copied += copy_tree(entry, path, f"{prefix}{entry.name}/")
         else:
             path.write_bytes(entry.read_bytes())
             path.chmod(0o644)
+            copied.append(f"{prefix}{entry.name}")
+    return copied
+
+
+# Bản trước 1.14 chưa ghi danh sách file, khi đó chỉ dọn thư mục mã nguồn của service core
+def shipped_before(home: Path) -> list[str]:
+    if (home / SHIPPED_FILE).is_file():
+        return (home / SHIPPED_FILE).read_text(encoding="utf-8").splitlines()
+    return [path.relative_to(home).as_posix() for path in (home / CODE_FOLDER).rglob("*.*")]
+
+
+def drop_old_files(home: Path, before: list[str], shipped: list[str]) -> None:
+    for name in sorted(set(before) - set(shipped)):
+        path = home / name
+        if not path.is_file() or ".." in PurePosixPath(name).parts:
+            continue
+        path.unlink()
+        for folder in list(path.relative_to(home).parents)[:-1]:
+            if any((home / folder).iterdir()):
+                break
+            (home / folder).rmdir()
+    (home / SHIPPED_FILE).write_text("\n".join(sorted(shipped)) + "\n", encoding="utf-8")
+    (home / SHIPPED_FILE).chmod(0o644)
 
 
 def write_private(path: Path, text: str) -> None:
@@ -292,7 +318,8 @@ def init_home(
             set_value(lines, key, value)
     write_private(home / ".env", "\n".join(lines) + "\n")
 
-    copy_tree(files("saigonos").joinpath("stack"), home)
+    before = shipped_before(home)
+    drop_old_files(home, before, copy_tree(files("saigonos").joinpath("stack"), home))
     for folder, mode in WORK_FOLDERS.items():
         (home / folder).mkdir(exist_ok=True)
         (home / folder).chmod(mode)

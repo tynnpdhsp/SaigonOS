@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { ApiError } from "../../../shared/js/services/api.js";
 import { plain } from "../../../shared/js/utils/names.js";
+import { holdsFilter } from "../utils/filters.js";
 import { STATE } from "../utils/flow.js";
-import { alias, isMany, nameOf, WHOLE } from "../utils/model.js";
+import { tidy } from "../utils/formulas.js";
+import { alias, nameOf, WHOLE } from "../utils/model.js";
 import { ledger } from "../utils/ledger.js";
-import { today } from "../utils/moments.js";
+import { dayOf, today } from "../utils/moments.js";
+import { span } from "../utils/periods.js";
 import { logOf } from "../utils/turns.js";
 
 const LOST = "Không tìm thấy dữ liệu này.";
@@ -51,25 +54,45 @@ export function memorySource(model, tables, changed, crowd = []) {
     return typed.every((word) => text.includes(plain(word)));
   }
 
-  function filtered(entity, row, [name, value]) {
-    const field = entity.field(name);
-    return field?.type === "multi_choice" || (field && isMany(field)) ? (row[name] ?? []).includes(value) : String(row[name]) === String(value);
+  function found(entity, typed, filters) {
+    const limits = filters.map((filter) => [entity.kindAt(filter[0]), filter]);
+    return visible(entity).filter((row) => matches(entity, row, typed) && limits.every(([kind, filter]) => holdsFilter(kind, row[filter[0]] ?? null, filter)));
+  }
+
+  function orderBy(entity, item) {
+    const name = item.replace(/^-/, "");
+    const field = entity.shown(name);
+    const target = field.entity && model.entity(field.entity);
+    const column = field.type === "person" ? nameOf(field) : name;
+    const value = (row) => (target ? row[alias(field)]?.[target.label] : row[column]) ?? null;
+    const down = item.startsWith("-") ? -1 : 1;
+    return (first, second) => {
+      const [one, two] = [value(first), value(second)];
+      return one === null || two === null ? Number(one === null) - Number(two === null) : down * compare(one, two);
+    };
   }
 
   function sorted(entity, rows, sort) {
-    const name = sort?.replace(/^-/, "");
-    const field = name && entity.field(name);
-    const target = field?.entity && model.entity(field.entity);
-    const column = field?.type === "person" ? nameOf(field) : name;
-    const value = (row) => (target ? row[alias(field)]?.[target.label] : row[column]) ?? null;
-    const down = sort?.startsWith("-") ? -1 : 1;
-    return rows.sort((first, second) => {
-      const [one, two] = field ? [value(first), value(second)] : [null, null];
-      if (one === null || two === null || one === two) {
-        return Number(one === null) - Number(two === null) || second.id - first.id;
-      }
-      return down * compare(one, two) || second.id - first.id;
-    });
+    const orders = sort.map((item) => orderBy(entity, item));
+    return rows.sort((first, second) => orders.reduce((result, order) => result || order(first, second), 0) || second.id - first.id);
+  }
+
+  function keyOf(entity, row, { field, each }) {
+    const value = row[field] ?? null;
+    return value === null || !each ? value : span(each, value.length === 10 ? value : dayOf(value))[0];
+  }
+
+  function measured(rows, { take, field }) {
+    if (take === "count") {
+      return rows.length;
+    }
+    const values = rows.map((row) => row[field] ?? null).filter((value) => value !== null);
+    if (take === "sum" || take === "avg") {
+      const sum = values.reduce((total, value) => tidy(total + value), 0);
+      return values.length === 0 ? null : take === "sum" ? sum : sum / values.length;
+    }
+    const side = take === "min" ? -1 : 1;
+    return values.reduce((best, value) => (best === null || side * compare(value, best) > 0 ? value : best), null);
   }
 
   function own(entity, right, id) {
@@ -121,12 +144,23 @@ export function memorySource(model, tables, changed, crowd = []) {
   return {
     async listRows(_, entity, { words: typed, filters, sort, page, size, waiting, watched }) {
       const kept = (row) => (!waiting || book.flow.waits(entity, row)) && (!watched || !entity.flow.state(row[STATE])?.end);
-      const found = visible(entity).filter((row) => kept(row) && matches(entity, row, typed) && filters.every((filter) => filtered(entity, row, filter)));
+      const rowsFound = found(entity, typed, filters).filter(kept);
       const from = (page - 1) * size;
       const soonest = (first, second) => compare(first.due_at ?? "9", second.due_at ?? "9") || compare(first.state_at, second.state_at) || first.id - second.id;
-      const ordered = waiting || watched ? found.sort(soonest) : sorted(entity, found, sort);
+      const ordered = waiting || watched ? rowsFound.sort(soonest) : sorted(entity, rowsFound, sort);
       const rows = ordered.slice(from, from + size);
-      return { rows: watched ? rows.map((row) => ({ ...row, waiting_for: book.flow.waitingFor(entity, row) || null })) : rows, total: found.length };
+      return { rows: watched ? rows.map((row) => ({ ...row, waiting_for: book.flow.waitingFor(entity, row) || null })) : rows, total: rowsFound.length };
+    },
+
+    async figures(entity, { words: typed, filters, by, take }) {
+      const groups = new Map();
+      for (const row of found(entity, typed, filters)) {
+        const keys = by.map((side) => keyOf(entity, row, side));
+        const group = JSON.stringify(keys);
+        groups.set(group, { keys, rows: [...(groups.get(group)?.rows ?? []), row] });
+      }
+      const kept = by.length === 0 ? [{ keys: [], rows: found(entity, typed, filters) }] : [...groups.values()];
+      return kept.map(({ keys, rows }) => [...keys, ...take.map((part) => measured(rows, part))]);
     },
 
     async turnsOf(entity, id) {
@@ -157,8 +191,7 @@ export function memorySource(model, tables, changed, crowd = []) {
     },
 
     async options(entity, typed) {
-      const found = visible(entity).filter((row) => matches(entity, row, typed.split(/\s+/).filter(Boolean)));
-      return sorted(entity, found, entity.label === "id" ? null : entity.label).slice(0, 20);
+      return sorted(entity, found(entity, typed.split(/\s+/).filter(Boolean), []), entity.label === "id" ? [] : [entity.label]).slice(0, 20);
     },
 
     async people(entity, field, typed, _, most) {
@@ -264,6 +297,21 @@ export function memorySource(model, tables, changed, crowd = []) {
         book.change(entity, row.id, values);
         saveLines(entity, row.id, lines);
       });
+    },
+
+    async patchRow(entity, row, values) {
+      own(entity, "update", row.id);
+      save(() => book.change(entity, row.id, values));
+    },
+
+    async screensOf() {
+      return logOf(tables).screens?.[model.person.id] ?? {};
+    },
+
+    async keepScreen(place, settings) {
+      const log = logOf(tables);
+      log.screens = { ...log.screens, [model.person.id]: { ...log.screens?.[model.person.id], [place]: settings } };
+      changed(tables);
     },
 
     async deleteRow(entity, row) {

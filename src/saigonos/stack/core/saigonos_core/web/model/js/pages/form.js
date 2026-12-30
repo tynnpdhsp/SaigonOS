@@ -3,7 +3,9 @@ import { h } from "../../../shared/js/components/dom.js";
 import { button } from "../../../shared/js/components/link.js";
 import { notice } from "../../../shared/js/components/notice.js";
 import { panel } from "../../../shared/js/components/panel.js";
+import { dayIn, dayText } from "../../../shared/js/utils/days.js";
 import { explained } from "../../../shared/js/utils/errors.js";
+import { fromLocal } from "../../../shared/js/utils/format.js";
 import { inner } from "../../../shared/js/utils/names.js";
 import { linesForm } from "../components/lines.js";
 import { rowForm } from "../components/rowform.js";
@@ -19,12 +21,13 @@ const WRONG = "Có ô chưa đúng. Hãy xem lời nhắc dưới từng ô.";
 const seenOnNew = (entity) => (field) =>
   field.type !== "code" && (field.type !== "rollup" || entity.parts.includes(field.rollup.table)) && (isComputed(field) || entity.edits(field));
 
-function formPage({ model, entity, go }, { row = null, lines = [], starts = {}, title, back, store }) {
+function formPage({ model, entity, go }, { row = null, lines = [], starts = {}, given = {}, title, back, store }) {
   const { groups, parts } = layoutOf(entity);
   let taken = {};
   const form = rowForm(entity, {
     row,
     starts,
+    given,
     taken: (field) => (entity.parts.includes(field.rollup.table) ? takenFrom(field, taken[field.rollup.table] ?? []) : (row?.[field.name] ?? null)),
   });
   const tables = parts.map(({ part, totals }, index) => linesForm(part, lines[index] ?? [], totals.map((field) => form.nodeOf(field)), refresh));
@@ -109,6 +112,12 @@ async function startOf(model, field, query, signal) {
   return [field.name, { id: row.id, name: target.fullNameOf(row), row }];
 }
 
+// Ngày bấm trên lịch được điền sẵn vào form
+function daysGiven(entity, query) {
+  const days = entity.fields.filter((field) => ["date", "datetime"].includes(field.type) && dayIn(dayText(query.get(field.name) ?? "")));
+  return Object.fromEntries(days.map((field) => [field.name, field.type === "date" ? query.get(field.name) : fromLocal(`${query.get(field.name)}T08:00`)]));
+}
+
 async function finish({ model, entity, go }, id, message, then) {
   if (!then || id === null) {
     go(id === null ? entity.path("them") : entity.path(id), message);
@@ -133,7 +142,7 @@ export async function newPage(context) {
   async function store(values, lines, then) {
     await finish(context, await createRow(entity, values, lines), `Đã thêm ${name}.`, then);
   }
-  return formPage(context, { starts, title: `Thêm ${name}`, back: [entity.path(), entity.title], store });
+  return formPage(context, { starts, given: daysGiven(entity, query), title: `Thêm ${name}`, back: [entity.path(), entity.title], store });
 }
 
 export async function editPage(context) {

@@ -1,6 +1,6 @@
 {
   "title": "Đặt phòng họp",
-  "description": "Đăng ký phòng theo giờ. Hai lượt đặt cùng phòng không trùng giờ, số người không vượt sức chứa.",
+  "description": "Đăng ký phòng theo giờ trên lịch. Hai lượt đặt cùng phòng không trùng giờ, số người không vượt sức chứa.",
   "manifest": {
     "name": "dat-phong",
     "title": "Đặt phòng họp",
@@ -24,6 +24,30 @@
             "name": "noi_dung",
             "title": "Nội dung họp",
             "required": true
+          },
+          {
+            "name": "loai",
+            "title": "Loại cuộc họp",
+            "type": "choice",
+            "required": true,
+            "default": "hop_noi_bo",
+            "choices": [
+              {
+                "value": "hop_noi_bo",
+                "title": "Họp nội bộ",
+                "color": "blue"
+              },
+              {
+                "value": "tiep_khach",
+                "title": "Tiếp khách",
+                "color": "gold"
+              },
+              {
+                "value": "dao_tao",
+                "title": "Đào tạo",
+                "color": "green"
+              }
+            ]
           },
           {
             "name": "phong",
@@ -144,6 +168,157 @@
             ],
             "own": true
           }
+        ],
+        "automations": [
+          {
+            "name": "nhac_buoi_sang_ngay_hop",
+            "title": "Nhắc buổi sáng ngày họp",
+            "on": {
+              "event": "day",
+              "field": "bat_dau",
+              "days": 0,
+              "at": "07:00"
+            },
+            "when": [
+              {
+                "field": "da_huy",
+                "value": false
+              }
+            ],
+            "do": [
+              {
+                "kind": "notify",
+                "to": [
+                  {
+                    "own": true
+                  }
+                ],
+                "title": "Hôm nay có cuộc họp {noi_dung}",
+                "body": "Tại {phong}, từ {bat_dau} đến {ket_thuc}."
+              }
+            ]
+          }
+        ],
+        "views": [
+          {
+            "name": "lich_phong",
+            "title": "Lịch phòng",
+            "kind": "calendar",
+            "columns": [
+              "phong",
+              "owner"
+            ],
+            "where": [
+              {
+                "field": "da_huy",
+                "value": false
+              }
+            ],
+            "by": {
+              "field": "loai"
+            },
+            "date": "bat_dau",
+            "until": "ket_thuc"
+          },
+          {
+            "name": "luot_dat",
+            "title": "Các lượt đặt",
+            "columns": [
+              "phong",
+              "bat_dau",
+              "ket_thuc",
+              "so_nguoi",
+              "owner",
+              "da_huy"
+            ],
+            "sort": [
+              {
+                "field": "bat_dau",
+                "down": true
+              }
+            ]
+          },
+          {
+            "name": "sap_toi",
+            "title": "Sắp tới",
+            "columns": [
+              "phong",
+              "bat_dau",
+              "ket_thuc",
+              "owner"
+            ],
+            "where": [
+              {
+                "field": "ket_thuc",
+                "op": ">=",
+                "value": "now"
+              },
+              {
+                "field": "da_huy",
+                "value": false
+              }
+            ],
+            "sort": [
+              {
+                "field": "bat_dau"
+              }
+            ]
+          },
+          {
+            "name": "tuan_nay_theo_phong",
+            "title": "Tuần này theo phòng",
+            "columns": [
+              "bat_dau",
+              "ket_thuc",
+              "so_gio",
+              "owner"
+            ],
+            "where": [
+              {
+                "field": "bat_dau",
+                "value": "this_week"
+              },
+              {
+                "field": "da_huy",
+                "value": false
+              }
+            ],
+            "sort": [
+              {
+                "field": "bat_dau"
+              }
+            ],
+            "by": {
+              "field": "phong"
+            },
+            "totals": [
+              "so_gio"
+            ]
+          },
+          {
+            "name": "gio_dung_phong",
+            "title": "Giờ dùng phòng",
+            "kind": "report",
+            "roles": [
+              "dat-phong.quan-ly"
+            ],
+            "where": [
+              {
+                "field": "da_huy",
+                "value": false
+              }
+            ],
+            "by": {
+              "field": "phong"
+            },
+            "split": {
+              "field": "bat_dau",
+              "each": "month"
+            },
+            "take": "sum",
+            "field": "so_gio",
+            "date": "bat_dau"
+          }
         ]
       },
       {
@@ -167,6 +342,31 @@
             "type": "integer",
             "min": 1,
             "unit": "người"
+          },
+          {
+            "name": "co_san",
+            "title": "Thiết bị có sẵn",
+            "type": "multi_choice",
+            "choices": [
+              {
+                "value": "may_chieu",
+                "title": "Máy chiếu"
+              },
+              {
+                "value": "micro",
+                "title": "Micro"
+              },
+              {
+                "value": "hop_truc_tuyen",
+                "title": "Họp trực tuyến"
+              }
+            ]
+          },
+          {
+            "name": "anh",
+            "title": "Ảnh phòng",
+            "type": "file",
+            "many": true
           },
           {
             "name": "so_luot",
@@ -205,44 +405,316 @@
               "read"
             ]
           }
+        ],
+        "views": [
+          {
+            "name": "danh_sach_phong",
+            "title": "Danh sách phòng",
+            "columns": [
+              "vi_tri",
+              "suc_chua",
+              "co_san",
+              "so_luot"
+            ],
+            "sort": [
+              {
+                "field": "ten"
+              }
+            ],
+            "edit": true
+          },
+          {
+            "name": "anh_phong",
+            "title": "Ảnh phòng",
+            "kind": "gallery",
+            "columns": [
+              "vi_tri",
+              "suc_chua",
+              "co_san"
+            ],
+            "sort": [
+              {
+                "field": "ten"
+              }
+            ],
+            "image": "anh"
+          }
+        ],
+        "tabs": [
+          {
+            "title": "Thông tin",
+            "parts": [
+              "fields"
+            ]
+          },
+          {
+            "title": "Các lượt đặt",
+            "parts": [
+              "links"
+            ]
+          }
         ]
       }
-    ]
+    ],
+    "home": [
+      {
+        "kind": "text",
+        "text": "Cuộc họp không diễn ra nữa thì đánh dấu Đã hủy, để người khác dùng được phòng."
+      },
+      {
+        "kind": "number",
+        "title": "Cuộc họp hôm nay",
+        "table": "dat_phong",
+        "view": "sap_toi",
+        "where": [
+          {
+            "field": "bat_dau",
+            "value": "today"
+          },
+          {
+            "field": "da_huy",
+            "value": false
+          }
+        ]
+      },
+      {
+        "kind": "number",
+        "title": "Cuộc họp tuần này",
+        "table": "dat_phong",
+        "view": "tuan_nay_theo_phong",
+        "where": [
+          {
+            "field": "da_huy",
+            "value": false
+          }
+        ],
+        "date": "bat_dau",
+        "period": "this_week"
+      },
+      {
+        "kind": "number",
+        "title": "Giờ dùng phòng tháng này",
+        "table": "dat_phong",
+        "where": [
+          {
+            "field": "da_huy",
+            "value": false
+          }
+        ],
+        "take": "sum",
+        "field": "so_gio",
+        "date": "bat_dau",
+        "period": "this_month"
+      },
+      {
+        "kind": "chart",
+        "title": "Giờ dùng theo phòng",
+        "table": "dat_phong",
+        "where": [
+          {
+            "field": "da_huy",
+            "value": false
+          }
+        ],
+        "take": "sum",
+        "field": "so_gio",
+        "by": {
+          "field": "phong"
+        }
+      },
+      {
+        "kind": "chart",
+        "title": "Lượt đặt theo tuần",
+        "table": "dat_phong",
+        "where": [
+          {
+            "field": "da_huy",
+            "value": false
+          }
+        ],
+        "by": {
+          "field": "bat_dau",
+          "each": "week"
+        },
+        "chart": "line"
+      },
+      {
+        "kind": "list",
+        "title": "Sắp tới",
+        "table": "dat_phong",
+        "view": "sap_toi"
+      }
+    ],
+    "menu": [
+      {
+        "show": "home"
+      },
+      {
+        "table": "dat_phong",
+        "view": "lich_phong",
+        "icon": "calendar",
+        "group": "Đặt phòng"
+      },
+      {
+        "table": "dat_phong",
+        "view": "luot_dat"
+      },
+      {
+        "table": "phong",
+        "title": "Phòng họp",
+        "icon": "building"
+      },
+      {
+        "table": "dat_phong",
+        "view": "gio_dung_phong",
+        "icon": "chart",
+        "group": "Quản lý"
+      }
+    ],
+    "color": "blue"
   },
   "samples": {
     "phong": [
       {
         "ten": "Phòng họp số 1",
         "vi_tri": "Tầng 1, nhà A",
-        "suc_chua": 12
+        "suc_chua": 12,
+        "co_san": [
+          "may_chieu"
+        ]
       },
       {
         "ten": "Phòng họp số 2",
         "vi_tri": "Tầng 2, nhà A",
-        "suc_chua": 8
+        "suc_chua": 8,
+        "co_san": [
+          "may_chieu",
+          "hop_truc_tuyen"
+        ]
       },
       {
         "ten": "Hội trường",
         "vi_tri": "Tầng 3, nhà B",
-        "suc_chua": 150
+        "suc_chua": 150,
+        "co_san": [
+          "may_chieu",
+          "micro"
+        ]
       }
     ],
     "dat_phong": [
       {
         "noi_dung": "Giao ban tuần",
+        "loai": "hop_noi_bo",
         "phong": 1,
-        "bat_dau": "2027-01-04T08:00:00+07:00",
-        "ket_thuc": "2027-01-04T09:30:00+07:00",
+        "bat_dau": "-15 08:00",
+        "ket_thuc": "-15 09:30",
         "so_nguoi": 10,
         "can_dung": [
           "may_chieu"
         ]
       },
       {
-        "noi_dung": "Họp dự án số hóa hồ sơ",
+        "noi_dung": "Giao ban tuần",
+        "loai": "hop_noi_bo",
+        "phong": 1,
+        "bat_dau": "-10 08:00",
+        "ket_thuc": "-10 09:30",
+        "so_nguoi": 10,
+        "can_dung": [
+          "may_chieu"
+        ]
+      },
+      {
+        "noi_dung": "Giao ban tuần",
+        "loai": "hop_noi_bo",
+        "phong": 1,
+        "bat_dau": "-5 08:00",
+        "ket_thuc": "-5 09:30",
+        "so_nguoi": 10,
+        "can_dung": [
+          "may_chieu"
+        ]
+      },
+      {
+        "noi_dung": "Giao ban tuần",
+        "loai": "hop_noi_bo",
+        "phong": 1,
+        "bat_dau": "0 08:00",
+        "ket_thuc": "0 09:30",
+        "so_nguoi": 10,
+        "can_dung": [
+          "may_chieu"
+        ]
+      },
+      {
+        "noi_dung": "Giao ban tuần",
+        "loai": "hop_noi_bo",
+        "phong": 1,
+        "bat_dau": "+5 08:00",
+        "ket_thuc": "+5 09:30",
+        "so_nguoi": 10,
+        "can_dung": [
+          "may_chieu"
+        ]
+      },
+      {
+        "noi_dung": "Giao ban tuần",
+        "loai": "hop_noi_bo",
+        "phong": 1,
+        "bat_dau": "+10 08:00",
+        "ket_thuc": "+10 09:30",
+        "so_nguoi": 10,
+        "can_dung": [
+          "may_chieu"
+        ]
+      },
+      {
+        "noi_dung": "Tập huấn nhân viên mới",
+        "loai": "dao_tao",
+        "phong": 3,
+        "bat_dau": "-13 08:00",
+        "ket_thuc": "-13 11:30",
+        "so_nguoi": 45,
+        "can_dung": [
+          "micro",
+          "may_chieu"
+        ]
+      },
+      {
+        "noi_dung": "Tiếp đoàn khảo sát",
+        "loai": "tiep_khach",
         "phong": 2,
-        "bat_dau": "2027-01-04T14:00:00+07:00",
-        "ket_thuc": "2027-01-04T16:00:00+07:00",
+        "bat_dau": "-9 14:00",
+        "ket_thuc": "-9 15:30",
+        "so_nguoi": 6
+      },
+      {
+        "noi_dung": "Họp dự án số hóa hồ sơ",
+        "loai": "hop_noi_bo",
+        "phong": 2,
+        "bat_dau": "-4 14:00",
+        "ket_thuc": "-4 16:00",
+        "so_nguoi": 6,
+        "can_dung": [
+          "may_chieu",
+          "hop_truc_tuyen"
+        ]
+      },
+      {
+        "noi_dung": "Phỏng vấn tuyển dụng",
+        "loai": "hop_noi_bo",
+        "phong": 2,
+        "bat_dau": "-2 09:00",
+        "ket_thuc": "-2 11:00",
+        "so_nguoi": 4
+      },
+      {
+        "noi_dung": "Họp dự án số hóa hồ sơ",
+        "loai": "hop_noi_bo",
+        "phong": 2,
+        "bat_dau": "+1 14:00",
+        "ket_thuc": "+1 16:00",
         "so_nguoi": 6,
         "can_dung": [
           "may_chieu",
@@ -251,9 +723,10 @@
       },
       {
         "noi_dung": "Tập huấn an toàn thông tin",
+        "loai": "dao_tao",
         "phong": 3,
-        "bat_dau": "2027-01-06T08:00:00+07:00",
-        "ket_thuc": "2027-01-06T11:30:00+07:00",
+        "bat_dau": "+2 08:00",
+        "ket_thuc": "+2 11:30",
         "so_nguoi": 120,
         "can_dung": [
           "micro",
@@ -261,10 +734,33 @@
         ]
       },
       {
-        "noi_dung": "Phỏng vấn tuyển dụng",
+        "noi_dung": "Tiếp khách ký hợp đồng",
+        "loai": "tiep_khach",
+        "phong": 1,
+        "bat_dau": "+3 09:00",
+        "ket_thuc": "+3 10:30",
+        "so_nguoi": 8,
+        "can_dung": [
+          "may_chieu"
+        ]
+      },
+      {
+        "noi_dung": "Họp tổng kết quý",
+        "loai": "hop_noi_bo",
+        "phong": 3,
+        "bat_dau": "+6 13:30",
+        "ket_thuc": "+6 16:30",
+        "so_nguoi": 90,
+        "can_dung": [
+          "micro"
+        ]
+      },
+      {
+        "noi_dung": "Phỏng vấn tuyển dụng vòng hai",
+        "loai": "hop_noi_bo",
         "phong": 2,
-        "bat_dau": "2027-01-07T09:00:00+07:00",
-        "ket_thuc": "2027-01-07T11:00:00+07:00",
+        "bat_dau": "+3 09:00",
+        "ket_thuc": "+3 11:00",
         "so_nguoi": 4,
         "da_huy": true
       }

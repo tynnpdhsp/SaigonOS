@@ -241,6 +241,21 @@ def test_code_added_later_numbers_old_rows_in_order():
     assert found.counts[0].query.endswith("WHERE true")
 
 
+def test_code_that_restarts_each_year_may_repeat():
+    yearly = altered(GOODS, field("ma", "code", pattern="{number:2:year}"))
+    plain = altered(GOODS, field("ma", "code", pattern="H{number:3}"))
+    index = 'CREATE UNIQUE INDEX "hang_ma_unique" ON "hang" ("ma" COLLATE "C")'
+
+    added, kept = change([GOODS], [yearly]), change([GOODS], [plain])
+    turned, back = change([plain], [yearly]), change([yearly], [plain])
+
+    assert index in kept.statements and index in back.statements
+    assert index not in added.statements
+    assert 'DROP INDEX "hang_ma_unique"' in turned.statements
+    assert any("trùng giá trị" in count.text for count in back.counts)
+    assert 'IF NEW."ma" IS NULL THEN' in "\n".join(added.statements)
+
+
 @pytest.mark.parametrize(
     ("kind", "statement"),
     [
@@ -320,7 +335,14 @@ def test_model_of_older_core_gets_programs_and_unit_of_each_owner_quietly():
     found = model_change("kho", old, ENTITIES.validate_python([GOODS]))
 
     assert found.lines == []
-    assert set(found.state[0].programs) == {"turn", "seen", "history", "rights", "owner_unit"}
+    assert set(found.state[0].programs) == {
+        "turn",
+        "seen",
+        "figures",
+        "history",
+        "rights",
+        "owner_unit",
+    }
     assert found.statements[2:6] == [
         'ALTER TABLE "hang" ADD COLUMN IF NOT EXISTS owner_unit text DEFAULT core.unit()',
         'ALTER TABLE "hang" DISABLE TRIGGER USER',

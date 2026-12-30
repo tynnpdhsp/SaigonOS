@@ -100,6 +100,11 @@
             "max_length": 1000
           },
           {
+            "name": "noi_nghi",
+            "title": "Nơi nghỉ",
+            "hint": "Ví dụ: tỉnh X."
+          },
+          {
             "name": "nguoi_nhan_ban_giao",
             "title": "Người nhận bàn giao",
             "type": "person"
@@ -485,11 +490,233 @@
               }
             ]
           }
+        ],
+        "views": [
+          {
+            "name": "so_don_nghi",
+            "title": "Sổ đơn nghỉ",
+            "columns": [
+              "state",
+              "owner",
+              "loai_nghi",
+              "tu_ngay",
+              "den_ngay",
+              "so_ngay_nghi"
+            ],
+            "sort": [
+              {
+                "field": "tu_ngay",
+                "down": true
+              }
+            ],
+            "totals": [
+              "so_ngay_nghi"
+            ]
+          },
+          {
+            "name": "lich_nghi",
+            "title": "Lịch nghỉ",
+            "kind": "calendar",
+            "label": "owner",
+            "columns": [
+              "loai_nghi",
+              "owner_unit"
+            ],
+            "where": [
+              {
+                "field": "state",
+                "value": [
+                  "cho_cap_1",
+                  "cho_cap_2",
+                  "dong_y"
+                ]
+              }
+            ],
+            "by": {
+              "field": "state"
+            },
+            "date": "tu_ngay",
+            "until": "den_ngay"
+          },
+          {
+            "name": "theo_buoc_xu_ly",
+            "title": "Theo bước xử lý",
+            "kind": "board",
+            "label": "owner",
+            "columns": [
+              "loai_nghi",
+              "tu_ngay",
+              "so_ngay_nghi",
+              "due_at"
+            ],
+            "where": [
+              {
+                "field": "state",
+                "op": "!=",
+                "value": "da_huy"
+              }
+            ],
+            "by": {
+              "field": "state"
+            }
+          },
+          {
+            "name": "sap_nghi",
+            "title": "Sắp nghỉ",
+            "columns": [
+              "owner",
+              "tu_ngay",
+              "den_ngay",
+              "so_ngay_nghi"
+            ],
+            "where": [
+              {
+                "field": "state",
+                "value": "dong_y"
+              },
+              {
+                "field": "tu_ngay",
+                "op": ">",
+                "value": "today"
+              }
+            ],
+            "sort": [
+              {
+                "field": "tu_ngay"
+              }
+            ]
+          },
+          {
+            "name": "ngay_nghi_theo_thang",
+            "title": "Ngày nghỉ theo tháng",
+            "kind": "report",
+            "roles": [
+              "nghi-phep.truong-phong",
+              "nghi-phep.giam-doc",
+              "nghi-phep.nhan-su"
+            ],
+            "where": [
+              {
+                "field": "state",
+                "value": "dong_y"
+              }
+            ],
+            "by": {
+              "field": "owner_unit"
+            },
+            "split": {
+              "field": "tu_ngay",
+              "each": "month"
+            },
+            "take": "sum",
+            "field": "so_ngay_nghi",
+            "date": "tu_ngay"
+          }
+        ],
+        "tabs": [
+          {
+            "title": "Nội dung",
+            "parts": [
+              "fields"
+            ]
+          },
+          {
+            "title": "Trao đổi",
+            "parts": [
+              "comments"
+            ]
+          },
+          {
+            "title": "Quá trình",
+            "parts": [
+              "steps",
+              "history"
+            ]
+          }
+        ],
+        "prints": [
+          {
+            "name": "don_xin_nghi_phep",
+            "title": "Đơn xin nghỉ phép",
+            "blocks": [
+              {
+                "kind": "head",
+                "date": "created_at"
+              },
+              {
+                "kind": "title",
+                "text": "ĐƠN XIN NGHỈ PHÉP"
+              },
+              {
+                "kind": "text",
+                "text": "Kính gửi: Trưởng {owner_unit}",
+                "align": "center"
+              },
+              {
+                "kind": "text",
+                "text": "Tôi tên là {owner}, đang công tác tại {owner_unit}.\nTôi làm đơn này xin nghỉ {so_ngay_nghi}, từ ngày {tu_ngay} đến hết ngày {den_ngay}.\nLoại nghỉ: {loai_nghi}.\nLý do: {ly_do}\nTrong thời gian nghỉ, tôi bàn giao công việc cho {nguoi_nhan_ban_giao}."
+              },
+              {
+                "kind": "signs",
+                "signs": [
+                  {
+                    "title": "TRƯỞNG PHÒNG",
+                    "note": "(Ký, ghi rõ họ tên)"
+                  },
+                  {
+                    "title": "NGƯỜI LÀM ĐƠN",
+                    "note": "(Ký, ghi rõ họ tên)",
+                    "name": "{owner}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "giay_nghi_phep",
+            "title": "Giấy nghỉ phép",
+            "when": [
+              {
+                "field": "state",
+                "value": "dong_y"
+              }
+            ],
+            "blocks": [
+              {
+                "kind": "head",
+                "agency": "TÊN CƠ QUAN, TỔ CHỨC",
+                "number": "Số: {so_don}",
+                "place": "Địa danh",
+                "date": "state_at"
+              },
+              {
+                "kind": "title",
+                "text": "GIẤY NGHỈ PHÉP"
+              },
+              {
+                "kind": "text",
+                "text": "Xét Đơn đề nghị nghỉ phép ngày {created_at:ngay} của ông (bà) {owner}, cơ quan cấp cho:\nÔng (bà): {owner}\nĐơn vị: {owner_unit}\nĐược nghỉ phép trong thời gian {so_ngay_nghi} kể từ ngày {tu_ngay} đến hết ngày {den_ngay} tại {noi_nghi}.\nSố ngày nghỉ phép nêu trên được tính vào thời gian: {loai_nghi}./."
+              },
+              {
+                "kind": "signs",
+                "receivers": [
+                  "{owner};",
+                  "Lưu: VT."
+                ],
+                "signs": [
+                  {
+                    "title": "GIÁM ĐỐC"
+                  }
+                ]
+              }
+            ]
+          }
         ]
       },
       {
         "name": "ngay_phep_nam",
         "title": "Ngày phép năm",
+        "label": "nguoi_va_nam",
         "fields": [
           {
             "name": "nguoi",
@@ -555,6 +782,12 @@
             "formula": "duoc_nghi - da_nghi",
             "decimals": 1,
             "unit": "ngày"
+          },
+          {
+            "name": "nguoi_va_nam",
+            "title": "Người và năm",
+            "type": "formula",
+            "formula": "nguoi & \", \" & nam"
           }
         ],
         "rules": [
@@ -602,86 +835,328 @@
             ],
             "person": "nguoi"
           }
+        ],
+        "views": [
+          {
+            "name": "theo_nguoi",
+            "title": "Theo người",
+            "columns": [
+              "con_lai",
+              "duoc_nghi",
+              "da_nghi"
+            ],
+            "sort": [
+              {
+                "field": "nam",
+                "down": true
+              },
+              {
+                "field": "nguoi"
+              }
+            ],
+            "edit": true
+          }
         ]
       }
-    ]
+    ],
+    "home": [
+      {
+        "kind": "text",
+        "text": "Gửi đơn trước ngày nghỉ để trưởng phòng kịp duyệt. Đơn trên 3 ngày cần thêm giám đốc duyệt."
+      },
+      {
+        "kind": "number",
+        "title": "Đang nghỉ hôm nay",
+        "table": "don_nghi",
+        "view": "lich_nghi",
+        "where": [
+          {
+            "field": "state",
+            "value": "dong_y"
+          },
+          {
+            "field": "tu_ngay",
+            "op": "<=",
+            "value": "today"
+          },
+          {
+            "field": "den_ngay",
+            "op": ">=",
+            "value": "today"
+          }
+        ]
+      },
+      {
+        "kind": "number",
+        "title": "Đơn chờ duyệt",
+        "table": "don_nghi",
+        "view": "theo_buoc_xu_ly",
+        "where": [
+          {
+            "field": "state",
+            "value": [
+              "cho_cap_1",
+              "cho_cap_2"
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "number",
+        "title": "Ngày nghỉ tháng này",
+        "table": "don_nghi",
+        "where": [
+          {
+            "field": "state",
+            "value": "dong_y"
+          }
+        ],
+        "take": "sum",
+        "field": "so_ngay_nghi",
+        "date": "tu_ngay",
+        "period": "this_month"
+      },
+      {
+        "kind": "chart",
+        "title": "Ngày nghỉ theo tháng",
+        "table": "don_nghi",
+        "where": [
+          {
+            "field": "state",
+            "value": "dong_y"
+          }
+        ],
+        "take": "sum",
+        "field": "so_ngay_nghi",
+        "by": {
+          "field": "tu_ngay",
+          "each": "month"
+        }
+      },
+      {
+        "kind": "chart",
+        "title": "Đơn theo loại nghỉ",
+        "table": "don_nghi",
+        "by": {
+          "field": "loai_nghi"
+        },
+        "chart": "pie"
+      },
+      {
+        "kind": "list",
+        "title": "Ngày phép của tôi",
+        "roles": [
+          "nghi-phep.nhan-vien",
+          "nghi-phep.truong-phong"
+        ],
+        "table": "ngay_phep_nam",
+        "view": "theo_nguoi",
+        "where": [
+          {
+            "field": "nguoi",
+            "value": "me"
+          }
+        ]
+      },
+      {
+        "kind": "list",
+        "title": "Sắp nghỉ",
+        "table": "don_nghi",
+        "view": "sap_nghi"
+      }
+    ],
+    "menu": [
+      {
+        "show": "home"
+      },
+      {
+        "show": "waiting"
+      },
+      {
+        "table": "don_nghi",
+        "icon": "file",
+        "group": "Nghỉ phép"
+      },
+      {
+        "table": "don_nghi",
+        "view": "lich_nghi",
+        "icon": "calendar"
+      },
+      {
+        "table": "ngay_phep_nam",
+        "title": "Ngày phép năm",
+        "icon": "check"
+      },
+      {
+        "show": "watch",
+        "group": "Quản lý"
+      },
+      {
+        "table": "don_nghi",
+        "view": "ngay_nghi_theo_thang",
+        "icon": "chart"
+      }
+    ],
+    "color": "green"
   },
   "samples": {
     "don_nghi": [
       {
         "loai_nghi": "phep_nam",
-        "tu_ngay": "2027-01-11",
-        "den_ngay": "2027-01-12",
-        "so_ngay_nghi": 2,
-        "ly_do": "Về quê có việc gia đình.",
-        "nguoi_nhan_ban_giao": "nguoi-5",
-        "owner": "nguoi-1",
-        "state": "cho_cap_1"
+        "tu_ngay": "-62",
+        "den_ngay": "-60",
+        "so_ngay_nghi": 3,
+        "ly_do": "Đi du lịch cùng gia đình.",
+        "noi_nghi": "tỉnh X",
+        "nguoi_nhan_ban_giao": "nguoi-1",
+        "owner": "nguoi-5",
+        "state": "dong_y",
+        "created_at": "-70 08:30"
       },
       {
         "loai_nghi": "nghi_om",
-        "tu_ngay": "2027-01-05",
-        "den_ngay": "2027-01-05",
+        "tu_ngay": "-45",
+        "den_ngay": "-44",
+        "so_ngay_nghi": 2,
+        "ly_do": "Điều trị ngoại trú theo chỉ định của bác sĩ.",
+        "owner": "nguoi-9",
+        "state": "dong_y",
+        "created_at": "-45 07:45"
+      },
+      {
+        "loai_nghi": "phep_nam",
+        "tu_ngay": "-38",
+        "den_ngay": "-38",
         "so_ngay_nghi": 1,
-        "ly_do": "Khám bệnh định kỳ.",
-        "nguoi_nhan_ban_giao": "nguoi-1",
-        "owner": "nguoi-5",
-        "state": "dong_y"
-      },
-      {
-        "loai_nghi": "phep_nam",
-        "tu_ngay": "2027-01-18",
-        "den_ngay": "2027-01-20",
-        "so_ngay_nghi": 3,
-        "ly_do": "Nghỉ phép năm.",
-        "nguoi_nhan_ban_giao": "nguoi-6",
+        "ly_do": "Giải quyết việc gia đình.",
+        "noi_nghi": "tỉnh X",
+        "nguoi_nhan_ban_giao": "nguoi-5",
         "owner": "nguoi-1",
-        "state": "dong_y"
-      },
-      {
-        "loai_nghi": "phep_nam",
-        "tu_ngay": "2027-02-01",
-        "den_ngay": "2027-02-02",
-        "so_ngay_nghi": 1.5,
-        "ly_do": "Đưa con đi khám.",
-        "nguoi_nhan_ban_giao": "nguoi-1",
-        "owner": "nguoi-6",
-        "state": "dong_y"
+        "state": "dong_y",
+        "created_at": "-42 09:10"
       },
       {
         "loai_nghi": "viec_rieng",
-        "tu_ngay": "2027-01-25",
-        "den_ngay": "2027-01-25",
+        "tu_ngay": "-24",
+        "den_ngay": "-22",
+        "so_ngay_nghi": 3,
+        "ly_do": "Con kết hôn.",
+        "noi_nghi": "tỉnh X",
+        "nguoi_nhan_ban_giao": "nguoi-1",
+        "owner": "nguoi-9",
+        "state": "dong_y",
+        "created_at": "-30 14:00"
+      },
+      {
+        "loai_nghi": "phep_nam",
+        "tu_ngay": "-17",
+        "den_ngay": "-16",
+        "so_ngay_nghi": 1.5,
+        "ly_do": "Đưa con đi khám.",
+        "nguoi_nhan_ban_giao": "nguoi-5",
+        "owner": "nguoi-1",
+        "state": "dong_y",
+        "created_at": "-20 10:20"
+      },
+      {
+        "loai_nghi": "phep_nam",
+        "tu_ngay": "-1",
+        "den_ngay": "+1",
+        "so_ngay_nghi": 3,
+        "ly_do": "Về quê có việc gia đình.",
+        "noi_nghi": "tỉnh X",
+        "nguoi_nhan_ban_giao": "nguoi-1",
+        "owner": "nguoi-5",
+        "state": "dong_y",
+        "created_at": "-6 08:15"
+      },
+      {
+        "loai_nghi": "nghi_om",
+        "tu_ngay": "-9",
+        "den_ngay": "-9",
+        "so_ngay_nghi": 1,
+        "ly_do": "Khám sức khỏe định kỳ.",
+        "owner": "nguoi-6",
+        "state": "dong_y",
+        "created_at": "-10 16:00"
+      },
+      {
+        "loai_nghi": "viec_rieng",
+        "tu_ngay": "-5",
+        "den_ngay": "-5",
         "so_ngay_nghi": 1,
         "ly_do": "Làm thủ tục nhà đất.",
         "nguoi_nhan_ban_giao": "nguoi-1",
         "owner": "nguoi-5",
-        "state": "tu_choi"
+        "state": "tu_choi",
+        "created_at": "-7 09:00"
+      },
+      {
+        "loai_nghi": "phep_nam",
+        "tu_ngay": "+6",
+        "den_ngay": "+7",
+        "so_ngay_nghi": 2,
+        "ly_do": "Nghỉ phép năm.",
+        "noi_nghi": "tỉnh X",
+        "nguoi_nhan_ban_giao": "nguoi-5",
+        "owner": "nguoi-1",
+        "state": "cho_cap_1",
+        "created_at": "-1 09:30"
+      },
+      {
+        "loai_nghi": "phep_nam",
+        "tu_ngay": "+4",
+        "den_ngay": "+4",
+        "so_ngay_nghi": 1,
+        "ly_do": "Họp phụ huynh.",
+        "nguoi_nhan_ban_giao": "nguoi-1",
+        "owner": "nguoi-9",
+        "state": "cho_cap_1",
+        "created_at": "-4 13:20"
       },
       {
         "loai_nghi": "khong_luong",
-        "tu_ngay": "2027-03-01",
-        "den_ngay": "2027-03-05",
-        "so_ngay_nghi": 5,
+        "tu_ngay": "+20",
+        "den_ngay": "+25",
+        "so_ngay_nghi": 6,
         "ly_do": "Đi học lớp ngắn hạn.",
+        "noi_nghi": "tỉnh X",
         "nguoi_nhan_ban_giao": "nguoi-5",
         "owner": "nguoi-1",
-        "state": "cho_cap_2"
+        "state": "cho_cap_2",
+        "created_at": "-3 11:00"
+      },
+      {
+        "loai_nghi": "phep_nam",
+        "tu_ngay": "+12",
+        "den_ngay": "+13",
+        "so_ngay_nghi": 2,
+        "ly_do": "Nghỉ cùng gia đình.",
+        "noi_nghi": "tỉnh X",
+        "nguoi_nhan_ban_giao": "nguoi-1",
+        "owner": "nguoi-9",
+        "state": "dong_y",
+        "created_at": "-2 15:30"
       }
     ],
     "ngay_phep_nam": [
       {
         "nguoi": "nguoi-1",
-        "nam": 2027
+        "nam": "year"
       },
       {
         "nguoi": "nguoi-5",
-        "nam": 2027,
+        "nam": "year",
         "duoc_nghi": 14
       },
       {
+        "nguoi": "nguoi-9",
+        "nam": "year"
+      },
+      {
         "nguoi": "nguoi-6",
-        "nam": 2027
+        "nam": "year",
+        "duoc_nghi": 15
       }
     ]
   }

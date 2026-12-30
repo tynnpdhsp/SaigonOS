@@ -113,10 +113,9 @@
 
 .row-link .text-link {
   display: inline-block;
-  width: max-content;
+  min-width: 110px;
   max-width: 340px;
   text-wrap: balance;
-  white-space: normal;
 }
 
 .sort {
@@ -128,6 +127,7 @@
   background: none;
   color: inherit;
   font-weight: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
@@ -180,21 +180,6 @@
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 4px 16px;
   padding: 4px 0;
-}
-
-.measured {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.measured .input {
-  flex: 1;
-}
-
-.unit {
-  color: var(--muted);
-  white-space: nowrap;
 }
 
 .result {

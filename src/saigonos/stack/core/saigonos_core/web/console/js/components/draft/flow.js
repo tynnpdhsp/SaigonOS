@@ -6,6 +6,7 @@ import { button } from "../../../../shared/js/components/link.js";
 import { live } from "../../../../shared/js/components/morph.js";
 import { panel } from "../../../../shared/js/components/panel.js";
 import { ACTION_LIMIT, addAction, addState, droppedStates, replaceState, STATE_LIMIT } from "../../model/flows.js";
+import { forgetFlow } from "../../model/follow.js";
 import { said } from "../../model/problems.js";
 import { flowParts } from "./flowparts.js";
 import { flowPicture } from "./flowpicture.js";
@@ -52,6 +53,7 @@ export function flowView({ editor }) {
       editor.change((manifest) => {
         delete manifest.entities[at].workflow;
         manifest.entities[at].fields.forEach((field) => delete field.at);
+        forgetFlow(manifest, manifest.entities[at]);
       });
     }
   }

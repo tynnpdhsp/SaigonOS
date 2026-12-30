@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { mapPlaces } from "./automations.js";
+import { mapConditions, mapScreens, renameTable, screenConditions } from "./follow.js";
 import { mapNames } from "./formula.js";
 import { kindOf, MAKER, typeOf } from "./types.js";
+import { mapPlaces } from "./words.js";
 
 const find = (manifest, name) => manifest.entities.find((entity) => entity.name === name);
-
-function mapConditions(conditions, entity, change) {
-  for (const condition of conditions ?? []) {
-    for (const side of ["field", "other"].filter((key) => condition[key])) {
-      condition[side] = change(entity, condition[side]);
-    }
-  }
-}
 
 function mapAutomation(manifest, entity, item, change) {
   item.on.fields &&= item.on.fields.map((name) => change(entity, name));
@@ -77,6 +70,7 @@ function mapPaths(manifest, change) {
     for (const action of entity.workflow?.actions ?? []) {
       mapConditions(action.when, entity, change);
       action.fields &&= action.fields.map((name) => change(entity, name));
+      action.optional &&= action.optional.map((name) => change(entity, name));
       action.by.filter((doer) => doer.person).forEach((doer) => (doer.person = change(entity, doer.person)));
     }
     for (const item of entity.automations ?? []) {
@@ -89,10 +83,11 @@ function mapPaths(manifest, change) {
       entity.label = change(entity, entity.label);
     }
   }
+  mapScreens(manifest, change);
 }
 
 function conditionsOf(manifest) {
-  return manifest.entities.flatMap((entity) => [
+  const own = manifest.entities.flatMap((entity) => [
     ...entity.fields.flatMap((field) => [
       { entity, conditions: field.show_when },
       { entity: field.rollup && find(manifest, field.rollup.table), conditions: field.rollup?.where },
@@ -101,18 +96,28 @@ function conditionsOf(manifest) {
     ...(entity.workflow?.actions ?? []).map((action) => ({ entity, conditions: action.when })),
     ...(entity.automations ?? []).map((item) => ({ entity, conditions: item.when })),
   ]);
+  return [...own, ...screenConditions(manifest)];
 }
 
-const linksIn = (entity, target) => entity.fields.filter((field) => field.entity === target.name).map((field) => `${field.name}.state`);
+// Giá trị của một lựa chọn hoặc trạng thái đổi thì mọi điều kiện so sánh với nó đi theo
+export function mapValues(manifest, target, name, old, fresh) {
+  for (const { entity, conditions } of conditionsOf(manifest).filter((item) => item.entity && item.conditions)) {
+    const paths = new Set([...(entity === target ? [name] : []), ...entity.fields.filter((field) => field.entity === target.name).map((field) => `${field.name}.${name}`)]);
+    for (const condition of conditions.filter(({ field }) => paths.has(field))) {
+      if (Array.isArray(condition.value)) {
+        condition.value = condition.value.map((value) => (value === old ? fresh : value));
+      } else if (condition.value === old) {
+        condition.value = fresh;
+      }
+    }
+  }
+}
 
 export function mapStates(manifest, target, old, fresh) {
   if (old === fresh) {
     return;
   }
-  for (const { entity, conditions } of conditionsOf(manifest).filter((item) => item.entity && item.conditions)) {
-    const paths = new Set([...(entity === target ? ["state"] : []), ...linksIn(entity, target)]);
-    conditions.filter((condition) => paths.has(condition.field) && condition.value === old).forEach((condition) => (condition.value = fresh));
-  }
+  mapValues(manifest, target, "state", old, fresh);
   for (const action of target.workflow.actions) {
     action.from = action.from.map((name) => (name === old ? fresh : name));
     action.to = action.to === old ? fresh : action.to;
@@ -149,6 +154,7 @@ export function renameField(manifest, target, field, fresh) {
 export function renameEntity(manifest, entity, fresh) {
   const old = entity.name;
   entity.name = fresh;
+  renameTable(manifest, old, fresh);
   for (const other of manifest.entities) {
     if (other.part_of === old) {
       other.part_of = fresh;

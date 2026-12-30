@@ -1294,29 +1294,35 @@ def set_default_app(stack, value):
     return stack.compose_result("run", "--rm", "--no-deps", "routes", timeout=180)
 
 
-def test_root_goes_to_default_app_only_while_env_names_one(stack):
+def root_target(stack):
+    reply = stack.call("GET", f"{stack.url}/")
+    return reply.headers["Location"] if reply.status == 302 else None
+
+
+def test_root_goes_to_default_app_while_env_names_one_and_to_portal_otherwise(stack):
     before = stack.call("GET", f"{stack.url}/")
     try:
         switched = set_default_app(stack, "phong-may")
-        wait_for(lambda: stack.call("GET", f"{stack.url}/").status == 302)
+        wait_for(lambda: root_target(stack) == "/apps/phong-may/")
         reply = stack.call("GET", f"{stack.url}/?tu=telegram")
         head = stack.call("HEAD", f"{stack.url}/")
         other = stack.call("GET", f"{stack.url}/khac")
     finally:
         restored = set_default_app(stack, None)
-        wait_for(lambda: stack.call("GET", f"{stack.url}/").status == 404)
+        wait_for(lambda: root_target(stack) == "/portal/")
+    portal = stack.call("GET", f"{stack.url}/portal/")
 
-    assert before.status == 404
+    assert (before.status, before.headers["Location"]) == (302, "/portal/")
+    assert portal.status == 200
     assert switched.returncode == 0, switched.stderr
     assert "Đã nạp route default-app" in switched.stdout
     assert (reply.status, reply.headers["Location"]) == (302, "/apps/phong-may/")
     assert head.status == 302
     assert other.status == 404
     assert restored.returncode == 0, restored.stderr
-    assert "Đã gỡ route default-app vì SAIGONOS_DEFAULT_APP để trống" in restored.stdout
 
 
-def test_invalid_default_app_stops_routes_and_keeps_root_closed(stack):
+def test_invalid_default_app_stops_routes_and_keeps_root_on_portal(stack):
     try:
         failed = set_default_app(stack, "Phong-May")
         reply = stack.call("GET", f"{stack.url}/")
@@ -1327,7 +1333,7 @@ def test_invalid_default_app_stops_routes_and_keeps_root_closed(stack):
     assert "Giá trị SAIGONOS_DEFAULT_APP không hợp lệ: 'Phong-May'." in (
         failed.stdout + failed.stderr
     )
-    assert reply.status == 404
+    assert (reply.status, reply.headers["Location"]) == (302, "/portal/")
     assert restored.returncode == 0, restored.stderr
 
 

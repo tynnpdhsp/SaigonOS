@@ -4,8 +4,8 @@ import { alias, isComputed, nameOf } from "../utils/model.js";
 import { defaultOf } from "../utils/moments.js";
 import { control, fixed, result } from "./fields.js";
 
-function chosenIn(entity, field, row) {
-  if (row[field.name] === null || (!field.entity && field.type !== "person")) {
+export function chosenIn(entity, field, row) {
+  if ((row[field.name] ?? null) === null || (!field.entity && field.type !== "person")) {
     return null;
   }
   if (field.type === "person") {
@@ -21,13 +21,13 @@ function chosenIn(entity, field, row) {
   return { id: row[field.name], name: target.fullNameOf(found ?? { id: row[field.name] }), row: found };
 }
 
-export function rowForm(entity, { row = null, starts = {}, prefix = "o", taken = () => null } = {}) {
+export function rowForm(entity, { row = null, starts = {}, given = {}, prefix = "o", taken = () => null } = {}) {
   const controls = new Map();
   const results = new Map();
   const kept = new Map();
   const { person } = entity;
   const mine = entity.fields.filter((field) => field.type === "person" && field.default === "me").map((field) => [nameOf(field), person.name]);
-  const started = row ?? Object.fromEntries([...entity.fields.map((field) => [field.name, isComputed(field) ? null : defaultOf(field, person)]), ...mine]);
+  const started = row ?? Object.fromEntries([...entity.fields.map((field) => [field.name, isComputed(field) ? null : (given[field.name] ?? defaultOf(field, person))]), ...mine]);
   for (const field of entity.fields) {
     if (isComputed(field)) {
       results.set(field.name, result(field, prefix));

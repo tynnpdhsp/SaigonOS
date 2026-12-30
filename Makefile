@@ -7,6 +7,10 @@ CORE_LOCK = src/saigonos/stack/core/requirements.txt
 APP_SCHEMA = schemas/saigonos-app.schema.json
 SPDX_TAG = SPDX-License-Identifier
 OPA_IMAGE = $(shell sed -n 's|^ *image: \(openpolicyagent/opa:[^ ]*\)$$|\1|p' src/saigonos/stack/compose.yaml | head -n 1)
+INTEGRATION = $(wildcard tests/integration/test_*.py)
+APP_TESTS = apps console external model_% sample_app workflow
+integration_apps = $(filter $(APP_TESTS:%=tests/integration/test_%.py),$(INTEGRATION))
+integration_system = $(filter-out $(integration_apps),$(INTEGRATION))
 OPA = docker run --rm --user "$$(id -u):$$(id -g)" --volume "$(CURDIR)/src/saigonos/stack/config/opa:/policies:ro" --volume "$(CURDIR)/tests/opa:/tests:ro" $(OPA_IMAGE)
 
 check: lint test web-test opa-test
@@ -34,7 +38,7 @@ opa-test:
 	$(OPA) test --coverage --threshold 100 /policies /tests > /dev/null
 
 integration:
-	pytest -m integration -v
+	pytest -m integration -v $(integration_$(GROUP))
 
 lock:
 	$(UV_COMPILE) pyproject.toml --python-version 3.11 -o requirements.txt

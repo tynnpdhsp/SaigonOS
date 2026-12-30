@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { plain } from "../../../shared/js/utils/names.js";
 import { STATE } from "./flow.js";
-import { defaultOf } from "./moments.js";
+import { dayOf, defaultOf, HOUR, workday } from "./moments.js";
 import { logOf } from "./turns.js";
 
 const COUNT = 8;
@@ -30,6 +30,9 @@ const DAYS = [-2, 5, -14, 12, -30, 1, -7, 21];
 const TIMES = ["08:30", "14:00", "09:15", "15:45"];
 const LATER = / (ket thuc|den luc|den ngay|den gio|tra|xong|hoan thanh) /;
 const COMPUTED = new Set(["code", "formula", "rollup"]);
+
+const SHIFT = /^([+-]?\d+)(?: (\d\d:\d\d))?$/;
+const YEAR = /^year([+-]\d+)?$/;
 
 const pick = (list, index) => list[index % list.length];
 
@@ -97,7 +100,7 @@ function numberOf(field, index, now) {
   return Math.min(Math.max(value, field.min ?? 0), field.max ?? Infinity);
 }
 
-const dayOf = (index, now, more = 0) => new Date(now + (pick(DAYS, index) + more) * DAY + 25_200_000).toISOString().slice(0, 10);
+const sampleDay = (index, now, more = 0) => new Date(now + (pick(DAYS, index) + more) * DAY + 25_200_000).toISOString().slice(0, 10);
 
 function hourOf(index, later) {
   const [hour, minute] = pick(TIMES, index).split(":");
@@ -118,9 +121,9 @@ function valueOf(entity, field, index, now, cast) {
     case "boolean":
       return index % 3 !== 1;
     case "date":
-      return dayOf(index, now, later ? 2 : 0);
+      return sampleDay(index, now, later ? 2 : 0);
     case "datetime":
-      return `${dayOf(index, now)}T${hourOf(index, later)}:00+07:00`;
+      return `${sampleDay(index, now)}T${hourOf(index, later)}:00+07:00`;
     case "time":
       return `${hourOf(index, later)}:00`;
     case "choice":
@@ -139,6 +142,19 @@ function valueOf(entity, field, index, now, cast) {
       return textOf(entity, field, index).slice(0, field.max_length);
   }
 }
+
+// Mẫu ghi ngày theo số ngày làm việc tính từ hôm nay, ví dụ "-3" hoặc "+1 08:30", để lúc nào mở ra cũng quanh hôm nay
+function given(value, now) {
+  const [, shift, time] = (typeof value === "string" && SHIFT.exec(value)) || [];
+  if (shift) {
+    const day = workday(Number(shift), dayOf(now));
+    return time ? `${day}T${time}:00+07:00` : day;
+  }
+  const year = typeof value === "string" && YEAR.exec(value);
+  return year ? Number(dayOf(now).slice(0, 4)) + Number(year[1] ?? 0) : value;
+}
+
+const DATED = new Set(["date", "datetime", "integer"]);
 
 function placesIn(entity, parents) {
   if (!entity.part_of) {
@@ -163,6 +179,9 @@ function fitted(entity, rows, now, owners, cast) {
       if (unknown) {
         return [field.name, someone(field, index, cast)];
       }
+      if (DATED.has(field.type) && field.name in row) {
+        return [field.name, given(row[field.name], now)];
+      }
       return [field.name, field.name in row ? row[field.name] : (defaultOf(field, pick(owners, index)) ?? (needed ? valueOf(entity, field, index, now, cast) : null))];
     });
     seen[row.parent] = (seen[row.parent] ?? 0) + 1;
@@ -177,15 +196,16 @@ function started({ workflow }, row, index, at) {
   return { [STATE]: row[STATE] ?? pick(workflow.states, index).name, state_at: at, due_at: null };
 }
 
-export function sampleTables(entities, given = {}, now = Date.now(), cast = castOf(["mau.nhan-vien"])) {
+export function sampleTables(entities, samples = {}, now = Date.now(), cast = castOf(["mau.nhan-vien"])) {
   const tables = {};
   for (const entity of [...entities].sort((first, second) => Boolean(first.part_of) - Boolean(second.part_of))) {
     const owners = makers(entity, entities, cast);
-    const rows = given[entity.name] ? fitted(entity, given[entity.name], now, owners, cast) : made(entity, now, tables[entity.part_of]?.length, cast);
+    const rows = samples[entity.name] ? fitted(entity, samples[entity.name], now, owners, cast) : made(entity, now, tables[entity.part_of]?.length, cast);
     tables[entity.name] = rows.map((row, index) => {
-      const sample = given[entity.name]?.[index] ?? {};
+      const sample = samples[entity.name]?.[index] ?? {};
       const person = cast.find((item) => item.id === sample.owner) ?? pick(owners, index);
-      const at = new Date(now - (rows.length - index) * DAY).toISOString();
+      const made = sample.created_at ? Date.parse(given(sample.created_at, now)) : now - (rows.length - index) * DAY;
+      const at = new Date(Math.min(made, now - HOUR)).toISOString();
       const state = started(entity, sample, index, at);
       return { id: index + 1, owner: person.id, owner_name: person.full_name, owner_unit: person.unit, created_at: at, updated_at: at, ...state, ...row };
     });
@@ -203,8 +223,8 @@ export function sampleTables(entities, given = {}, now = Date.now(), cast = cast
   return tables;
 }
 
-export function keptTables(entities, tables, given, now = Date.now(), cast = undefined) {
-  const fresh = sampleTables(entities, given, now, cast);
+export function keptTables(entities, tables, samples, now = Date.now(), cast = undefined) {
+  const fresh = sampleTables(entities, samples, now, cast);
   Object.assign(logOf(fresh), logOf(tables));
   for (const entity of entities.filter((item) => tables[item.name])) {
     fresh[entity.name] = tables[entity.name].map((row, index) => ({ ...(fresh[entity.name][index] ?? {}), ...row }));

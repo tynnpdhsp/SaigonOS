@@ -1,0 +1,167 @@
+{
+  "app": "so-ho-so",
+  "title": "Sổ hồ sơ",
+  "roles": { "so-ho-so.van-thu": "Văn thư", "so-ho-so.chuyen-vien": "Chuyên viên" },
+  "people": {
+    "ha": { "name": "Phạm Thu Hà", "unit": "Văn phòng", "role": "so-ho-so.van-thu" },
+    "dat": { "name": "Lê Quốc Đạt", "unit": "Phòng Kế toán", "role": "so-ho-so.chuyen-vien" }
+  },
+  "entities": [
+    {
+      "name": "noi_gui",
+      "title": "Nơi gửi",
+      "fields": [{ "name": "ten", "title": "Tên", "required": true }],
+      "access": [
+        { "roles": ["so-ho-so.van-thu"], "allow": ["read", "create", "update", "delete"] },
+        { "roles": ["so-ho-so.chuyen-vien"], "allow": ["read"] }
+      ]
+    },
+    {
+      "name": "ho_so",
+      "title": "Hồ sơ",
+      "fields": [
+        { "name": "ten", "title": "Tên hồ sơ", "required": true },
+        {
+          "name": "loai",
+          "title": "Loại",
+          "type": "choice",
+          "choices": [
+            { "value": "don", "title": "Đơn", "color": "blue" },
+            { "value": "thu", "title": "Thư mời", "color": "gold" },
+            { "value": "khac", "title": "Khác" }
+          ]
+        },
+        {
+          "name": "nhan",
+          "title": "Nhãn",
+          "type": "multi_choice",
+          "choices": [
+            { "value": "gap", "title": "Gấp", "color": "red" },
+            { "value": "mat", "title": "Mật" }
+          ]
+        },
+        { "name": "so_tien", "title": "Số tiền", "type": "number", "decimals": 0, "unit": "đồng" },
+        { "name": "han", "title": "Hạn xử lý hồ sơ", "type": "date" },
+        { "name": "den_luc", "title": "Đến lúc", "type": "datetime" },
+        { "name": "xong", "title": "Đã xong", "type": "boolean", "required": true, "default": false },
+        { "name": "nguoi", "title": "Người xử lý", "type": "person" },
+        { "name": "noi", "title": "Nơi gửi", "type": "reference", "entity": "noi_gui" },
+        { "name": "anh", "title": "Ảnh", "type": "file" }
+      ],
+      "access": [
+        { "roles": ["so-ho-so.van-thu"], "allow": ["read", "create", "update", "delete"] },
+        { "roles": ["so-ho-so.chuyen-vien"], "allow": ["update"], "person": "nguoi" }
+      ],
+      "views": [
+        {
+          "name": "dang_mo",
+          "title": "Đang mở",
+          "where": [{ "field": "xong", "value": false }],
+          "sort": [{ "field": "han" }],
+          "columns": ["loai", "so_tien", "han", "nguoi", "owner_unit"],
+          "by": { "field": "loai" },
+          "totals": ["so_tien"],
+          "edit": true
+        },
+        { "name": "bang", "title": "Bảng theo loại", "kind": "board", "by": { "field": "loai" }, "columns": ["han"] },
+        { "name": "lich", "title": "Lịch hạn", "kind": "calendar", "date": "han", "by": { "field": "loai" }, "label": "nguoi" },
+        { "name": "anh", "title": "Ảnh hồ sơ", "kind": "gallery", "image": "anh", "columns": ["loai"] },
+        {
+          "name": "bao_cao",
+          "title": "Tiền theo tháng",
+          "kind": "report",
+          "roles": ["so-ho-so.van-thu"],
+          "by": { "field": "loai" },
+          "split": { "field": "han", "each": "month" },
+          "take": "sum",
+          "field": "so_tien"
+        }
+      ]
+    }
+  ],
+  "home": [
+    { "kind": "text", "text": "Hồ sơ nhận trước 16 giờ được chuyển trong ngày.\nHồ sơ có nhãn Mật chỉ giao trực tiếp cho người xử lý." },
+    { "kind": "number", "title": "Hồ sơ đang mở", "table": "ho_so", "view": "dang_mo", "where": [{ "field": "xong", "value": false }] },
+    { "kind": "number", "title": "Hạn trong tháng", "table": "ho_so", "date": "han", "period": "this_month" },
+    { "kind": "number", "title": "Số tiền trong tháng", "table": "ho_so", "take": "sum", "field": "so_tien", "date": "han", "period": "this_month" },
+    { "kind": "number", "title": "Đã quá hạn", "table": "ho_so", "where": [{ "field": "han", "op": "<", "value": "today" }, { "field": "xong", "value": false }] },
+    { "kind": "chart", "title": "Hồ sơ theo tuần", "table": "ho_so", "by": { "field": "han", "each": "week" }, "split": { "field": "loai" } },
+    { "kind": "chart", "title": "Số tiền theo nơi gửi", "table": "ho_so", "take": "sum", "field": "so_tien", "by": { "field": "noi" } },
+    { "kind": "chart", "title": "Hồ sơ theo loại", "table": "ho_so", "by": { "field": "loai" }, "chart": "pie" },
+    { "kind": "chart", "title": "Số tiền trung bình theo tháng", "table": "ho_so", "take": "avg", "field": "so_tien", "by": { "field": "han", "each": "month" }, "chart": "line" },
+    { "kind": "list", "title": "Hạn gần nhất", "table": "ho_so", "view": "dang_mo", "rows": 5 }
+  ],
+  "menu": [
+    { "show": "home" },
+    { "table": "ho_so", "icon": "folder", "group": "Hồ sơ" },
+    { "table": "ho_so", "view": "lich", "icon": "calendar" },
+    { "table": "ho_so", "view": "bao_cao", "icon": "chart", "group": "Quản lý" },
+    { "table": "noi_gui", "icon": "building" }
+  ],
+  "places": ["Sở Nội vụ", "Công ty A"],
+  "rows": [
+    { "ten": "Đơn xin gia hạn", "loai": "don", "nhan": ["gap"], "so_tien": 1200000, "han": "2026-11-30", "den_luc": "2026-11-02T08:00:00+07:00", "nguoi": "dat", "noi": 1 },
+    { "ten": "Đơn khiếu nại", "loai": "don", "nhan": ["gap", "mat"], "so_tien": 300000, "han": "2026-12-28", "den_luc": "2026-12-01T00:30:00+07:00", "xong": true, "nguoi": "dat", "noi": 2 },
+    { "ten": "Thư mời họp", "loai": "thu", "han": "2026-12-31", "den_luc": "2026-11-30T23:30:00+07:00", "noi": 1 },
+    { "ten": "Báo giá 100% \"đợt 1\", (sửa)", "loai": "khac", "nhan": ["mat"], "so_tien": 450000.0, "nguoi": "ha" },
+    { "ten": "Giấy giới thiệu", "han": "2027-01-04" }
+  ],
+  "filters": [
+    { "where": [["loai", "eq", "don"]], "query": "loai=eq.don", "found": [2, 1] },
+    { "where": [["loai", "neq", "don"]], "query": "loai=isdistinct.don", "found": [5, 4, 3] },
+    { "where": [["loai", "in", ["thu", "khac"]]], "query": "loai=in.(\"thu\",\"khac\")", "found": [4, 3] },
+    { "where": [["loai", "out", ["don", "khac"]]], "query": "or=(loai.is.null,loai.not.in.(\"don\",\"khac\"))", "found": [5, 3] },
+    { "where": [["nhan", "out", ["gap"]]], "query": "or=(nhan.is.null,nhan.not.ov.{gap})", "found": [5, 4, 3] },
+    { "where": [["ten", "in", ["Báo giá 100% \"đợt 1\", (sửa)", "Giấy giới thiệu"]]], "query": "ten=in.(\"Báo giá 100% \\\"đợt 1\\\", (sửa)\",\"Giấy giới thiệu\")", "found": [5, 4] },
+    { "where": [["loai", "null", null]], "query": "loai=is.null", "found": [5] },
+    { "where": [["so_tien", "set", null]], "query": "so_tien=not.is.null", "found": [4, 2, 1] },
+    { "where": [["nhan", "eq", "gap"]], "query": "nhan=cs.{gap}", "found": [2, 1] },
+    { "where": [["nhan", "neq", "gap"]], "query": "or=(nhan.is.null,nhan.not.cs.{gap})", "found": [5, 4, 3] },
+    { "where": [["nhan", "in", ["gap", "mat"]]], "query": "nhan=ov.{gap,mat}", "found": [4, 2, 1] },
+    { "where": [["so_tien", "gte", 450000]], "query": "so_tien=gte.450000", "found": [4, 1] },
+    { "where": [["so_tien", "lt", 450000]], "query": "so_tien=lt.450000", "found": [2] },
+    { "where": [["han", "gte", "2026-12-01"], ["han", "lt", "2027-01-01"]], "query": "han=gte.2026-12-01&han=lt.2027-01-01", "found": [3, 2] },
+    { "where": [["den_luc", "gte", "2026-12-01T00:00:00+07:00"]], "query": "den_luc=gte.2026-12-01T00:00:00+07:00", "found": [2] },
+    { "where": [["den_luc", "lte", "2026-11-30T23:30:00+07:00"]], "query": "den_luc=lte.2026-11-30T23:30:00+07:00", "found": [3, 1] },
+    { "where": [["xong", "eq", true]], "query": "xong=eq.true", "found": [2] },
+    { "where": [["nguoi", "eq", "@dat"]], "query": "nguoi=eq.@dat", "found": [2, 1] },
+    { "where": [["nguoi", "neq", "@dat"]], "query": "nguoi=isdistinct.@dat", "found": [5, 4, 3] },
+    { "where": [["noi", "eq", 1], ["loai", "eq", "thu"]], "query": "noi=eq.1&loai=eq.thu", "found": [3] },
+    { "where": [["owner_unit", "eq", "Văn phòng"], ["loai", "eq", "khac"]], "query": "owner_unit=eq.Văn phòng&loai=eq.khac", "found": [4] },
+    { "where": [], "words": ["don", "khieu"], "query": "search_text=ilike.*don*&search_text=ilike.*khieu*", "found": [2] },
+    { "where": [], "words": ["100%"], "query": "search_text=ilike.*100\\%*", "found": [4] }
+  ],
+  "sorts": [
+    { "sort": ["loai", "-han"], "order": "loai.asc.nullslast,han.desc.nullslast,id.desc", "found": [2, 1, 4, 3, 5] },
+    { "sort": ["-so_tien"], "order": "so_tien.desc.nullslast,id.desc", "found": [1, 4, 2, 5, 3] },
+    { "sort": ["noi"], "order": "noiRow(ten).asc.nullslast,id.desc", "found": [2, 3, 1, 5, 4] },
+    { "sort": ["nguoi", "han"], "order": "nguoi_name.asc.nullslast,han.asc.nullslast,id.desc", "found": [1, 2, 4, 3, 5] }
+  ],
+  "figures": [
+    { "ask": {}, "found": [[5]] },
+    { "ask": { "take": [{ "take": "count" }, { "take": "sum", "field": "so_tien" }, { "take": "avg", "field": "so_tien" }, { "take": "min", "field": "so_tien" }, { "take": "max", "field": "so_tien" }] }, "found": [[5, 1950000, 650000, 300000, 1200000]] },
+    { "ask": { "by": [{ "field": "loai" }], "take": [{ "take": "count" }, { "take": "sum", "field": "so_tien" }] }, "found": [["don", 2, 1500000], ["khac", 1, 450000], ["thu", 1, null], [null, 1, null]] },
+    { "ask": { "by": [{ "field": "han", "each": "month" }] }, "found": [["2026-11-01", 1], ["2026-12-01", 2], ["2027-01-01", 1], [null, 1]] },
+    { "ask": { "by": [{ "field": "han", "each": "week" }] }, "found": [["2026-11-30", 1], ["2026-12-28", 2], ["2027-01-04", 1], [null, 1]] },
+    { "ask": { "by": [{ "field": "han", "each": "quarter" }] }, "found": [["2026-10-01", 3], ["2027-01-01", 1], [null, 1]] },
+    { "ask": { "by": [{ "field": "den_luc", "each": "month" }] }, "found": [["2026-11-01", 2], ["2026-12-01", 1], [null, 2]] },
+    { "ask": { "by": [{ "field": "loai" }, { "field": "xong" }] }, "found": [["don", false, 1], ["don", true, 1], ["khac", false, 1], ["thu", false, 1], [null, false, 1]] },
+    { "ask": { "by": [{ "field": "noi" }], "filters": [["loai", "neq", "khac"]] }, "found": [[1, 2], [2, 1], [null, 1]] },
+    { "ask": { "by": [{ "field": "nguoi" }], "take": [{ "take": "count" }, { "take": "max", "field": "nguoi_name" }] }, "found": [["@dat", 2, "Lê Quốc Đạt"], ["@ha", 1, "Phạm Thu Hà"], [null, 2, null]] },
+    { "ask": { "words": ["don"], "take": [{ "take": "sum", "field": "so_tien" }] }, "found": [[1500000]] },
+    { "ask": { "filters": [["nhan", "in", ["mat"]]], "take": [{ "take": "count" }] }, "found": [[2]] },
+    { "ask": { "filters": [["loai", "out", ["don", "khac"]]] }, "found": [[2]] },
+    { "ask": { "filters": [["nhan", "out", ["mat"]]] }, "found": [[3]] },
+    { "ask": { "filters": [["loai", "eq", "khong-co"]], "take": [{ "take": "count" }, { "take": "sum", "field": "so_tien" }] }, "found": [[0, null]] },
+    { "ask": { "by": [{ "field": "loai" }], "filters": [["loai", "eq", "khong-co"]] }, "found": [] }
+  ],
+  "wrong": [
+    { "by": [{ "field": "khong_co" }] },
+    { "by": [{ "field": "loai", "each": "month" }] },
+    { "by": [{ "field": "han", "each": "century" }] },
+    { "take": [{ "take": "string_agg", "field": "ten" }] },
+    { "where": [{ "field": "anh", "op": "eq", "value": "x" }] },
+    { "where": [{ "field": "ten", "op": "eq" }] },
+    { "where": [{ "field": "ten\"; DROP TABLE x; --", "op": "eq", "value": "x" }] }
+  ]
+}

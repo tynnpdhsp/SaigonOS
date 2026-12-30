@@ -11,7 +11,7 @@ const { today } = await import(`${WEB}model/js/utils/moments.js`);
 
 const FLOWS = JSON.parse(readFileSync(new URL("../flows.json", import.meta.url), "utf8"));
 const CROWD = Object.entries(FLOWS.people).map(([id, { name, unit, roles }]) => ({ id, full_name: name, unit, roles }));
-const ASKED = { words: [], filters: [], sort: null, page: 1, size: 20 };
+const ASKED = { words: [], filters: [], sort: [], page: 1, size: 20 };
 
 function office() {
   const tables = {};

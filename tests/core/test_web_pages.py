@@ -4,11 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from saigonos_core.ui import MODEL, SHARED, WEB
+from saigonos_core.ui import CORE_LOGO, MODEL, SHARED, WEB
 
 LICENCE = "-".join(("SPDX", "License", "Identifier"))
 PAGES = {
     "console": ("console/index.html", "/console/", "main.js"),
+    "cong": ("portal/index.html", "/portal/", "main.js"),
     "ung-dung": (f"{MODEL}/index.html", "/apps/{{name}}/", "main.js"),
     "xem-thu": (f"{MODEL}/preview.html", "/console/xem-thu/", "preview.js"),
 }
@@ -27,7 +28,7 @@ def site_of(path: Path) -> str:
 @pytest.mark.parametrize("page", PAGES)
 def test_page_loads_only_files_of_core_and_has_no_inline_code(page):
     file, base, script = PAGES[page]
-    index = (WEB / file).read_text(encoding="utf-8")
+    index = (WEB / file).read_text(encoding="utf-8").replace("{{logo}}", CORE_LOGO)
     loaded = re.findall(r'(?:src|href)="([^"]+)"', index)
     start = f"{base}assets/"
     site = site_of(WEB / file)
@@ -56,6 +57,35 @@ def test_script_imports_existing_files_and_names(path):
             pattern = rf"^export (?:async )?(?:function\*?|const|class) {name}\b"
             assert re.search(pattern, exported, re.MULTILINE), f"{target} không có {name}"
             assert len(re.findall(rf"\b{name}\b", text)) > 1, f"{name} không được dùng"
+
+
+SHARED_NAMES = {
+    name
+    for path in SCRIPTS
+    for name in re.findall(
+        r"^export (?:async )?(?:function\*?|const|class) (\w+)",
+        path.read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+}
+
+
+def made_here(name: str, text: str) -> bool:
+    ways = (
+        rf"\b(?:function\*?|const|let|class) {name}\b",
+        rf"[{{\[(,]\s*(?:\.\.\.)?{name}\s*[,}}\])=:]",
+        rf"^\s*(?:async |static |get )*{name}\(.*\) \{{$",
+        rf"\b{name} =>",
+    )
+    return any(re.search(way, text, re.MULTILINE) for way in ways)
+
+
+@pytest.mark.parametrize("path", SCRIPTS, ids=name_of)
+def test_script_imports_every_shared_name_that_it_calls(path):
+    text = path.read_text(encoding="utf-8")
+    called = set(re.findall(r"(?<![\w.$#])([a-z]\w*)\(", text)) & SHARED_NAMES
+
+    assert [name for name in sorted(called) if not made_here(name, text)] == []
 
 
 @pytest.mark.parametrize("path", [*SCRIPTS, *STYLES], ids=name_of)

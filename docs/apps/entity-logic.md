@@ -85,7 +85,7 @@ Trường kiểu `code` nhận mã khi dòng được tạo, theo mẫu ở `pat
 { "name": "so", "title": "Số", "type": "code", "pattern": "DN-{year}-{number:4}" }
 ```
 
-`{number:4}` là số thứ tự có ít nhất 4 chữ số, `{year}` là năm và `{month}` là tháng tạo dòng. Mẫu có `{year}` thì số thứ tự đếm lại từ 1 mỗi năm, có thêm `{month}` thì đếm lại mỗi tháng. Các số liên tiếp nhau, vì lần tạo bị lỗi không lấy mất số. Mã không đổi khi sửa dòng.
+`{number:4}` là số thứ tự có ít nhất 4 chữ số, `{year}` là năm và `{month}` là tháng tạo dòng. Mẫu có `{year}` thì số thứ tự đếm lại từ 1 mỗi năm, có thêm `{month}` thì đếm lại mỗi tháng. Mẫu `{number:2:year}` cũng đếm lại từ 1 mỗi năm nhưng mã không ghi năm, ví dụ số văn bản của một cơ quan, nên hai năm khác nhau có thể có cùng một mã. Các số liên tiếp nhau, vì lần tạo bị lỗi không lấy mất số. Mã không đổi khi sửa dòng.
 
 Ở thực thể có [quy trình](entity-workflow.md), `at` là trạng thái mà dòng được cấp mã. Ví dụ, `"at": "da_ky"` chỉ cấp số văn bản khi đã ký.
 
@@ -143,6 +143,8 @@ Các mục `check`, `when`, `where` và `show_when` là danh sách điều kiệ
 | `other` | Trường khác để so sánh, dùng thay cho `value` |
 
 Với `multi_choice`, `=` là có chọn và `!=` là không chọn giá trị đó.
+
+Với `state`, `choice` và `multi_choice`, `value` nhận cả một danh sách. Khi đó, `=` là một trong các giá trị và `!=` là không giá trị nào trong danh sách. Ví dụ, `{ "field": "state", "value": ["cho_phong", "cho_giam_doc"] }` lấy các đơn đang chờ duyệt.
 
 ## Quy tắc
 

@@ -8,7 +8,7 @@ const { Model } = await import(`${WEB}model/js/utils/model.js`);
 const { explained } = await import(`${WEB}shared/js/utils/errors.js`);
 const { castOf, sampleTables } = await import(`${WEB}model/js/utils/samples.js`);
 
-const ASKED = { words: [], filters: [], sort: null, page: 1, size: 20 };
+const ASKED = { words: [], filters: [], sort: [], page: 1, size: 20 };
 const [STAFF, HEAD, HR] = ["nhan-vien", "truong-phong", "nhan-su"].map((name) => `don-nghi.${name}`);
 const CROWD = castOf([STAFF, HEAD, HR]);
 const [{ full_name: MY_NAME, ...MINE }, NEAR, , , , , OTHER] = CROWD;

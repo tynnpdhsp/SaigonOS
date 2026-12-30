@@ -23,8 +23,10 @@ from saigonos_core import (
     external,
     files,
     notifications,
+    portal,
     processes,
     realtime,
+    screen_settings,
     tasks,
     telegram_links,
     ui,
@@ -367,10 +369,13 @@ def create_app(
     app.include_router(notifications.router)
     app.include_router(telegram_links.router)
     app.include_router(colleagues.router)
+    app.include_router(screen_settings.router)
+    app.include_router(portal.router)
     app.include_router(ui.router)
     app.include_router(console.router)
     app.include_router(drafts.router)
     app.include_router(workdays.router)
     app.include_router(automation_logs.router)
     app.include_router(console.pages)
+    app.include_router(portal.pages)
     return app

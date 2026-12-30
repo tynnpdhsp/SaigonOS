@@ -19,7 +19,7 @@ const ACCEPTED = Object.keys(KINDS).map((name) => `.${name}`).join(",");
 const NOT_ALLOWED = "Loại file này không dùng được. Hãy chọn PDF, ảnh, Word, Excel, CSV hoặc TXT.";
 const MOST = 20;
 
-const isImage = ({ type }) => type.startsWith("image/");
+export const isImage = ({ type }) => type.startsWith("image/");
 
 function openFile(file, problem) {
   return async () => {
@@ -33,8 +33,8 @@ function openFile(file, problem) {
   };
 }
 
-function preview(file) {
-  const image = h("img", { class: "thumb", alt: "", loading: "lazy" });
+export function preview(file, kind = "thumb") {
+  const image = h("img", { class: kind, alt: "", loading: "lazy" });
   fileUrl(file).then(
     (url) => (image.src = url),
     () => image.remove(),

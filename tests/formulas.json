@@ -80,6 +80,16 @@
     { "formula": "phong.suc_chua - so_luong", "values": { "phong.suc_chua": 12, "so_luong": 5 }, "result": 7 }
   ],
   "conditions": [
+    { "condition": { "field": "muc", "op": "=", "value": ["cao", "thap"] }, "values": { "muc": "cao" }, "result": true },
+    { "condition": { "field": "muc", "op": "=", "value": ["thap"] }, "values": { "muc": "cao" }, "result": false },
+    { "condition": { "field": "muc", "op": "=", "value": ["cao"] }, "values": {}, "result": false, "unknown": true },
+    { "condition": { "field": "muc", "op": "!=", "value": ["cao"] }, "values": { "muc": "thap" }, "result": true },
+    { "condition": { "field": "muc", "op": "!=", "value": ["cao", "thap"] }, "values": { "muc": "thap" }, "result": false },
+    { "condition": { "field": "muc", "op": "!=", "value": ["cao"] }, "values": {}, "result": true },
+    { "condition": { "field": "nhan", "op": "=", "value": ["cu"] }, "values": { "nhan": ["moi", "cu"] }, "result": true },
+    { "condition": { "field": "nhan", "op": "=", "value": ["cu"] }, "values": {}, "result": false },
+    { "condition": { "field": "nhan", "op": "!=", "value": ["cu"] }, "values": { "nhan": ["moi"] }, "result": true },
+    { "condition": { "field": "nhan", "op": "!=", "value": ["cu"] }, "values": {}, "result": true },
     { "condition": { "field": "so_luong", "op": ">", "value": 3 }, "values": { "so_luong": 4 }, "result": true },
     { "condition": { "field": "so_luong", "op": ">", "value": 3 }, "values": { "so_luong": 3 }, "result": false },
     { "condition": { "field": "so_luong", "op": ">", "value": 3 }, "values": {}, "result": false, "unknown": true },

@@ -7,7 +7,7 @@ Unit test của JavaScript nằm trong thư mục [`tests/web`](https://github.c
 
 ## Integration test
 
-Integration test cần Docker đang hoạt động. Ở lần chạy đầu tiên, Docker tải khoảng 1,5 GB image. Mỗi nhóm kiểm thử dựng một hệ thống riêng và cần khoảng 3 GB RAM. Một lượt chạy mất khoảng 40 phút. Với mỗi nhóm có khởi động hệ thống, lệnh thực hiện các bước sau:
+Integration test cần Docker đang hoạt động. Ở lần chạy đầu tiên, Docker tải khoảng 1,5 GB image. Mỗi nhóm kiểm thử dựng một hệ thống riêng và cần khoảng 3 GB RAM. Một lượt chạy mất khoảng một giờ. Với mỗi nhóm có khởi động hệ thống, lệnh thực hiện các bước sau:
 
 1. Tạo một thư mục làm việc tạm bằng `saigonos init` với các cổng còn trống.
 2. Khởi động hệ thống bằng `saigonos up`.
@@ -29,9 +29,12 @@ Các nhóm kiểm thử nằm trong thư mục [`tests/integration`](https://git
 | `test_monitoring.py` | Prometheus, Loki, Grafana và việc tắt giám sát |
 | `test_apps.py` | Kiểm tra và cài đặt ứng dụng, lưu trữ, chốt số liệu và hồ dữ liệu |
 | `test_sample_app.py` | Ứng dụng mẫu `examples/phong-may` qua API, với từng role |
+| `test_external.py` | Lời gọi tới service bên ngoài |
+| `test_console.py` | Console quản trị, bản nháp và việc cài đặt ứng dụng từ trình duyệt |
+| `test_model_*.py` | Ứng dụng sinh từ `entities`: bảng, công thức, quyền, file, quy trình và tự động hóa |
 | `test_recovery.py` | Sao lưu rồi khôi phục tại chỗ và vào một thư mục làm việc mới |
 
-Để chạy một nhóm, chạy `pytest -m integration` với tên file, ví dụ `pytest -m integration tests/integration/test_sample_app.py`.
+Để chạy một nhóm, chạy `pytest -m integration` với tên file, ví dụ `pytest -m integration tests/integration/test_sample_app.py`. CI chạy song song hai job: `make integration GROUP=apps` gồm các file về ứng dụng, `make integration GROUP=system` gồm các file còn lại.
 
 ## Lưu ý khi viết integration test
 

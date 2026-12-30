@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from collections.abc import Iterable
+from contextlib import suppress
 from typing import Any, NamedTuple
 
 from saigonos_core.automations import Automation, Doing
@@ -30,6 +31,7 @@ from saigonos_core.expressions import (
     Operand,
     read_formula,
 )
+from saigonos_core.screens import Block, MenuItem, View, printed_names
 from saigonos_core.workflows import STATE, Workflow
 
 KINDS = {
@@ -55,6 +57,7 @@ COMPARED = {
     "no_overlap": (*MATCHED, "code"),
 }
 LOOP = "Trường {names} tính vòng lẫn nhau."
+NOT_NAME = "Trường {title} không cho ra chữ nên không làm tên của dòng được."
 LATER = "Điều kiện hiện trường chỉ xét được các trường đứng trước nó trên form."
 CHANGING = (
     "Điều kiện này không dùng được ngày hiện tại và người đang thao tác, vì kết quả chỉ được tính "
@@ -178,6 +181,7 @@ class Model:
         names += [name for rule in entity.rules for name in names_in([*rule.when, *rule.check])]
         actions = entity.workflow.actions if entity.workflow else []
         names += [name for action in actions for name in names_in(action.when)]
+        names += [name for item in entity.prints for name in printed_names(item)]
         found: dict[str, list[str]] = {}
         for name in names:
             link, _, inner = name.partition(".")
@@ -403,12 +407,23 @@ def loop_flaws(model: Model, places: dict[Key, tuple[str | int, ...]]) -> list[F
     return flaws
 
 
+def label_flaws(model: Model, entity: Entity, path: tuple[str | int, ...]) -> list[Flaw]:
+    field = entity.field(entity.label or "")
+    if field is None or field.type != "formula":
+        return []
+    with suppress(FormulaError):
+        if model.kind(entity, field) != TEXT:
+            return [Flaw("entity_label", (*path, "label"), NOT_NAME.format(title=field.title))]
+    return []
+
+
 def model_flaws(entities: list[Entity]) -> list[Flaw]:
     model = Model(entities)
     flaws: list[Flaw] = []
     places: dict[Key, tuple[str | int, ...]] = {}
     for index, entity in enumerate(entities):
         flaws += part_flaws(model, entity, (index,))
+        flaws += label_flaws(model, entity, (index,))
         taken = {f"{field.name}{NAMED}" for field in entity.fields if field.type == "person"}
         for place, field in enumerate(entity.fields):
             path = (index, "fields", place)
@@ -489,6 +504,12 @@ def described_automation(model: Model, entity: Entity, item: Automation) -> dict
     }
 
 
+def described_screen(item: View | Block) -> dict[str, Any]:
+    return item.model_dump(exclude_none=True, exclude={"where"}) | {
+        "where": conditions_of(item.where)
+    }
+
+
 def described_entity(model: Model, entity: Entity) -> dict[str, Any]:
     access = [
         {"roles": rule.roles, "allow": sorted(rule.rights), "own": rule.own}
@@ -513,6 +534,20 @@ def described_entity(model: Model, entity: Entity) -> dict[str, Any]:
         "workflow": entity.workflow and described_flow(entity.workflow),
         "comments": entity.comments,
         "tells": tells(entity),
+        "views": [described_screen(view) for view in entity.views],
+        "tabs": [tab.model_dump() for tab in entity.tabs],
+        "prints": [
+            item.model_dump(exclude_none=True, exclude={"when"})
+            | {"when": conditions_of(item.when)}
+            for item in entity.prints
+        ],
+    }
+
+
+def described_pages(home: list[Block], menu: list[MenuItem]) -> dict[str, Any]:
+    return {
+        "home": [described_screen(block) for block in home],
+        "menu": [item.model_dump(exclude_none=True) for item in menu],
     }
 
 

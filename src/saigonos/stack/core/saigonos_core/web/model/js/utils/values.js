@@ -4,6 +4,7 @@ import { link, outside } from "../../../shared/js/components/link.js";
 import { tag } from "../../../shared/js/components/panel.js";
 import { dayText } from "../../../shared/js/utils/days.js";
 import { moment } from "../../../shared/js/utils/format.js";
+import { paired } from "../../../shared/js/utils/names.js";
 import { measured } from "../../../shared/js/utils/numbers.js";
 import { fileList } from "../components/files.js";
 import { alias, kindOf, nameOf } from "./model.js";
@@ -24,7 +25,7 @@ function reference(model, field, row, detailed) {
   if (!found) {
     return HIDDEN;
   }
-  const place = target.whole ? target.nameOf(found) : link(target.path(found.id), target.nameOf(found));
+  const place = target.whole ? target.nameOf(found) : link(target.path(found.id), paired(target.nameOf(found)));
   const code = detailed ? target.codeOf(found) : null;
   return code === null ? place : [place, h("span", { class: "code" }, String(code))];
 }

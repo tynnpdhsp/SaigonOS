@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { fullName } from "../../../shared/js/utils/format.js";
+import { inner } from "../../../shared/js/utils/names.js";
 import { Flow, STATE } from "./flow.js";
 
 const NAME_LENGTH = 80;
@@ -7,6 +8,16 @@ const CODES = new Set(["text", "integer"]);
 const COMPUTED = new Set(["code", "formula", "rollup"]);
 const KINDS = { long_text: "text", code: "text", choice: "text", integer: "number", reference: "link", multi_choice: "list" };
 const MAKER = { name: "owner", title: "Người tạo", type: "person" };
+const MADE = [
+  { name: "id", title: "Số", type: "integer" },
+  { name: "owner_unit", title: "Đơn vị", type: "text" },
+  { name: "created_at", title: "Lúc tạo", type: "datetime" },
+  { name: "updated_at", title: "Lúc sửa", type: "datetime" },
+];
+const FLOWING = [
+  { name: "state_at", title: "Lúc tới trạng thái", type: "datetime" },
+  { name: "due_at", title: "Hạn xử lý", type: "datetime" },
+];
 
 export const isMany = (field) => field.type === "person" && field.many;
 export const kindOf = (field) => field.result ?? (isMany(field) ? "people" : (KINDS[field.type] ?? field.type));
@@ -14,6 +25,9 @@ export const isComputed = (field) => COMPUTED.has(field.type);
 export const alias = (field) => `${field.name}Row`;
 export const nameOf = (field) => `${field.name}_name`;
 export const WHOLE = "wholeRow";
+
+const EVERY = "~";
+const WHOLE_LIST = { name: "", kind: "list", roles: [], columns: [], where: [], sort: [], totals: [], edit: false };
 
 function shortened(text) {
   const [first] = text.split("\n");
@@ -66,9 +80,32 @@ class Entity {
     return name === MAKER.name ? MAKER : (this.fields.find((field) => field.name === name) ?? (name === STATE && this.flow ? this.flow.field : undefined));
   }
 
+  // Màn hình hiện, lọc và gom nhóm được theo cả các cột do lõi tạo
+  shown(name) {
+    return this.field(name) ?? [...MADE, ...(this.flow ? FLOWING : [])].find((field) => field.name === name);
+  }
+
+  // Các màn hình mà người này thấy. Ứng dụng không khai thì có một danh sách mọi dòng
+  get screens() {
+    if (!this.seen) {
+      const found = this.views.filter((view) => view.roles.length === 0 || view.roles.some((role) => this.person.roles.has(role)));
+      this.seen = found.length > 0 ? found : [{ ...WHOLE_LIST, title: this.title }];
+    }
+    return this.seen;
+  }
+
+  // Danh sách không có bộ lọc riêng, để mở đúng các dòng tạo ra một số liệu
+  get wholeList() {
+    return this.screens.find((view) => view.kind === "list" && view.where.length === 0) ?? { ...WHOLE_LIST, name: EVERY, title: this.title };
+  }
+
+  screen(name) {
+    return name === EVERY ? this.wholeList : (this.screens.find((view) => view.name === name) ?? this.screens[0]);
+  }
+
   kindAt(path) {
     const [name, inside] = path.split(".");
-    const field = this.field(name);
+    const field = this.shown(name);
     return kindOf(inside ? this.model.entity(field.entity).field(inside) : field);
   }
 
@@ -111,6 +148,8 @@ export class Model {
     const person = { id: claims.sub, name: fullName(claims), unit: claims.unit ?? null, roles: new Set(claims.realm_access?.roles ?? []) };
     this.person = person;
     this.title = data.title;
+    this.home = data.home ?? [];
+    this.menu = data.menu ?? [];
     this.entities = data.entities.map((entity) => new Entity(entity, person, this));
   }
 

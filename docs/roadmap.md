@@ -9,7 +9,6 @@ Trang này ghi các việc chưa có trong phiên bản hiện tại của lõi 
 - Nạp dữ liệu theo lô từ file hoặc từ hệ thống khác, chạy theo lịch.
 - Lớp ngữ nghĩa: các chỉ số và ý nghĩa của dữ liệu được định nghĩa một lần, để các ứng dụng và bảng Grafana dùng chung.
 - Giao diện quản trị và thông báo bằng nhiều ngôn ngữ. Hiện realm `saigonos` chỉ có tiếng Việt.
-- Trang cổng liệt kê các ứng dụng đã cài đặt. Ứng dụng vừa cài đặt hiện ngay trên trang này.
 - Tự phục hồi cấu hình: lõi định kỳ so cấu hình đang chạy với file rồi đặt lại phần bị sửa tay, và lấy cấu hình từ một Git repo.
 - Chạy trên Kubernetes và triển khai bằng Argo CD.
 - Nhận dữ liệu từ thiết bị IoT qua MQTT.

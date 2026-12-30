@@ -182,6 +182,7 @@
   flex: 1 0 120px;
   font-weight: 500;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .field-tags {
@@ -231,6 +232,10 @@
   list-style: none;
 }
 
+.choice-rows {
+  container-type: inline-size;
+}
+
 .choice-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 140px minmax(90px, auto) 32px;
@@ -241,6 +246,16 @@
 
 .choice-row .tag {
   justify-self: start;
+}
+
+@container (max-width: 460px) {
+  .choice-row {
+    grid-template-columns: minmax(0, 1fr) 118px 32px;
+  }
+
+  .choice-row .tag {
+    display: none;
+  }
 }
 
 .type-choices {
@@ -515,6 +530,12 @@
   border-bottom: 1px solid var(--line);
 }
 
+@media (max-width: 1200px) {
+  .builder {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 991px) {
   .builder {
     grid-template-columns: minmax(0, 1fr);
@@ -538,14 +559,6 @@
   .field-tags {
     order: 3;
     justify-content: flex-start;
-  }
-
-  .choice-row {
-    grid-template-columns: minmax(0, 1fr) 118px 32px;
-  }
-
-  .choice-row .tag {
-    display: none;
   }
 
   .technical {
@@ -964,5 +977,213 @@ ol.conditions {
   .given .field-wide,
   .given .field-problem {
     grid-column: 1 / -1;
+  }
+}
+
+.builder-main > .panel + .panel {
+  margin-top: 20px;
+}
+
+.type-choice:disabled {
+  background: var(--head);
+  cursor: not-allowed;
+}
+
+.type-choice:disabled:hover {
+  border-color: var(--border);
+}
+
+.picked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.picked li {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: grab;
+}
+
+.picked .icon-button {
+  width: 28px;
+  height: 30px;
+  color: var(--faint);
+}
+
+.picked .icon-button:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.picked .icon-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sorts li {
+  max-width: 640px;
+}
+
+.either {
+  justify-self: start;
+}
+
+.insert summary {
+  width: max-content;
+  color: var(--primary);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.words {
+  margin-top: -8px;
+}
+
+.signers {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.signers li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: start;
+  gap: 8px;
+}
+
+.signers .fields {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+.signers .icon-button {
+  margin-top: 26px;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.swatch-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.swatch-choice input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.app-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--primary);
+}
+
+.logo-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.logo-shown {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.logo-pick {
+  cursor: pointer;
+}
+
+.menu-rows {
+  container-type: inline-size;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  list-style: none;
+}
+
+.menu-row {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr) minmax(0, 220px) auto;
+  align-items: start;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.menu-row:last-child {
+  border-bottom: 0;
+}
+
+.menu-row.grouped {
+  box-shadow: inset 0 2px 0 var(--separator);
+}
+
+.menu-icon {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.menu-icon svg {
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+}
+
+.menu-text .muted {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+}
+
+.menu-text .input {
+  width: 100%;
+}
+
+.menu-moves {
+  display: flex;
+}
+
+.menu-row .field-problem {
+  grid-column: 1 / -1;
+}
+
+.menu-add {
+  max-width: 420px;
+}
+
+@container (max-width: 700px) {
+  .menu-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .menu-row .menu-text,
+  .menu-row > .input {
+    grid-column: 1 / -1;
+  }
+
+  .menu-moves {
+    grid-area: 1 / 2;
   }
 }

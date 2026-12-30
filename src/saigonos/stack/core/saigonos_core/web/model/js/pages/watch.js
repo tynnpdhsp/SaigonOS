@@ -5,7 +5,7 @@ import { button, link } from "../../../shared/js/components/link.js";
 import { panel } from "../../../shared/js/components/panel.js";
 import { table } from "../../../shared/js/components/table.js";
 import { moment } from "../../../shared/js/utils/format.js";
-import { inner } from "../../../shared/js/utils/names.js";
+import { inner, paired, unbroken } from "../../../shared/js/utils/names.js";
 import { stateTag } from "../components/flow.js";
 import { listRows, PAGE_SIZE } from "../services/rows.js";
 import { STATE } from "../utils/flow.js";
@@ -22,7 +22,7 @@ export async function watchPage({ model, query, signal, go }) {
     const next = { bang: entity.name, "trang-thai": state, trang: 1, ...changes };
     go(`theo-doi?${new URLSearchParams(Object.entries(next).filter(([, value]) => value))}`);
   };
-  const filters = state ? [[STATE, state]] : [];
+  const filters = state ? [[STATE, "eq", state]] : [];
   const { rows, total } = await listRows(model, entity, { watched: true, filters, page }, signal);
   const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const busy = entity.flow.states.filter((item) => !item.end);
@@ -30,12 +30,12 @@ export async function watchPage({ model, query, signal, go }) {
     h(
       "tr",
       { class: "row-link", onclick: (event) => event.target.closest("a") || go(entity.path(row.id)) },
-      h("td", { class: "cell-main" }, link(entity.path(row.id), entity.nameOf(row))),
+      h("td", { class: "cell-main" }, link(entity.path(row.id), paired(entity.nameOf(row)))),
       h("td", {}, stateTag(entity, row)),
-      h("td", { class: row.waiting_for ? null : "late" }, row.waiting_for ?? NO_ONE),
+      h("td", { class: row.waiting_for ? null : "late" }, row.waiting_for ? unbroken(row.waiting_for) : NO_ONE),
       h("td", { class: "nowrap" }, moment(row.state_at)),
       dueCell(row.due_at),
-      h("td", {}, row.owner_name ?? "Không rõ"),
+      h("td", {}, unbroken(row.owner_name ?? "Không rõ")),
     ),
   );
   const tools = h(

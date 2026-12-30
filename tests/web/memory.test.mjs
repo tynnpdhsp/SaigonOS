@@ -39,7 +39,7 @@ for (const entity of DATA.entities) {
   Object.assign(entity, { parts: [], part_of: null, linked: {}, rules: [], automations: [] });
   entity.fields.forEach((field) => Object.assign(field, { show_when: [], editors: [] }));
 }
-const ASKED = { words: [], filters: [], sort: null, page: 1, size: 20 };
+const ASKED = { words: [], filters: [], sort: [], page: 1, size: 20 };
 let tables;
 let saved;
 
@@ -68,10 +68,10 @@ test("danh sách tìm không dấu, lọc, sắp xếp tiếng Việt và để 
   const list = (changes) => source.listRows(model, things, { ...ASKED, ...changes });
 
   assert.deepEqual(codes(await list({ words: ["may", "anh"] })), ["A1"]);
-  assert.deepEqual(codes(await list({ filters: [["phong", "2"]] })), ["A2"]);
-  assert.deepEqual(codes(await list({ sort: "phong" })), ["A2", "A3", "A1"]);
-  assert.deepEqual(codes(await list({ sort: "-gia" })), ["A1", "A3", "A2"]);
-  assert.deepEqual(codes(await list({ sort: "gia" })), ["A3", "A1", "A2"]);
+  assert.deepEqual(codes(await list({ filters: [["phong", "eq", "2"]] })), ["A2"]);
+  assert.deepEqual(codes(await list({ sort: ["phong"] })), ["A2", "A3", "A1"]);
+  assert.deepEqual(codes(await list({ sort: ["-gia"] })), ["A1", "A3", "A2"]);
+  assert.deepEqual(codes(await list({ sort: ["gia"] })), ["A3", "A1", "A2"]);
   const second = await list({ size: 2, page: 2 });
   assert.deepEqual([codes(second), second.total], [["A1"], 3]);
 });

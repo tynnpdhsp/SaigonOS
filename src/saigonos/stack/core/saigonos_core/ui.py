@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import gzip
 import html
+import json
 import os
 import re
 import stat
@@ -17,23 +18,30 @@ from pydantic import TypeAdapter
 from saigonos_core.database import UNAVAILABLE
 from saigonos_core.entities import Entity
 from saigonos_core.manifest import NAME_PATTERN
-from saigonos_core.modeling import described
+from saigonos_core.modeling import described, described_pages
+from saigonos_core.screens import Block, MenuItem
 
 APPS = Path("/apps")
 WEB = Path(__file__).with_name("web")
 FIND = """
-SELECT title, manifest ->> 'ui' AS ui, manifest ? 'entities' AS modeled
+SELECT title, manifest ->> 'ui' AS ui, manifest ? 'entities' AS modeled,
+    manifest ->> 'color' AS color, manifest ->> 'logo' AS logo
 FROM core.apps
 WHERE name = $1 AND applied_at IS NOT NULL
 """
-ENTITIES = "SELECT manifest -> 'entities' AS entities FROM core.apps WHERE name = $1"
+MANIFEST = "SELECT manifest FROM core.apps WHERE name = $1"
 INDEX = "index.html"
 API = "api"
 ASSETS = "assets"
 SHARED = "shared"
 MODEL = "model"
 MODEL_FILE = "model.json"
+LOGO_FILE = "logo"
+CORE_LOGO = "assets/shared/logo.svg"
+COLOR = "green"
 MODEL_ENTITIES = TypeAdapter(list[Entity])
+BLOCKS = TypeAdapter(list[Block])
+MENU = TypeAdapter(list[MenuItem])
 SEGMENT = re.compile(r"[^/\\\x00-\x1f\x7f.][^/\\\x00-\x1f\x7f]*")
 POLICY = (
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
@@ -47,7 +55,7 @@ SECURITY = {
     "Referrer-Policy": "same-origin",
 }
 STRICT_POLICY = (
-    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; "
     "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors "
 )
 STRICT = SECURITY | {
@@ -224,6 +232,8 @@ def web_page(
 class AppPages(NamedTuple):
     title: str
     folder: list[str] | None
+    color: str = COLOR
+    logo: str | None = None
 
 
 async def read(request: Request, query: str, name: str) -> Record | None:
@@ -242,15 +252,28 @@ async def pages_of(request: Request, name: str) -> AppPages:
     if parts:
         return AppPages(row["title"], [name, *parts])
     if row and row["modeled"]:
-        return AppPages(row["title"], None)
+        return AppPages(row["title"], None, row["color"] or COLOR, row["logo"])
     raise not_found("Không tìm thấy giao diện của ứng dụng")
 
 
 async def model_file(request: Request, name: str, title: str) -> Response:
-    row = await read(request, ENTITIES, name)
-    entities = MODEL_ENTITIES.validate_json(row["entities"] if row else "[]")
-    content = {"name": name, "title": title, "entities": described(entities)}
+    row = await read(request, MANIFEST, name)
+    manifest = json.loads(row["manifest"] if row else "{}")
+    entities = MODEL_ENTITIES.validate_python(manifest.get("entities", []))
+    pages = described_pages(
+        BLOCKS.validate_python(manifest.get("home", [])),
+        MENU.validate_python(manifest.get("menu", [])),
+    )
+    content = {"name": name, "title": title, "entities": described(entities), **pages}
     return JSONResponse(content, headers=STRICT | {"Cache-Control": "no-store"})
+
+
+def logo_file(request: Request, name: str, logo: str | None) -> Response:
+    parts = parts_of(logo) if logo else None
+    opened = open_file(request.app.state.apps_folder, [name, *parts]) if parts else None
+    if opened is None:
+        raise not_found("Không tìm thấy logo")
+    return file_response(request, opened, parts[-1], STRICT)
 
 
 @router.api_route("/apps/{name}", methods=["GET", "HEAD"])
@@ -261,11 +284,14 @@ async def app_root(request: Request, name: str) -> Response:
 
 @router.api_route("/apps/{name}/{path:path}", methods=["GET", "HEAD"])
 async def app_file(request: Request, name: str, path: str) -> Response:
-    title, folder = await pages_of(request, name)
+    title, folder, color, logo = await pages_of(request, name)
     if folder is None:
         if path == MODEL_FILE:
             return await model_file(request, name, title)
-        return web_page(request, MODEL, path, {"name": name, "title": title})
+        if path == LOGO_FILE:
+            return logo_file(request, name, logo)
+        look = {"color": color, "logo": LOGO_FILE if logo else CORE_LOGO}
+        return web_page(request, MODEL, path, {"name": name, "title": title} | look)
     parts = parts_of(path)
     if parts is None or parts[:1] == [API]:
         raise not_found("Không tìm thấy file")

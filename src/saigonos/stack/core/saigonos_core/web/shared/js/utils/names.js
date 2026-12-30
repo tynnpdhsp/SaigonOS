@@ -33,5 +33,11 @@ export function freeName(title, { taken = [], length, fallback, mark = "_" }) {
   return found;
 }
 
+// Họ tên nằm trọn một dòng, danh sách nhiều người chỉ xuống dòng sau dấu phẩy
+export const unbroken = (names) => names.replace(/(?<!,) /g, "\u00a0");
+
+// Hai chữ cuối đi liền nhau, để ô hẹp không còn một chữ lẻ ở dòng cuối
+export const paired = (text) => text.replace(/(^| )(\S{1,16}) (\S{1,16})$/, "$1$2\u00a0$3");
+
 // Viết thường chữ đầu khi tên đứng giữa câu, giữ nguyên chữ viết tắt như CNTT
 export const inner = (title) => (/^\p{Lu}\p{Ll}/u.test(title) ? title.charAt(0).toLowerCase() + title.slice(1) : title);

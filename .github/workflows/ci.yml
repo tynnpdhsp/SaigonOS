@@ -93,7 +93,11 @@ jobs:
 
   integration:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [apps, system]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -108,7 +112,7 @@ jobs:
           pip install -r requirements-dev.txt
           pip install --no-deps .
       - name: Chạy integration test trên bộ Docker Compose
-        run: make integration
+        run: make integration GROUP=${{ matrix.group }}
 
   required:
     if: always()

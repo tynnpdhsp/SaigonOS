@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import base64
 import json
 import re
 import secrets
@@ -8,6 +9,11 @@ from urllib.parse import urlencode
 KEEP = {"Prefer": "return=representation"}
 TOKEN_AGE = 60
 PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+
+
+def claims_of(token):
+    payload = token.split(".")[1]
+    return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
 
 
 def install(stack, folder, *options):
