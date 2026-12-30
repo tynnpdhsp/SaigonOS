@@ -1,0 +1,164 @@
+{
+  "name": "mua-sam",
+  "title": "Mua sắm và đặt phòng",
+  "version": "0.1.0",
+  "roles": [
+    { "name": "mua-sam.quan-ly", "description": "Quản lý" },
+    { "name": "mua-sam.nhan-vien", "description": "Nhân viên" }
+  ],
+  "entities": [
+    {
+      "name": "de_nghi",
+      "title": "Đề nghị mua sắm",
+      "label": "noi_dung",
+      "fields": [
+        { "name": "so", "title": "Số", "type": "code", "pattern": "DN-{year}-{number:4}" },
+        { "name": "noi_dung", "title": "Nội dung", "required": true },
+        { "name": "ngay_can", "title": "Ngày cần", "type": "date", "default": "today" },
+        {
+          "name": "trang_thai",
+          "title": "Trạng thái",
+          "type": "choice",
+          "required": true,
+          "default": "soan",
+          "choices": [
+            { "value": "soan", "title": "Đang soạn" },
+            { "value": "duyet", "title": "Đã duyệt", "color": "green" },
+            { "value": "tu_choi", "title": "Từ chối", "color": "red" }
+          ]
+        },
+        {
+          "name": "ly_do",
+          "title": "Lý do từ chối",
+          "type": "long_text",
+          "required": true,
+          "show_when": [{ "field": "trang_thai", "value": "tu_choi" }]
+        },
+        { "name": "so_dong", "title": "Số dòng", "type": "rollup", "rollup": { "table": "dong_hang", "take": "count" } },
+        {
+          "name": "tong_tien",
+          "title": "Tổng tiền",
+          "type": "rollup",
+          "unit": "đồng",
+          "rollup": { "table": "dong_hang", "take": "sum", "field": "thanh_tien" }
+        },
+        { "name": "thue", "title": "Thuế", "type": "formula", "unit": "đồng", "decimals": 0, "formula": "tong_tien * 0.1" },
+        { "name": "email", "title": "Email liên hệ", "format": "email" },
+        {
+          "name": "nhan",
+          "title": "Nhãn",
+          "type": "multi_choice",
+          "choices": [
+            { "value": "gap", "title": "Gấp" },
+            { "value": "du_an", "title": "Dự án" }
+          ]
+        },
+        { "name": "gio_giao", "title": "Giờ giao", "type": "time" }
+      ],
+      "rules": [
+        {
+          "name": "co_dong",
+          "kind": "check",
+          "message": "Đề nghị phải có ít nhất một dòng hàng.",
+          "check": [{ "field": "so_dong", "op": ">=", "value": 1 }]
+        },
+        {
+          "name": "ngay_hop_le",
+          "kind": "check",
+          "message": "Ngày cần phải từ hôm nay trở đi.",
+          "check": [{ "field": "ngay_can", "op": ">=", "value": "today" }]
+        }
+      ],
+      "access": [
+        { "roles": ["mua-sam.quan-ly"], "allow": ["read", "create", "update", "delete"] },
+        { "roles": ["mua-sam.nhan-vien"], "allow": ["read", "create", "update"], "own": true }
+      ]
+    },
+    {
+      "name": "dong_hang",
+      "title": "Dòng hàng",
+      "part_of": "de_nghi",
+      "fields": [
+        { "name": "mat_hang", "title": "Mặt hàng", "type": "reference", "entity": "mat_hang", "required": true },
+        { "name": "so_luong", "title": "Số lượng", "type": "integer", "required": true, "min": 1, "default": 1 },
+        { "name": "don_gia", "title": "Đơn giá", "type": "formula", "unit": "đồng", "decimals": 0, "formula": "mat_hang.don_gia" },
+        { "name": "thanh_tien", "title": "Thành tiền", "type": "formula", "unit": "đồng", "decimals": 0, "formula": "so_luong * don_gia" }
+      ]
+    },
+    {
+      "name": "mat_hang",
+      "title": "Mặt hàng",
+      "fields": [
+        { "name": "ten", "title": "Tên", "required": true },
+        { "name": "hang", "title": "Hãng" },
+        { "name": "don_gia", "title": "Đơn giá", "type": "number", "unit": "đồng", "decimals": 0, "min": 0, "required": true },
+        { "name": "ton_dau", "title": "Tồn đầu", "type": "integer", "required": true, "default": 1000 },
+        { "name": "da_dat", "title": "Đã đặt", "type": "rollup", "rollup": { "table": "dong_hang", "link": "mat_hang", "take": "sum", "field": "so_luong" } },
+        { "name": "con_lai", "title": "Còn lại", "type": "formula", "decimals": 0, "formula": "ton_dau - da_dat" }
+      ],
+      "rules": [
+        {
+          "name": "du_hang",
+          "kind": "check",
+          "message": "Số lượng đặt vượt quá số còn lại.",
+          "check": [{ "field": "con_lai", "op": ">=", "value": 0 }]
+        },
+        {
+          "name": "ten_hang",
+          "kind": "unique",
+          "message": "Mặt hàng này của hãng đã có.",
+          "fields": ["ten", "hang"]
+        }
+      ],
+      "access": [
+        { "roles": ["mua-sam.quan-ly"], "allow": ["read", "create", "update", "delete"] },
+        { "roles": ["mua-sam.nhan-vien"], "allow": ["read"] }
+      ]
+    },
+    {
+      "name": "phong",
+      "title": "Phòng họp",
+      "fields": [
+        { "name": "ten", "title": "Tên phòng", "required": true },
+        { "name": "suc_chua", "title": "Sức chứa", "type": "integer", "min": 1 }
+      ],
+      "access": [
+        { "roles": ["mua-sam.quan-ly"], "allow": ["read", "create", "update", "delete"] },
+        { "roles": ["mua-sam.nhan-vien"], "allow": ["read"] }
+      ]
+    },
+    {
+      "name": "dat_phong",
+      "title": "Lượt đặt phòng",
+      "fields": [
+        { "name": "phong", "title": "Phòng", "type": "reference", "entity": "phong", "required": true },
+        { "name": "bat_dau", "title": "Bắt đầu", "type": "datetime", "required": true },
+        { "name": "ket_thuc", "title": "Kết thúc", "type": "datetime", "required": true },
+        { "name": "so_nguoi", "title": "Số người", "type": "integer", "min": 1 },
+        { "name": "da_huy", "title": "Đã hủy", "type": "boolean", "required": true, "default": false },
+        { "name": "so_gio", "title": "Số giờ", "type": "formula", "formula": "HOURS(ket_thuc, bat_dau)" },
+        { "name": "tom_tat", "title": "Tóm tắt", "type": "formula", "formula": "phong.ten & \" lúc \" & bat_dau" }
+      ],
+      "rules": [
+        {
+          "name": "trung_gio",
+          "kind": "no_overlap",
+          "message": "Phòng đã có người đặt trong khoảng giờ này.",
+          "fields": ["phong"],
+          "start": "bat_dau",
+          "end": "ket_thuc",
+          "when": [{ "field": "da_huy", "value": false }]
+        },
+        {
+          "name": "du_cho",
+          "kind": "check",
+          "message": "Số người vượt quá sức chứa của phòng.",
+          "check": [{ "field": "so_nguoi", "op": "<=", "other": "phong.suc_chua" }]
+        }
+      ],
+      "access": [
+        { "roles": ["mua-sam.quan-ly", "mua-sam.nhan-vien"], "allow": ["read", "create", "update", "delete"], "own": true }
+      ]
+    }
+  ]
+}
