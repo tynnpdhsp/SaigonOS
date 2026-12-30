@@ -30,7 +30,7 @@ from saigonos_core.app_database import CREATED, RAN
 from saigonos_core.app_gateway import ROUTE_CREATED, route_of
 from saigonos_core.app_keycloak import CLIENT_CREATED, DEFAULT_SCOPES, OWNER, ROLE_CREATED
 from saigonos_core.app_processes import DEPLOYED
-from saigonos_core.conditions import OPERATORS
+from saigonos_core.conditions import OPERATORS, PERIODS
 from saigonos_core.deletions import DELAY, INTERVAL
 from saigonos_core.deliveries import MAX_ATTEMPTS, POLL, RETRY_DELAYS
 from saigonos_core.entities import (
@@ -72,6 +72,7 @@ from saigonos_core.manifest import (
     CALLS_PER_MINUTE,
     DESCRIPTION_LENGTH,
     FORBIDDEN_HEADERS,
+    LOGO_SIZE,
     MANIFEST,
     MOST_CALLS_PER_MINUTE,
     NAME_LENGTH,
@@ -93,6 +94,21 @@ from saigonos_core.notifications import Notification
 from saigonos_core.outbound import CONNECT_TIMEOUT, REPLY_TIMEOUT
 from saigonos_core.patterns import FIELD_LENGTH, ROLE_LENGTH, TITLE_LENGTH
 from saigonos_core.processes import rules_of
+from saigonos_core.screens import (
+    BLOCK_NEEDS,
+    BLOCK_OPTIONS,
+    BLOCKS,
+    COLORS,
+    ICONS,
+    NEEDS,
+    OPTIONS,
+    PRINT_OPTIONS,
+    SIGNS,
+    VIEWS,
+    BlockKind,
+    PrintKind,
+    ViewKind,
+)
 from saigonos_core.smtp import NONE, PORTS, STARTTLS, TLS
 from saigonos_core.starting import MOST_ROWS
 from saigonos_core.tasks import Task
@@ -637,6 +653,92 @@ def test_docs_describes_screens_built_from_model():
     assert f"Mỗi bảng nhận tối đa {given} dòng." in page
     assert f"tối đa {given} dòng" in PAGES["docs/admin/app-builder.md"]
     assert f"tối đa {MOST_FILES} file khi `many`" in page
+
+
+LEAVE_FIELDS = [
+    {"name": "loai", "title": "Loại nghỉ"},
+    {"name": "tu_ngay", "title": "Từ ngày", "type": "date"},
+    {"name": "den_ngay", "title": "Đến ngày", "type": "date"},
+    {"name": "so_ngay", "title": "Số ngày", "type": "number"},
+    {"name": "ly_do", "title": "Lý do", "type": "long_text"},
+    {"name": "nguoi_duyet", "title": "Người duyệt", "type": "person"},
+]
+LEAVE_FLOW = {
+    "states": [{"name": name, "title": name} for name in ("soan", "cho_duyet", "dong_y")],
+    "actions": [
+        {"name": "gui", "title": "Gửi", "from": ["soan"], "to": "cho_duyet", "by": [{"own": True}]},
+        {
+            "name": "duyet",
+            "title": "Duyệt",
+            "from": ["cho_duyet"],
+            "to": "dong_y",
+            "by": [{"person": "nguoi_duyet"}],
+        },
+    ],
+}
+
+
+def test_docs_examples_of_screens_make_one_valid_app():
+    page = PAGES["docs/apps/entity-screens.md"]
+    blocks = [json.loads(f"{{{text}}}") for text in re.findall(r"```json\n(.*?)```", page, re.S)]
+    told = {key: value for block in blocks for key, value in block.items()}
+    role = "nghi-phep.nhan-su"
+    entity = {"name": "don_nghi", "title": "Đơn nghỉ", "fields": LEAVE_FIELDS}
+    entity |= {"access": [{"roles": [role], "allow": ["read"]}], "workflow": LEAVE_FLOW}
+    entity |= {"comments": True} | {key: told.pop(key) for key in ("views", "tabs", "prints")}
+    line = {"name": "ngay", "title": "Ngày", "part_of": "don_nghi", "fields": LEAVE_FIELDS[:1]}
+    app = {"name": "nghi-phep", "title": "Nghỉ phép", "version": "1.0.0"}
+    app |= {"roles": [{"name": role, "description": "Nhân sự"}], "entities": [entity, line]}
+
+    checked = Manifest.model_validate(app | told)
+
+    assert set(told) == {"home", "menu", "color", "logo"}
+    assert [view.kind for view in checked.entities[0].views] == ["list", "calendar", "report"]
+    assert {block.kind for block in checked.home} == set(get_args(BlockKind))
+
+
+SCREENS = "docs/apps/entity-screens.md"
+
+
+def words(text):
+    return set(re.findall(r"`([a-z]+)`", text))
+
+
+def options_in(title):
+    rows = re.findall(r"^\| `([a-z]+)` \| (.+) \|$", section(SCREENS, title), re.M)
+    return {kind: [words(cell) for cell in rest.split("|")[1:]] for kind, rest in rows[1:]}
+
+
+def options_of(kinds, options, needs, more):
+    fits = {kind: {name for name, used in options.items() if kind in used} for kind in kinds}
+    must = {kind: set(needs.get(kind, ())) for kind in kinds}
+    return {kind: [must[kind], fits[kind] - must[kind] | more.get(kind, set())] for kind in kinds}
+
+
+def test_docs_lists_options_of_every_kind_of_screen():
+    measured = {"number": {"take"}, "chart": {"take", "chart"}, "list": {"rows"}}
+    views = options_of(get_args(ViewKind), OPTIONS, NEEDS, {"report": {"take"}})
+    home = options_of(get_args(BlockKind), BLOCK_OPTIONS, BLOCK_NEEDS, measured)
+    prints = options_of(get_args(PrintKind), PRINT_OPTIONS, {}, {})
+
+    assert options_in("Màn hình của thực thể") == views
+    assert options_in("Trang chủ") == home | {"text": [{"text"}, {"title"}]}
+    assert options_in("Mẫu in") == {kind: [named] for kind, [_, named] in prints.items()}
+
+
+def test_docs_states_limits_icons_and_colors_of_screens():
+    page = PAGES[SCREENS]
+    menu = section(SCREENS, "Menu, màu và logo").splitlines()
+    [icons] = [words(line) for line in menu if line.startswith("- `icon`")]
+    [colors] = [words(line) for line in menu if line.startswith("- `color`")]
+
+    assert icons == {"icon", *ICONS}
+    assert colors == {"color", *COLORS}
+    assert all(f"`{period}`" in page for period in PERIODS)
+    assert f"Một thực thể có tối đa {VIEWS} màn hình." in page
+    assert f"tối đa {BLOCKS} khối" in page
+    assert f"tối đa {LOGO_SIZE // 1024} KB" in page
+    assert f"Khối `signs` có tối đa {SIGNS} người ký" in page
 
 
 def test_docs_lists_names_reserved_by_core():

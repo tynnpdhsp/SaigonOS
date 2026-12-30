@@ -144,6 +144,8 @@ Các mục `check`, `when`, `where` và `show_when` là danh sách điều kiệ
 
 Với `multi_choice`, `=` là có chọn và `!=` là không chọn giá trị đó.
 
+Với `state`, `choice` và `multi_choice`, `value` nhận cả một danh sách. Khi đó, `=` là một trong các giá trị và `!=` là không giá trị nào trong danh sách. Ví dụ, `{ "field": "state", "value": ["cho_phong", "cho_giam_doc"] }` lấy các đơn đang chờ duyệt.
+
 ## Quy tắc
 
 Mỗi quy tắc trong `rules` có tên `name`, loại `kind` và câu báo lỗi `message`. Câu này hiện cho người nhập khi dòng không đạt.

@@ -20,7 +20,7 @@ Caddy chỉ chạy khi triển khai lên [máy chủ chưa có reverse proxy](do
 | Quản lý dữ liệu phi cấu trúc, quét mã độc | SeaweedFS, ClamAV |
 | Luồng công việc (Workflow) | Operaton |
 | Cập nhật tức thời | Centrifugo |
-| Tải lên, tải về và chia sẻ file, danh sách việc của quy trình, thông báo qua Telegram và email, gọi API của service bên ngoài, console quản trị và trang tạo ứng dụng, màn hình sinh từ mô hình dữ liệu | Core API (FastAPI) |
+| Tải lên, tải về và chia sẻ file, danh sách việc của quy trình, thông báo qua Telegram và email, gọi API của service bên ngoài, console quản trị và trang tạo ứng dụng, trang cổng, màn hình sinh từ mô hình dữ liệu | Core API (FastAPI) |
 | Hồ dữ liệu lịch sử | DuckDB, Parquet |
 | Giám sát | Prometheus, Loki, Grafana, Alloy, Exporter, Socket Proxy |
 
@@ -39,7 +39,7 @@ saigonos up
 saigonos doctor
 ```
 
-Lần chạy đầu tiên mất vài phút để tải các image. Hệ thống chạy tại http://localhost:9080. Để máy khác truy cập được hoặc để chạy trên máy chủ có tên miền, xem [Cấu hình](docs/admin/configuration.md) và [Triển khai lên máy chủ](docs/admin/deploy.md).
+Lần chạy đầu tiên mất vài phút để tải các image. Hệ thống chạy tại http://localhost:9080. Địa chỉ này mở [trang cổng](docs/admin/configuration.md#trang-cổng-và-ứng-dụng-mặc-định), liệt kê các ứng dụng của người đăng nhập. Để máy khác truy cập được hoặc để chạy trên máy chủ có tên miền, xem [Cấu hình](docs/admin/configuration.md) và [Triển khai lên máy chủ](docs/admin/deploy.md).
 
 ## Ứng dụng mẫu
 

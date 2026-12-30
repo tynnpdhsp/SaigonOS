@@ -117,11 +117,22 @@ Mục `workflow` được khai trong [`saigonos_core/workflows.py`](https://gith
 - Việc theo ngày và theo lịch chạy từ [`saigonos_core/automation_runner.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/automation_runner.py). Khóa duy nhất của `core.automation_runs` gồm việc, dòng và ngày, nên xét lại nhiều lần không chạy lại.
 - Các kịch bản trong [`tests/flows.json`](https://github.com/tynnpdhsp/SaigonOS/blob/main/tests/flows.json) và [`tests/automations.json`](https://github.com/tynnpdhsp/SaigonOS/blob/main/tests/automations.json) chạy ở cả bản xem thử trong trình duyệt lẫn PostgreSQL. Khi đổi cách hoạt động của quy trình, thêm kịch bản vào hai file này.
 
+## Màn hình và mẫu in của mô hình
+
+Các mục `views`, `tabs`, `prints`, `home` và `menu` được khai trong [`saigonos_core/screens.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/screens.py) và được kiểm tra với bảng trong [`saigonos_core/screen_checks.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/screen_checks.py). Khi sửa các phần này, cần tuân theo các quy tắc sau:
+
+- Màn hình không đổi cơ sở dữ liệu. Bộ lọc, cách sắp xếp và cột được đổi thành tham số của PostgREST ở trình duyệt.
+- Số liệu của trang chủ, báo cáo và dòng tổng dùng chung hàm SQL `core.figures`. Hàm chạy bằng quyền của người gọi, không phải `SECURITY DEFINER`, nên RLS và quyền trên cột tự lọc.
+- Các ca trong [`tests/screens.json`](https://github.com/tynnpdhsp/SaigonOS/blob/main/tests/screens.json) kiểm tra bộ lọc, cách sắp xếp và số liệu ở cả bản xem thử lẫn PostgreSQL. Khi thêm phép lọc hoặc cách tính, thêm ca vào file này.
+- Chỗ nào của bản khai báo ghi tên trường, bảng, màn hình hoặc vai trò thì phải được sửa theo trong [`web/console/js/model/follow.js`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/web/console/js/model/follow.js), vì tên kỹ thuật còn đổi cho tới khi phát hành.
+- Trang in và file Word lấy cùng nội dung từ hàm `documentOf` trong [`web/model/js/print/fill.js`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/web/model/js/print/fill.js), nên chỉ khác nhau ở cách vẽ.
+- Trong dữ liệu mẫu của file mẫu, ngày viết theo số ngày làm việc tính từ hôm nay, ví dụ `-3` hoặc `+1 08:30`, và năm viết là `year`. Nhờ đó, lịch và biểu đồ ở mục Xem thử luôn có số liệu quanh ngày đang mở.
+
 ## Giao diện của lõi
 
-Giao diện do lõi phục vụ nằm trong thư mục [`saigonos_core/web`](https://github.com/tynnpdhsp/SaigonOS/tree/main/src/saigonos/stack/core/saigonos_core/web), gồm `console` cho console quản trị, `model` cho màn hình sinh từ mô hình và `shared` cho phần dùng chung, trong đó có phần đọc và ghi file Excel. Giao diện viết bằng JavaScript module và không có bước build. Khi sửa phần này, cần tuân theo các quy tắc sau:
+Giao diện do lõi phục vụ nằm trong thư mục [`saigonos_core/web`](https://github.com/tynnpdhsp/SaigonOS/tree/main/src/saigonos/stack/core/saigonos_core/web), gồm `console` cho console quản trị, `portal` cho trang cổng, `model` cho màn hình sinh từ mô hình và `shared` cho phần dùng chung, trong đó có phần đọc và ghi file Excel. Giao diện viết bằng JavaScript module và không có bước build. Khi sửa phần này, cần tuân theo các quy tắc sau:
 
-- File được phục vụ tại `/console/assets/` và `/apps/<tên>/assets/` theo đúng cấu trúc thư mục, nên đường dẫn tương đối trong lệnh `import` đúng cả trên ổ cứng lẫn trên trình duyệt. File của `console` không được `import` file của `model` và ngược lại.
+- File được phục vụ tại `/console/assets/`, `/portal/assets/` và `/apps/<tên>/assets/` theo đúng cấu trúc thư mục, nên đường dẫn tương đối trong lệnh `import` đúng cả trên ổ cứng lẫn trên trình duyệt. File của `console` không được `import` file của `model` và ngược lại.
 - Chính sách `Content-Security-Policy` không cho script, style viết thẳng trong HTML và tài nguyên từ nơi khác. Trang `index.html` của `model` chỉ được thay tên và tiêu đề của ứng dụng, đã đổi các ký tự đặc biệt của HTML.
 - Quyền ở màn hình chỉ để ẩn nút. Cơ sở dữ liệu quyết định ai được làm gì.
 

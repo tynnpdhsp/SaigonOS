@@ -7,7 +7,7 @@ Các API của lõi đều nằm sau API Gateway. Lời gọi cần đăng nhậ
 |---|---|---|
 | `/api/` | REST API của PostgREST cho schema `api` của lõi | OpenAPI 2.0 ở chính địa chỉ này |
 | `/apps/<tên ứng dụng>/api/` | REST API của PostgREST cho schema của từng ứng dụng | OpenAPI 2.0 ở chính địa chỉ này, như ở trang [Dữ liệu và API](../apps/database.md) |
-| `/core/` | API của service `core` cho [file](../apps/files.md), [quy trình](../apps/workflow.md), [thông báo](../apps/notifications.md), [ủy quyền và trao đổi ở từng dòng](../apps/entity-workflow.md#api), token kênh của [cập nhật tức thời](../apps/realtime.md), [kết nối Telegram](../apps/notifications.md#kết-nối-telegram) và lời gọi tới [service bên ngoài](../apps/external-services.md) | OpenAPI 3.1 ở địa chỉ `/core/openapi.json` |
+| `/core/` | API của service `core` cho [file](../apps/files.md), [quy trình](../apps/workflow.md), [thông báo](../apps/notifications.md), [ủy quyền và trao đổi ở từng dòng](../apps/entity-workflow.md#api), token kênh của [cập nhật tức thời](../apps/realtime.md), [kết nối Telegram](../apps/notifications.md#kết-nối-telegram), cột và bộ lọc riêng của [từng màn hình](../apps/entity-screens.md#api), danh sách ứng dụng của người gọi ở `/core/me/apps` và lời gọi tới [service bên ngoài](../apps/external-services.md) | OpenAPI 3.1 ở địa chỉ `/core/openapi.json` |
 | `/realtime/connection/websocket` | WebSocket của Centrifugo | Trang [Cập nhật tức thời](../apps/realtime.md) |
 
 ## REST API của dữ liệu

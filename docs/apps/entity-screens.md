@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Màn hình, trang chủ và mẫu in
 
-Khi ứng dụng không có thư mục `ui`, lõi phục vụ các màn hình sinh từ [`entities`](entities.md). Mặc định, mỗi thực thể có một danh sách và một trang chi tiết. Trang này trình bày cách khai thêm bảng Kanban, lịch, lưới ảnh, báo cáo, trang chủ có biểu đồ, menu, màu và mẫu in. Quản trị viên soạn được các phần này ở mục Màn hình và mục Mẫu in khi [tạo ứng dụng trên console](../admin/app-builder.md).
+Khi ứng dụng không có thư mục `ui`, lõi phục vụ các màn hình sinh từ [`entities`](entities.md). Mặc định, mỗi thực thể có một danh sách và một trang chi tiết. Trang này trình bày cách khai thêm bảng Kanban, lịch, lưới ảnh, báo cáo, trang chủ có biểu đồ, menu, màu và mẫu in. Quản trị viên soạn được các phần này ở mục Màn hình và mục Mẫu in khi [tạo ứng dụng trên console](../admin/app-builder.md#màn-hình).
 
 ## Màn hình của thực thể
 
@@ -115,8 +115,8 @@ Mục `home` của bản khai báo gồm các khối hiện trên trang đầu t
 | `kind` | Nội dung | Cần khai | Có thể thêm |
 |---|---|---|---|
 | `text` | Đoạn chữ, ví dụ lời hướng dẫn | `text` | `title` |
-| `number` | Một số liệu | `title`, `table` | `take`, `field`, `where`, `date`, `period` |
-| `chart` | Biểu đồ | `title`, `table`, `by` | `take`, `field`, `where`, `split`, `chart` |
+| `number` | Một số liệu | `title`, `table` | `take`, `field`, `where`, `date`, `period`, `view` |
+| `chart` | Biểu đồ | `title`, `table`, `by` | `take`, `field`, `where`, `split`, `chart`, `view` |
 | `list` | Danh sách ngắn | `title`, `table` | `view`, `where`, `rows` |
 
 - Khối `number` có `period` thì chỉ tính trong khoảng đó và so với khoảng liền trước. Khoảng này là `today`, `this_week`, `this_month`, `this_quarter` hoặc `this_year`, tính theo trường `date`.
