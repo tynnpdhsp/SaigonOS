@@ -86,6 +86,8 @@ Thực thể có `part_of` là bảng con. Các dòng của bảng con được 
 - Xóa dòng cha thì xóa các dòng con. Bảng con không có bảng con khác và không có mục riêng trên menu.
 - `part_of` không đổi được sau khi cài đặt.
 
+![Form của đề nghị có các dòng hàng và tổng tiền](../assets/entities/lines.png)
+
 Với mỗi thực thể có bảng con, API có thêm hàm `save_<thực thể>` để lưu dòng cha cùng các dòng con trong một transaction:
 
 ```js

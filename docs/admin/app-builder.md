@@ -26,17 +26,54 @@ Bấm Thêm bảng, đặt tên bảng rồi bấm Thêm trường để chọn 
 
 | Loại | Dùng cho |
 |---|---|
-| Chữ ngắn | Tên, mã, tiêu đề |
+| Chữ ngắn | Tên, tiêu đề. Chọn thêm dạng email, số điện thoại hoặc đường dẫn thì chỉ nhận chữ đúng dạng đó |
 | Đoạn văn | Mô tả, ghi chú nhiều dòng |
-| Số nguyên, Số thập phân | Số lượng, giá tiền, diện tích |
-| Chọn một | Trạng thái, loại, mức độ. Mỗi lựa chọn có một màu |
+| Số nguyên, Số thập phân | Số lượng, giá tiền, diện tích. Có thể ghi đơn vị, ví dụ đồng hoặc kg |
+| Chọn một, Chọn nhiều | Trạng thái, loại, nhãn. Mỗi lựa chọn có một màu |
 | Có hoặc không | Đã xử lý, còn sử dụng |
-| Ngày, Ngày và giờ | Ngày mua, lúc bắt đầu |
+| Ngày, Ngày và giờ, Giờ | Ngày mua, lúc bắt đầu, giờ mở cửa |
 | Liên kết bảng khác | Thiết bị thuộc phòng nào |
+| Mã tự tăng | Số phiếu như `DN-2026-0001`, được cấp khi lưu |
+| Công thức | Thành tiền, số ngày nghỉ |
+| Tính từ bảng khác | Tổng tiền các dòng, số lần mượn |
 
 Bấm vào tên trường để mở phần cài đặt. Mỗi trường đặt được là bắt buộc nhập, không được trùng, có giá trị mặc định và câu gợi ý dưới ô nhập. Kéo biểu tượng sáu chấm để đổi thứ tự trường, hoặc dùng hai nút Chuyển lên và Chuyển xuống. Thứ tự này cũng là thứ tự trên màn hình của ứng dụng.
 
 Trường làm tên của mỗi dòng là chữ hiện ở danh sách và khi bảng khác liên kết tới, ví dụ tên thiết bị.
+
+Phần Tùy chọn khác của mỗi trường có ba cài đặt:
+
+- Bắt đầu một nhóm mới: trường này và các trường sau nằm trong một khung riêng trên form.
+- Chỉ hiện khi: trường chỉ hiện khi đạt điều kiện. Ví dụ, Lý do từ chối chỉ hiện khi Trạng thái là Từ chối.
+- Ô nhập rộng cả dòng của form.
+
+## Công thức và số liệu tự tính
+
+Các ví dụ từ đây dùng mẫu Đề nghị mua sắm. Mỗi đề nghị có nhiều dòng hàng, mỗi dòng hàng chọn một mặt hàng trong danh mục.
+
+Công thức viết bằng tên trường, ví dụ `[Số lượng] * [Đơn giá]`. Bấm tên trường hoặc tên hàm dưới ô công thức để chèn vào chỗ con trỏ. Công thức dùng được cả trường của bảng đang liên kết, ví dụ `[Mặt hàng.Đơn giá]`. Khi công thức sai, dòng chữ đỏ dưới ô cho biết chỗ cần sửa. Trang [Công thức, bảng con và quy tắc](../apps/entity-logic.md#công-thức) ghi mọi phép tính và hàm.
+
+![Soạn công thức bằng tên trường](../assets/console/builder-formula.png)
+
+Trường Tính từ bảng khác đếm hoặc cộng các dòng đang trỏ tới dòng này. Ví dụ, Tổng tiền của một đề nghị là tổng Thành tiền của các dòng hàng. Người dùng không nhập được các trường tự tính. Hệ thống tính lại mỗi khi dữ liệu thay đổi.
+
+## Bảng con
+
+Khi một phiếu có nhiều dòng chi tiết, tạo một bảng cho các dòng đó rồi chọn bảng cha ở ô Là bảng con của. Các dòng chi tiết được nhập ngay trong form của phiếu và lưu cùng lúc với phiếu. Bảng con không có mục riêng trên menu. Ai sửa được phiếu thì sửa được các dòng của phiếu.
+
+## Quy tắc khi nhập
+
+Quy tắc chặn dữ liệu sai lúc lưu và báo bằng câu do bạn đặt. Có ba loại:
+
+| Loại | Ví dụ |
+|---|---|
+| Điều kiện phải đạt | Số người không vượt sức chứa của phòng |
+| Không trùng nhau | Mỗi nhân viên chỉ có một đơn trong một ngày |
+| Không trùng thời gian | Hai lượt đặt cùng phòng không trùng giờ |
+
+![Quy tắc không cho đặt phòng trùng giờ](../assets/console/builder-rule.png)
+
+Quy tắc và công thức được cơ sở dữ liệu kiểm tra và tính, nên lời gọi API trực tiếp cũng phải tuân theo.
 
 ## Vai trò và quyền
 
@@ -72,8 +109,12 @@ Sau lần phát hành đầu tiên, console mở trang của ứng dụng. Ở p
 Ở trang của ứng dụng, bấm Sửa để mở bản nháp mới từ bản đang dùng. Người dùng vẫn làm việc với bản đang dùng cho tới khi bản nháp được phát hành. Dữ liệu đã nhập luôn được giữ lại:
 
 - Bảng hoặc trường đã xóa chỉ bị ẩn. Nút Dùng lại lấy lại bảng hoặc trường đó cùng dữ liệu cũ.
-- Trường bắt buộc thêm vào bảng đã có cần một giá trị mặc định để điền cho các dòng cũ.
+- Trường bắt buộc thêm vào bảng đã có dữ liệu cần một giá trị mặc định để điền cho các dòng cũ.
+- Khi bỏ một lựa chọn, chọn lựa chọn thay thế cho các dòng đang dùng lựa chọn đó.
+- Khi đổi công thức, các dòng cũ được tính lại.
 - Loại dữ liệu của trường đã phát hành chỉ đổi được từ Chữ ngắn sang Đoạn văn và từ Số nguyên sang Số thập phân.
+
+Mục Phát hành đếm số dòng bị ảnh hưởng, ví dụ số dòng chưa đạt quy tắc mới.
 
 Phần Các bản đã cài đặt ghi mọi bản của ứng dụng. Nút Mở lại thành bản nháp lấy lại các bảng, trường và quyền của một bản cũ. Bản nháp này cần được phát hành thì mới có hiệu lực.
 
