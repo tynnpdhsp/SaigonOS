@@ -54,6 +54,21 @@ const YES_NO = [
   { value: "true", title: "Có" },
   { value: "false", title: "Không" },
 ];
+const SPANS = [
+  ["today", "hôm nay"],
+  ["this_week", "tuần này"],
+  ["last_week", "tuần trước"],
+  ["next_week", "tuần sau"],
+  ["this_month", "tháng này"],
+  ["last_month", "tháng trước"],
+  ["next_month", "tháng sau"],
+  ["this_quarter", "quý này"],
+  ["last_quarter", "quý trước"],
+  ["this_year", "năm nay"],
+  ["last_year", "năm trước"],
+];
+const isSpan = (value) => SPANS.some(([name]) => name === value);
+const DROP_VALUE = { value: "", title: "Bỏ giá trị này" };
 const NATIVE = { date: "date", datetime: "datetime-local", time: "time" };
 const PICK = { value: "", title: "Chọn trường" };
 
@@ -66,7 +81,7 @@ function firstValue(kind, field) {
   return { boolean: true, person: "me" }[kind];
 }
 
-export function conditionList({ id, conditions, operands, kinds, change, problemOf, refresh, more = "Thêm điều kiện", moving = true }) {
+export function conditionList({ id, conditions, operands, kinds, change, problemOf, refresh, more = "Thêm điều kiện", moving = true, spans = false }) {
   const kindFor = (name) => {
     const found = operands.find((item) => item.name === name);
     return found ? kindOf(found.entity, found.field, kinds) : null;
@@ -80,11 +95,27 @@ export function conditionList({ id, conditions, operands, kinds, change, problem
     return { field: name, op, ...(value === undefined ? {} : { value }) };
   }
 
+  function choiceInputs(box, value, choices, set, common) {
+    const chosen = [value].flat();
+    const left = choices.filter((choice) => !chosen.includes(choice.value));
+    const put = (values) => set(values.length > 1 ? values : values[0]);
+    const named = (list) => list.map((choice) => ({ value: choice.value, title: choice.title }));
+    return [
+      chosen.map((one, order) =>
+        selectInput(order === 0 ? box : `${box}-${order}`, one, [...(chosen.length > 1 ? [DROP_VALUE] : []), ...named(choices.filter((choice) => choice.value === one || left.includes(choice)))], (next) => put(next ? chosen.with(order, next) : chosen.toSpliced(order, 1)), {
+          ...common,
+          "aria-label": order === 0 ? common["aria-label"] : `Hoặc giá trị thứ ${order + 1}`,
+        }),
+      ),
+      left.length > 0 && value !== undefined ? h("button", { type: "button", class: "text-button either", onclick: () => put([...chosen, left[0].value]) }, "hoặc…") : null,
+    ];
+  }
+
   function valueInput(box, condition, kind, field, set) {
     const { value } = condition;
     const common = { "aria-label": "Giá trị so sánh" };
     if (field.choices) {
-      return selectInput(box, value, field.choices.map((choice) => ({ value: choice.value, title: choice.title })), set, common);
+      return choiceInputs(box, value, field.choices.filter((choice) => choice.title), set, common);
     }
     if (kind === "boolean") {
       return selectInput(box, String(value), YES_NO, (chosen) => set(chosen === "true"), common);
@@ -103,9 +134,11 @@ export function conditionList({ id, conditions, operands, kinds, change, problem
   function sideOf(condition, kind, place) {
     const box = `${id}-${place}`;
     const like = operands.filter((item) => item.name !== condition.field && kindFor(item.name) === kind && !item.field.choices);
-    const now = moving || condition.value === NOW[kind]?.[0] ? NOW[kind] : null;
-    const sides = [...(kind === "person" ? [] : [["value", "giá trị"]]), ...(now ? [now] : []), ...(like.length > 0 && WORDS[kind] !== EITHER && kind !== "boolean" ? [["other", "trường khác"]] : [])];
-    const side = condition.other !== undefined ? "other" : now && condition.value === now[0] ? now[0] : "value";
+    const spanned = spans && NATIVE[kind] && kind !== "time" && (condition.op ?? "=") === "=";
+    const now = !spanned && (moving || condition.value === NOW[kind]?.[0]) ? NOW[kind] : null;
+    const known = spanned ? SPANS : now ? [now] : [];
+    const sides = [...(kind === "person" ? [] : [["value", "giá trị"]]), ...known, ...(!spans && like.length > 0 && WORDS[kind] !== EITHER && kind !== "boolean" ? [["other", "trường khác"]] : [])];
+    const side = condition.other !== undefined ? "other" : (known.find(([name]) => name === condition.value)?.[0] ?? "value");
     const set = (key, value) =>
       change((list) => {
         const { field, op } = list[place];
@@ -141,6 +174,9 @@ export function conditionList({ id, conditions, operands, kinds, change, problem
           ? selectInput(`${box}-phep`, op, items(words), (next) =>
               change((list) => {
                 const { field, ...rest } = list[place];
+                if (next !== "=" && isSpan(rest.value) && rest.value !== NOW[kind]?.[0]) {
+                  [rest.value] = NOW[kind];
+                }
                 list[place] = ALWAYS.some(([name]) => name === next) ? { field, op: next } : { value: firstValue(kind, operands.find((item) => item.name === field).field), ...rest, field, op: next };
               }), { "aria-label": "Phép so sánh" })
           : null,

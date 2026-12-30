@@ -2,8 +2,9 @@
 import { freeName, slug } from "../../../shared/js/utils/names.js";
 import { forgetField } from "./automations.js";
 import { tidyAction } from "./flows.js";
+import { forgetColumn, mapRoles, tidyPages } from "./follow.js";
 import { choicesIn } from "./guess.js";
-import { firstPair, renameEntity, renameField, sourcesOf } from "./places.js";
+import { firstPair, mapValues, renameEntity, renameField, sourcesOf } from "./places.js";
 import { keptOptions, NAMING, takes, typeOf } from "./types.js";
 
 export const ENTITY_LIMIT = 40;
@@ -132,10 +133,12 @@ export function putInside(manifest, entity, parent) {
     delete entity.comments;
     delete entity.automations;
     delete entity.rows_from;
+    ["views", "tabs", "prints"].forEach((key) => delete entity[key]);
   } else {
     delete entity.part_of;
     entity.access = firstAccess(manifest);
   }
+  tidyPages(manifest);
 }
 
 export function retitleEntity(manifest, published, entity, title) {
@@ -149,8 +152,12 @@ export function dropEntity(manifest, entity) {
   const gone = new Set([entity.name, ...partsOf(manifest, entity).map((part) => part.name)]);
   manifest.entities = manifest.entities.filter((item) => !gone.has(item.name));
   for (const other of manifest.entities) {
-    other.fields = other.fields.filter((field) => !gone.has(field.entity) && !gone.has(field.rollup?.table));
+    for (const field of other.fields.filter((item) => gone.has(item.entity) || gone.has(item.rollup?.table))) {
+      other.fields = other.fields.filter((item) => item !== field);
+      forgetColumn(manifest, other, field.name);
+    }
   }
+  tidyPages(manifest);
 }
 
 export const partsOf = (manifest, entity) => manifest.entities.filter((item) => item.part_of === entity.name);
@@ -208,6 +215,8 @@ export function dropField(manifest, entity, field) {
   entity.fields = entity.fields.filter((item) => item !== field);
   forget(entity, field.name);
   forgetField(manifest, entity, field.name);
+  forgetColumn(manifest, entity, field.name);
+  tidyPages(manifest);
 }
 
 function forget(entity, name) {
@@ -264,7 +273,7 @@ export function addChoice(field, title, live = null) {
   return choice;
 }
 
-export function retitleChoice(field, choice, title, live = null) {
+export function retitleChoice(field, choice, title, live = null, place = null) {
   choice.title = title;
   if (live?.choices?.some((item) => item.value === choice.value)) {
     return;
@@ -274,6 +283,9 @@ export function retitleChoice(field, choice, title, live = null) {
   choice.value = freeName(title, { ...CHOICE, taken });
   if (field.default === old) {
     field.default = choice.value;
+  }
+  if (place) {
+    mapValues(place.manifest, place.entity, field.name, old, choice.value);
   }
 }
 
@@ -376,6 +388,7 @@ function replaceRole(manifest, old, fresh) {
     field.editors &&= field.editors.flatMap((role) => (role === old ? (fresh ?? []) : role));
     tidy(field);
   }
+  mapRoles(manifest, old, fresh);
 }
 
 export function describeRole(manifest, published, role, description) {

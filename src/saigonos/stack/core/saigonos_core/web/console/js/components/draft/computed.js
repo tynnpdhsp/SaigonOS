@@ -2,6 +2,7 @@
 import { h, icon } from "../../../../shared/js/components/dom.js";
 import { labeled, selectInput, textInput } from "../../../../shared/js/components/labeled.js";
 import { button } from "../../../../shared/js/components/link.js";
+import { toLocal } from "../../../../shared/js/utils/format.js";
 import { operandsOf } from "../../model/formula.js";
 import { sourceIn } from "../../model/manifest.js";
 import { firstPair, pairsOf, sourcesOf } from "../../model/places.js";
@@ -20,7 +21,7 @@ const NO_SOURCE = "Ứng dụng chưa có bảng nào khác. Hãy thêm bảng c
 const MOST_PAIRS = 3;
 
 function example(pattern) {
-  const [year, month] = new Date().toISOString().split("-");
+  const [year, month] = toLocal(Date.now()).split("-");
   return pattern.replace("{year}", year).replace("{month}", month).replace(/\{number:(\d)(?::year)?\}/, (_, digits) => "1".padStart(Number(digits), "0"));
 }
 

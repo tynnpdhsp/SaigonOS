@@ -16,9 +16,7 @@ import {
   receiverFrom,
   retitleAutomation,
   sentence,
-  shownText,
   startValues,
-  storedText,
   tablesToFill,
   valueOfReceiver,
   WEEK,
@@ -30,6 +28,7 @@ import { said } from "../../model/problems.js";
 import { kindOf } from "../../model/types.js";
 import { conditionList } from "./conditions.js";
 import { givenRows } from "./given.js";
+import { wordsInput } from "./wordsinput.js";
 
 const MOST_RECEIVERS = 10;
 const HERE = { value: "", title: "Dòng này" };
@@ -39,7 +38,6 @@ const BEFORE = [
   { value: "after", title: "Sau" },
 ];
 const MONTH_DAYS = [...Array.from({ length: 30 }, (_, index) => ({ value: String(index + 1), title: `Ngày ${index + 1}` })), { value: "31", title: "Ngày cuối tháng" }];
-const typing = { id: null, text: "" };
 
 const pick = (id, title, checked, onchange) => h("label", { class: "choice", "data-key": id }, h("input", { id, type: "checkbox", checked, onchange: (event) => onchange(event.target.checked) }), h("span", {}, title));
 
@@ -145,34 +143,28 @@ export function automationRow({ editor, at, index, opened, toggle, refresh }) {
     ];
   }
 
-  function wordsInput(place, key, title, { rows = 1, needed = false } = {}) {
-    const box = id("viec", place, key);
-    const doing = item.do[place];
-    const shown = typing.id === box ? typing.text : shownText(doing[key], operands);
+  function noticeText(place, key, title, { rows = 1, needed = false } = {}) {
     const usable = rowless ? [] : operands.filter((operand) => !["file"].includes(kindOf(operand.entity, operand.field, editor.kinds)) || operand.name.indexOf(".") < 0);
-    const type = (event) => {
-      Object.assign(typing, { id: box, text: event.target.value });
-      change((target) => (target.do[place][key] = storedText(typing.text, operands)), `${place}-${key}`);
-    };
-    const leave = () => {
-      typing.id = null;
-      change((target) => {
-        if (!target.do[place][key]?.trim() && key === "body") {
-          delete target.do[place][key];
-        }
-      }, `${place}-${key}`);
-      refresh();
-    };
-    const insert = (name) => {
-      const area = document.getElementById(box);
-      area.focus();
-      area.setRangeText(`[${name}]`, area.selectionStart, area.selectionEnd, "end");
-      area.dispatchEvent(new Event("input"));
-    };
-    const common = { id: box, class: "input", spellcheck: "false", autocomplete: "off", oninput: type, onblur: leave };
-    const input = rows > 1 ? h("textarea", { ...common, rows: String(rows), maxlength: "2000" }, shown) : h("input", { ...common, type: "text", maxlength: "200", value: shown });
-    const chips = usable.length > 0 ? h("div", { class: "chips" }, usable.slice(0, 24).map((operand) => h("button", { type: "button", class: "chip", onmousedown: (event) => event.preventDefault(), onclick: () => insert(operand.title) }, operand.title))) : null;
-    return [labeled(box, title, input, { wide: true, needed, problem: problem("do", place, key) ?? (key === "title" ? problem("do", place) : null) }), chips && h("div", { class: "field field-wide words", "data-key": `${box}-chen` }, h("span", { class: "field-hint" }, "Chèn giá trị của trường:"), chips)];
+    return wordsInput({
+      id: id("viec", place, key),
+      title,
+      text: item.do[place][key],
+      operands,
+      usable,
+      rows,
+      needed,
+      most: rows > 1 ? 2000 : 200,
+      problem: problem("do", place, key) ?? (key === "title" ? problem("do", place) : null),
+      put: (text) => change((target) => (target.do[place][key] = text), `${place}-${key}`),
+      leave() {
+        change((target) => {
+          if (!target.do[place][key]?.trim() && key === "body") {
+            delete target.do[place][key];
+          }
+        }, `${place}-${key}`);
+        refresh();
+      },
+    });
   }
 
   function notifyInputs(doing, place) {
@@ -198,8 +190,8 @@ export function automationRow({ editor, at, index, opened, toggle, refresh }) {
         under("do", place, "to") ? h("p", { class: "field-problem" }, under("do", place, "to")) : null,
         button("Thêm người nhận", () => put((target) => (target.to = [...(target.to ?? []), receiverFrom(choices[0].value)])), { kind: "secondary", symbol: "plus", disabled: (doing.to ?? []).length >= MOST_RECEIVERS }),
       ),
-      wordsInput(place, "title", "Tiêu đề", { needed: true }),
-      wordsInput(place, "body", "Nội dung", { rows: 3 }),
+      noticeText(place, "title", "Tiêu đề", { needed: true }),
+      noticeText(place, "body", "Nội dung", { rows: 3 }),
       h(
         "div",
         { class: "field field-wide flow-ticks field-ticks" },

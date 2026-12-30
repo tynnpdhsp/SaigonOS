@@ -7,6 +7,11 @@ const REWORDED = [
   ["Loại late cần có states.", "Hãy chọn ít nhất một trạng thái."],
   ["Loại set cần có values.", "Hãy thêm ít nhất một trường cần đổi."],
   ["Điều kiện filled, empty không cần giá trị.", "Hãy nhập giá trị để so sánh."],
+  ["Loại text cần có text.", "Hãy nhập nội dung."],
+  ["Loại title cần có text.", "Hãy nhập tên văn bản."],
+  ["Loại number cần có title.", NAMELESS],
+  ["Loại chart cần có title.", NAMELESS],
+  ["Loại list cần có title.", NAMELESS],
   ["Quy tắc check cần check.", "Quy tắc này còn thiếu điều kiện hoặc trường cần xét."],
 ];
 const SAID = {
@@ -32,6 +37,16 @@ const SAID = {
   "entities automations do values formula": "Hãy nhập công thức.",
   "entities automations do values copy": "Hãy chọn trường để lấy giá trị.",
   "entities automations on states": "Hãy chọn ít nhất một trạng thái.",
+  "entities views title": NAMELESS,
+  "entities views where field": CHOOSE,
+  "entities tabs title": "Hãy nhập chữ trên thẻ.",
+  "entities tabs parts": "Hãy chọn ít nhất một phần.",
+  "entities prints title": NAMELESS,
+  "entities prints when field": CHOOSE,
+  "entities prints blocks text": "Hãy nhập nội dung.",
+  "entities prints blocks signs title": "Hãy nhập chức danh.",
+  "home title": NAMELESS,
+  "home where field": CHOOSE,
   "entities workflow states title": NAMELESS,
   "entities workflow actions title": "Hãy nhập chữ trên nút.",
   "entities workflow actions from": "Hãy chọn ít nhất một trạng thái.",
@@ -59,8 +74,27 @@ function flowPlace(path, manifest, text) {
   return { tab: "quy-trinh", entity: index, field: null, rule: null, step: item && { part: kind, index: position }, where: `Quy trình của ${title || index + 1}${where}`, text };
 }
 
+const SCREEN_PARTS = { views: ["man-hinh", "Màn hình", "màn hình"], tabs: ["man-hinh", "Trang chi tiết", "thẻ"], prints: ["mau-in", "Mẫu in", "mẫu in"] };
+
+function screenPlace([, index, part, position], manifest, text) {
+  const { title, [part]: items } = manifest.entities[index];
+  const [tab, name, one] = SCREEN_PARTS[part];
+  const item = position === undefined ? null : items[position];
+  return { tab, entity: index, field: null, rule: null, step: item && { part, index: position }, where: `${name} của ${title || index + 1}${item ? `, ${item.title || `${one} ${position + 1}`}` : ""}`, text };
+}
+
 export function placeOf(problem, manifest) {
   const [area, index, part, position] = problem.path;
+  if (area === "entities" && part in SCREEN_PARTS && manifest.entities[index]?.[part]) {
+    return screenPlace(problem.path, manifest, said(problem));
+  }
+  if (area === "home") {
+    const block = manifest.home?.[index];
+    return { tab: "man-hinh", area: "home", entity: null, field: null, step: block && { part: "home", index }, where: `Trang chủ${block ? `, ${block.title || `khối ${index + 1}`}` : ""}`, text: said(problem) };
+  }
+  if (area === "menu" || area === "logo" || area === "color") {
+    return { tab: "man-hinh", area: "look", entity: null, field: null, step: null, where: area === "menu" ? "Menu" : "Màu và logo", text: said(problem) };
+  }
   if (area === "entities" && part === "automations" && manifest.entities[index]?.automations) {
     const { title, automations } = manifest.entities[index];
     const named = position === undefined ? "" : `, ${automations[position].title || `việc ${position + 1}`}`;

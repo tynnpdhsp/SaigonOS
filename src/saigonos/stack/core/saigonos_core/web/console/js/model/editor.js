@@ -28,6 +28,8 @@ export class Editor {
     this.opened = null;
     this.openedRule = null;
     this.openedStep = null;
+    this.area = null;
+    this.visit = null;
     this.tables = null;
   }
 

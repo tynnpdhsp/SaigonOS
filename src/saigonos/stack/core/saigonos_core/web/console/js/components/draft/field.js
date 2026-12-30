@@ -2,6 +2,7 @@
 import { h, icon } from "../../../../shared/js/components/dom.js";
 import { labeled, selectInput, textInput, tick } from "../../../../shared/js/components/labeled.js";
 import { button } from "../../../../shared/js/components/link.js";
+import { toLocal } from "../../../../shared/js/utils/format.js";
 import { operandsOf } from "../../model/formula.js";
 import { addChoice, dropChoice, dropField, droppedChoices, moved, replaceChoice, restoreChoice, retitleChoice, retitleField, retypeField, tidy } from "../../model/manifest.js";
 import { numberOf, numberText } from "../../model/numbers.js";
@@ -55,7 +56,7 @@ export function fieldEditor(editor, at, index, refresh) {
     return h(
       "li",
       { class: "choice-row", "data-key": box },
-      textInput(box, choice.title, (typed) => change((item) => retitleChoice(item, item.choices[place], typed, live), `lua-chon-${place}`), {
+      textInput(box, choice.title, (typed) => change((item, target, manifest) => retitleChoice(item, item.choices[place], typed, live, { manifest, entity: target }), `lua-chon-${place}`), {
         maxlength: "100",
         placeholder: "Chữ hiển thị",
         "aria-label": `Lựa chọn ${place + 1}`,
@@ -120,7 +121,7 @@ export function fieldEditor(editor, at, index, refresh) {
     const now = NOW[type];
     const state = field.default === undefined ? "" : field.default === now.value ? now.value : FIXED.value;
     const items = [EMPTY, now, ...(type === "date" || state === FIXED.value ? [FIXED] : [])];
-    const chosen = selectInput(box, state, items, (value) => put("default", value === FIXED.value ? new Date().toISOString().slice(0, 10) : value));
+    const chosen = selectInput(box, state, items, (value) => put("default", value === FIXED.value ? toLocal(Date.now()).slice(0, 10) : value));
     if (state !== FIXED.value) {
       return labeled(box, "Giá trị mặc định", chosen, more);
     }

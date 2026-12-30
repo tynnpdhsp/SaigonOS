@@ -5,6 +5,7 @@ import { beforeEach, test } from "node:test";
 import { WEB } from "./env.mjs";
 
 const edit = await import(`${WEB}console/js/model/manifest.js`);
+const { shownText, storedText } = await import(`${WEB}console/js/model/words.js`);
 const auto = await import(`${WEB}console/js/model/automations.js`);
 const { retitleState, dropState } = await import(`${WEB}console/js/model/flows.js`);
 const { renameField } = await import(`${WEB}console/js/model/places.js`);
@@ -73,9 +74,9 @@ test("chữ trong thông báo hiện bằng tên trường và lưu bằng tên 
   const operands = operandsOf(app, loan);
   const shown = "Phiếu [Số] mượn [Đồ dùng.Tên], xem [Ghi chú cũ]";
   const stored = "Phiếu {so} mượn {do_dung.ten}, xem [Ghi chú cũ]";
-  assert.equal(auto.storedText(shown, operands), stored);
-  assert.equal(auto.shownText(stored, operands), shown);
-  assert.equal(auto.storedText("[ số ]", operands), "{so}");
+  assert.equal(storedText(shown, operands), stored);
+  assert.equal(shownText(stored, operands), shown);
+  assert.equal(storedText("[ số ]", operands), "{so}");
 });
 
 test("đổi tên hoặc bỏ trường, trạng thái thì việc tự động đi theo", () => {

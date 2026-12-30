@@ -4,8 +4,6 @@ import { doerChoices, doerFrom, valueOfDoer } from "./flows.js";
 import { isComputed, typeOf } from "./types.js";
 
 const NAME = { length: 26, fallback: "viec" };
-const PLACE = /\{([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?)\}/g;
-const SHOWN_PLACE = /\[([^\]]+)\]/g;
 
 export const AUTOMATION_LIMIT = 20;
 export const DOING_LIMIT = 10;
@@ -118,18 +116,6 @@ export const receiverChoices = (manifest, entity, { rowless = false } = {}) => [
 
 export const valueOfReceiver = (item) => (item.email ? `email:${item.email}` : valueOfDoer(item));
 export const receiverFrom = (value) => (value.startsWith("email:") ? { email: value.slice(6) } : doerFrom(value));
-
-export const shownText = (text, operands) => (text ?? "").replace(PLACE, (whole, name) => (operands.find((item) => item.name === name) ? `[${operands.find((item) => item.name === name).title}]` : whole));
-
-export function storedText(text, operands) {
-  const plain = (title) => title.trim().toLowerCase();
-  return text.replace(SHOWN_PLACE, (whole, title) => {
-    const found = operands.find((item) => plain(item.title) === plain(title));
-    return found ? `{${found.name}}` : whole;
-  });
-}
-
-export const mapPlaces = (text, change) => text.replace(PLACE, (_, name) => `{${change(name)}}`);
 
 function momentText(entity, { event, fields = [], states = [], field, days = 0, at = "08:00", every, on_day: day }) {
   const titles = (names) => names.map((name) => entity.fields.find((item) => item.name === name)?.title ?? name).join(", ");

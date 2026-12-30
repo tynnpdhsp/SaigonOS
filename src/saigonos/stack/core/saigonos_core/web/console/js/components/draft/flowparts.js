@@ -2,6 +2,7 @@
 import { h, icon } from "../../../../shared/js/components/dom.js";
 import { labeled, selectInput, textInput, tick } from "../../../../shared/js/components/labeled.js";
 import { button } from "../../../../shared/js/components/link.js";
+import { forgetValue } from "../../model/follow.js";
 import { operandsOf } from "../../model/formula.js";
 import { deadlineText, doerChoices, doerFrom, doerText, dropAction, dropState, NOTES, retitleAction, retitleState, STYLES, tidyAction, tidyState, UNITS, valueOfDoer } from "../../model/flows.js";
 import { moved } from "../../model/manifest.js";
@@ -151,7 +152,10 @@ export function flowParts(editor, at, refresh, toggle) {
             : null,
           button("Xóa trạng thái", () => {
             editor.openedStep = null;
-            change((item, target) => dropState(target, item));
+            change((item, target, manifest) => {
+              dropState(target, item);
+              forgetValue(manifest, target, "state", item.name);
+            });
           }, { kind: "danger-line", symbol: "trash", disabled: flow.states.length <= 2 }),
         ),
       );

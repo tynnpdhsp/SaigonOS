@@ -6,6 +6,7 @@ import { button } from "../../../../shared/js/components/link.js";
 import { live } from "../../../../shared/js/components/morph.js";
 import { panel } from "../../../../shared/js/components/panel.js";
 import { addEntity, addField, dropEntity, ENTITY_LIMIT, FIELD_LIMIT, linksTo, mayHold, moved, partsOf, putInside, retitleEntity } from "../../model/manifest.js";
+import { tidyTabs } from "../../model/follow.js";
 import { said } from "../../model/problems.js";
 import { NAMING, typeOf, TYPES } from "../../model/types.js";
 import { fieldEditor, fieldTags } from "./field.js";
@@ -19,6 +20,15 @@ const PARENT = "bang-cha";
 const COMMENTS = "trao-doi";
 const AUTOMATIC = { value: "", title: "Tự chọn trường chữ đầu tiên" };
 const ALONE = { value: "", title: "Không, đây là bảng riêng" };
+
+function talk(manifest, entity, on) {
+  if (on) {
+    entity.comments = true;
+  } else {
+    delete entity.comments;
+    tidyTabs(manifest, entity);
+  }
+}
 
 export function dataView({ editor }) {
   let choosing = false;
@@ -293,7 +303,7 @@ export function dataView({ editor }) {
         ),
         entity.part_of
           ? null
-          : h("div", { class: "field-ticks" }, tick(COMMENTS, "Cho trao đổi ở từng dòng", entity.comments, (checked) => editor.change((manifest) => (checked ? (manifest.entities[at].comments = true) : delete manifest.entities[at].comments)), "Ai xem được dòng thì viết được, nhắc tên người khác và đính kèm file.")),
+          : h("div", { class: "field-ticks" }, tick(COMMENTS, "Cho trao đổi ở từng dòng", entity.comments, (checked) => editor.change((manifest) => talk(manifest, manifest.entities[at], checked)), "Ai xem được dòng thì viết được, nhắc tên người khác và đính kèm file.")),
         sheetNote(entity, at),
         h("h3", { class: "part" }, "Các trường"),
         h("ol", { class: "field-list" }, entity.fields.map((field, index) => fieldRow(entity, at, field, index))),
