@@ -106,5 +106,8 @@ test("nhật ký viết lỗi bằng tên bảng và tên trường", () => {
   assert.equal(reason("PT422", "Thiếu giá."), "Thiếu giá.");
   assert.equal(reason("42883", "function muon_do.run_phieu_cu(bigint, bigint) does not exist", "phieu", "cu"), "Tự động hóa này không còn trong bản đang dùng.");
   assert.equal(reason("22012", "division by zero"), "division by zero");
+  const bare = [{ name: "kho", title: "Kho", fields: [{ name: "ten", title: "Tên" }] }];
+  assert.equal(reasonOf(bare, { table: "kho", automation: "cu", code: "42883", error: "x" }), "Tự động hóa này không còn trong bản đang dùng.");
+  assert.equal(reasonOf(bare, { table: "kho", automation: "cu", code: "23514", error: 'violates check constraint "kho_ten_text"' }), "Tên: giá trị trống hoặc dài hơn mức cho phép.");
   assert.deepEqual([fits("Phiếu mượn"), fits("Phiếu đề nghị mua sắm tài sản cố định")], ["nowrap", "wrap"]);
 });

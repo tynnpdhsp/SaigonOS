@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
 import re
+import secrets
 import time
 from urllib.parse import urlencode
 
 KEEP = {"Prefer": "return=representation"}
 TOKEN_AGE = 60
+PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
 
 
 def install(stack, folder, *options):
@@ -17,6 +19,23 @@ def install(stack, folder, *options):
 def refusal(reply):
     error = json.loads(reply.body)
     return reply.status, error["code"], re.findall(r'constraint "([^"]+)"', error["message"])
+
+
+def named(stack, user, first, last):
+    found = json.loads(stack.admin("GET", f"/users/{user.id}").body)
+    reply = stack.admin("PUT", f"/users/{user.id}", found | {"firstName": first, "lastName": last})
+    assert reply.status == 204, reply.body
+    return user
+
+
+def refresh(stack):
+    before = stack.sql("SELECT people_at FROM core.installer_state")[0][0]
+    stack.sql("SELECT pg_notify('people', '')")
+    deadline = time.monotonic() + 30
+    while stack.sql("SELECT people_at FROM core.installer_state")[0][0] == before:
+        error = stack.sql("SELECT people_error FROM core.installer_state")
+        assert time.monotonic() < deadline, error
+        time.sleep(0.3)
 
 
 class AppApi:
@@ -65,3 +84,21 @@ class AppApi:
         reply = self.call(user, method, path, body)
         assert reply.status >= 400, reply.body
         return reply.status, json.loads(reply.body)["message"]
+
+    def core(self, user, method, path, **options):
+        url = f"{self.stack.url}/core{path}"
+        return self.stack.call(method, url, token=self.token(user), **options)
+
+    def upload(self, user, name="giay-kham.png"):
+        content = PNG + secrets.token_bytes(180)
+        created = self.core(
+            user, "POST", "/files", body={"name": name, "type": "image/png", "size": len(content)}
+        )
+        assert created.status == 201, created.body
+        file = json.loads(created.body)
+        sent = self.stack.call("PUT", file["upload_url"], token=self.token(user), content=content)
+        assert sent.status == 200, sent.body
+        return file["id"]
+
+    def link_of(self, user, file):
+        return self.core(user, "POST", f"/files/{file}/download-url")

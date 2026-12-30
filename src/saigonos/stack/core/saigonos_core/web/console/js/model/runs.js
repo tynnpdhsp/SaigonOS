@@ -8,10 +8,10 @@ const SHORT = 26;
 
 export const fits = (text) => (text.length > SHORT ? "wrap" : "nowrap");
 
-export const remains = (entities, { table, automation }) => entities.some((entity) => entity.name === table && entity.automations.some((item) => item.name === automation));
+export const remains = (entities, { table, automation }) => entities.some((entity) => entity.name === table && entity.automations?.some((item) => item.name === automation));
 
 export function reasonOf(entities, { table, automation, code, error }) {
-  const all = entities.map((entity) => ({ ...entity, field: (name) => entity.fields.find((field) => field.name === name) }));
+  const all = entities.map((entity) => ({ rules: [], ...entity, field: (name) => entity.fields.find((field) => field.name === name) }));
   const entity = all.find((item) => item.name === table);
   if (code === NO_FUNCTION && !remains(entities, { table, automation })) {
     return GONE;
