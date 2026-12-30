@@ -2,6 +2,10 @@
 const NAMELESS = "Hãy nhập tên.";
 const CHOOSE = "Hãy chọn trường cần xét.";
 const REWORDED = [
+  ["Loại notify cần có title.", "Hãy nhập tiêu đề."],
+  ["Loại state cần có states.", "Hãy chọn ít nhất một trạng thái."],
+  ["Loại late cần có states.", "Hãy chọn ít nhất một trạng thái."],
+  ["Loại set cần có values.", "Hãy thêm ít nhất một trường cần đổi."],
   ["Điều kiện filled, empty không cần giá trị.", "Hãy nhập giá trị để so sánh."],
   ["Quy tắc check cần check.", "Quy tắc này còn thiếu điều kiện hoặc trường cần xét."],
 ];
@@ -22,6 +26,12 @@ const SAID = {
   "entities rules message": "Hãy nhập câu báo khi dòng không đạt.",
   "entities rules start": "Hãy chọn trường bắt đầu.",
   "entities rules end": "Hãy chọn trường kết thúc.",
+  "entities automations title": NAMELESS,
+  "entities automations when field": CHOOSE,
+  "entities automations do title": "Hãy nhập tiêu đề.",
+  "entities automations do values formula": "Hãy nhập công thức.",
+  "entities automations do values copy": "Hãy chọn trường để lấy giá trị.",
+  "entities automations on states": "Hãy chọn ít nhất một trạng thái.",
   "entities workflow states title": NAMELESS,
   "entities workflow actions title": "Hãy nhập chữ trên nút.",
   "entities workflow actions from": "Hãy chọn ít nhất một trạng thái.",
@@ -51,6 +61,11 @@ function flowPlace(path, manifest, text) {
 
 export function placeOf(problem, manifest) {
   const [area, index, part, position] = problem.path;
+  if (area === "entities" && part === "automations" && manifest.entities[index]?.automations) {
+    const { title, automations } = manifest.entities[index];
+    const named = position === undefined ? "" : `, ${automations[position].title || `việc ${position + 1}`}`;
+    return { tab: "tu-dong", entity: index, field: null, rule: null, step: position === undefined ? null : { part: "automations", index: position }, where: `Tự động hóa của ${title || index + 1}${named}`, text: said(problem) };
+  }
   if (area === "entities" && part === "workflow" && manifest.entities[index]?.workflow) {
     return flowPlace(problem.path, manifest, said(problem));
   }

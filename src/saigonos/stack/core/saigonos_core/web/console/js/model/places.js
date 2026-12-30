@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { mapPlaces } from "./automations.js";
 import { mapNames } from "./formula.js";
 import { kindOf, MAKER, typeOf } from "./types.js";
 
@@ -8,6 +9,38 @@ function mapConditions(conditions, entity, change) {
   for (const condition of conditions ?? []) {
     for (const side of ["field", "other"].filter((key) => condition[key])) {
       condition[side] = change(entity, condition[side]);
+    }
+  }
+}
+
+function mapAutomation(manifest, entity, item, change) {
+  item.on.fields &&= item.on.fields.map((name) => change(entity, name));
+  if (item.on.field) {
+    item.on.field = change(entity, item.on.field);
+  }
+  mapConditions(item.when, entity, change);
+  for (const doing of item.do) {
+    const linked = doing.link && entity.fields.find((field) => field.name === doing.link);
+    const target = doing.kind === "add" ? find(manifest, doing.table) : linked ? find(manifest, linked.entity) : entity;
+    for (const given of doing.values ?? []) {
+      given.field = target ? change(target, given.field) : given.field;
+      if (given.copy) {
+        given.copy = change(entity, given.copy);
+      }
+      if (given.formula) {
+        given.formula = mapNames(given.formula, (path) => change(entity, path));
+      }
+    }
+    if (doing.link) {
+      doing.link = change(entity, doing.link);
+    }
+    for (const to of doing.to ?? []) {
+      for (const key of ["person", "email"].filter((name) => to[name])) {
+        to[key] = change(entity, to[key]);
+      }
+    }
+    for (const part of ["title", "body"].filter((name) => doing[name])) {
+      doing[part] = mapPlaces(doing[part], (path) => change(entity, path));
     }
   }
 }
@@ -46,6 +79,9 @@ function mapPaths(manifest, change) {
       action.fields &&= action.fields.map((name) => change(entity, name));
       action.by.filter((doer) => doer.person).forEach((doer) => (doer.person = change(entity, doer.person)));
     }
+    for (const item of entity.automations ?? []) {
+      mapAutomation(manifest, entity, item, change);
+    }
     for (const { deadline } of (entity.workflow?.states ?? []).filter((state) => state.deadline?.field)) {
       deadline.field = change(entity, deadline.field);
     }
@@ -63,6 +99,7 @@ function conditionsOf(manifest) {
     ]),
     ...(entity.rules ?? []).flatMap((rule) => [{ entity, conditions: rule.when }, { entity, conditions: rule.check }]),
     ...(entity.workflow?.actions ?? []).map((action) => ({ entity, conditions: action.when })),
+    ...(entity.automations ?? []).map((item) => ({ entity, conditions: item.when })),
   ]);
 }
 
@@ -79,6 +116,9 @@ export function mapStates(manifest, target, old, fresh) {
   for (const action of target.workflow.actions) {
     action.from = action.from.map((name) => (name === old ? fresh : name));
     action.to = action.to === old ? fresh : action.to;
+  }
+  for (const item of target.automations ?? []) {
+    item.on.states &&= item.on.states.map((name) => (name === old ? fresh : name));
   }
   if (target.workflow.existing === old) {
     target.workflow.existing = fresh;
@@ -112,6 +152,9 @@ export function renameEntity(manifest, entity, fresh) {
   for (const other of manifest.entities) {
     if (other.part_of === old) {
       other.part_of = fresh;
+    }
+    for (const doing of (other.automations ?? []).flatMap((item) => item.do).filter((item) => item.table === old)) {
+      doing.table = fresh;
     }
     for (const field of other.fields) {
       if (field.entity === old) {

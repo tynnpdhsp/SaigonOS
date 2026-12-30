@@ -53,7 +53,7 @@ test("tên của phần đã bỏ không được dùng lại cho phần mới",
   const note = { name: "bao_hanh", title: "Bảo hành" };
   const live = new edit.Published({ version: "1.0.0", manifest: old, hidden: { entities: [{ name: "kho", title: "Kho", fields: [] }], fields: { thiet_bi: [note] } } });
   const [thing] = app.entities;
-  edit.dropField(thing, thing.fields.at(-1));
+  edit.dropField(app, thing, thing.fields.at(-1));
 
   assert.deepEqual(live.droppedFields(thing).map((field) => field.name), ["ghi_chu", "bao_hanh"]);
   assert.equal(edit.fieldName(thing, live, "Ghi chú"), "ghi_chu_2");
@@ -127,7 +127,7 @@ test("quyền theo đơn vị và theo người ghi ở một trường", () => 
   assert.deepEqual(edit.rightsOf(thing, staff).read, ["own", "unit", "person:nguoi_giu"]);
   edit.retitleField(app, thing, fresh, thing.fields.at(-1), "Người dùng");
   assert.equal(thing.access.at(-1).person, "nguoi_dung");
-  edit.dropField(thing, thing.fields.at(-1));
+  edit.dropField(app, thing, thing.fields.at(-1));
   assert.deepEqual(thing.access.map((rule) => rule.roles), [[manager], [staff], [staff]]);
 });
 

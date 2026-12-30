@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { freeName } from "../../../shared/js/utils/names.js";
+import { freeName, inner } from "../../../shared/js/utils/names.js";
 import { mapStates } from "./places.js";
 import { typeOf } from "./types.js";
 
@@ -27,7 +27,6 @@ export const STYLES = [
   { value: "danger", title: "Nút đỏ" },
 ];
 
-const inner = (title) => (/^\p{Lu}\p{Ll}/u.test(title) ? title.charAt(0).toLowerCase() + title.slice(1) : title);
 export const stateOf = (flow, name) => flow.states.find((state) => state.name === name);
 export const personFields = (entity) => entity.fields.filter((field) => typeOf(field) === "person" && field.title);
 export const isNumber = (field) => ["integer", "number", "formula", "rollup"].includes(typeOf(field));
@@ -36,7 +35,7 @@ export function valueOfDoer(doer) {
   if (doer.own) {
     return "own";
   }
-  return doer.person !== undefined ? `person:${doer.person}` : `${doer.unit ? "unit" : "role"}:${doer.roles?.[0] ?? ""}`;
+  return typeof doer.person === "string" ? `person:${doer.person}` : `${doer.unit ? "unit" : "role"}:${doer.roles?.[0] ?? ""}`;
 }
 
 export function doerFrom(value) {
@@ -199,6 +198,7 @@ export function dropState(entity, state) {
   if (flow.existing === state.name) {
     delete flow.existing;
   }
+  (entity.automations ?? []).filter((item) => item.on.states).forEach((item) => (item.on.states = item.on.states.filter((name) => name !== state.name)));
   entity.fields.filter((field) => field.at === state.name).forEach((field) => delete field.at);
 }
 
@@ -218,6 +218,7 @@ export function retitleAction(entity, live, action, title) {
   const old = action.name;
   action.name = freeName(title, { ...ACTION, taken: [...namesOf(entity.workflow.actions, action), ...namesOf(live?.actions ?? [])] });
   entity.workflow.states.filter((state) => state.deadline?.then === old).forEach((state) => (state.deadline.then = action.name));
+  (entity.automations ?? []).flatMap((item) => item.do).filter((doing) => doing.action === old).forEach((doing) => (doing.action = action.name));
 }
 
 export function dropAction(entity, action) {

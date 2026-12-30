@@ -79,9 +79,9 @@ test("xóa trường, xóa vai trò thì quy trình không còn nhắc tới", (
   flow().actions[0].fields.push("ban_giao");
   flow().states[1].deadline = { field: "den_ngay", remind: 4 };
 
-  edit.dropField(table, table.fields.find((field) => field.name === "ban_giao"));
-  edit.dropField(table, table.fields.find((field) => field.name === "den_ngay"));
-  edit.dropField(table, table.fields.find((field) => field.name === "nguoi_xu_ly"));
+  edit.dropField(app, table, table.fields.find((field) => field.name === "ban_giao"));
+  edit.dropField(app, table, table.fields.find((field) => field.name === "den_ngay"));
+  edit.dropField(app, table, table.fields.find((field) => field.name === "nguoi_xu_ly"));
   edit.dropRole(app, app.roles.find((role) => role.name === HR));
 
   assert.deepEqual(flow().actions.map((action) => [action.fields ?? [], action.by]), [[[], []], [[], []], [[], []], [[], []], [[], [{ own: true }]]]);

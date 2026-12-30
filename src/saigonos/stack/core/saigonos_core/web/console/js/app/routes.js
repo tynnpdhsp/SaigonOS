@@ -6,6 +6,7 @@ import { installPage } from "../pages/install.js";
 import { jobPage } from "../pages/job.js";
 import { newPage } from "../pages/new.js";
 import { newUserPage } from "../pages/newuser.js";
+import { runsPage } from "../pages/runs.js";
 import { systemPage } from "../pages/system.js";
 import { userPage } from "../pages/user.js";
 import { usersPage } from "../pages/users.js";
@@ -19,9 +20,10 @@ export const MENU = [
 const ROUTES = [
   { pattern: /^ung-dung$/, menu: "ung-dung", page: appsPage },
   { pattern: /^ung-dung\/([a-z0-9-]+)$/, menu: "ung-dung", page: appPage },
+  { pattern: /^ung-dung\/([a-z0-9-]+)\/nhat-ky$/, menu: "ung-dung", page: runsPage },
   { pattern: /^cai-dat$/, menu: "ung-dung", page: installPage },
   { pattern: /^tao-ung-dung$/, menu: "ung-dung", page: newPage },
-  { pattern: /^ban-nhap\/([0-9]+)(?:\/(thong-tin|du-lieu|vai-tro|quy-trinh|xem-thu|phat-hanh))?$/, menu: "ung-dung", page: draftPage },
+  { pattern: /^ban-nhap\/([0-9]+)(?:\/(thong-tin|du-lieu|vai-tro|quy-trinh|tu-dong|xem-thu|phat-hanh))?$/, menu: "ung-dung", page: draftPage },
   { pattern: /^yeu-cau\/([0-9]+)$/, menu: "ung-dung", page: jobPage },
   { pattern: /^nguoi-dung$/, menu: "nguoi-dung", page: usersPage },
   { pattern: /^nguoi-dung\/tao$/, menu: "nguoi-dung", page: newUserPage },

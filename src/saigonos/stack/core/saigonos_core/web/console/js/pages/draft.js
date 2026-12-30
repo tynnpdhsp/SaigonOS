@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { accessView } from "../components/draft/access.js";
+import { automationsView } from "../components/draft/automations.js";
 import { dataView } from "../components/draft/data.js";
 import { flowView } from "../components/draft/flow.js";
 import { infoView } from "../components/draft/info.js";
@@ -18,6 +19,7 @@ const TABS = [
   { path: "du-lieu", title: "Dữ liệu", view: dataView },
   { path: "vai-tro", title: "Vai trò và quyền", view: accessView },
   { path: "quy-trinh", title: "Quy trình", view: flowView },
+  { path: "tu-dong", title: "Tự động hóa", view: automationsView },
   { path: "xem-thu", title: "Xem thử", view: previewView },
   { path: "phat-hanh", title: "Phát hành", view: publishView },
 ];

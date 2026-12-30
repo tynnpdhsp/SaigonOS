@@ -334,7 +334,7 @@ export function fieldEditor(editor, at, index, refresh) {
 
   function remove() {
     editor.opened = null;
-    change((item, target) => dropField(target, item));
+    change((item, target, manifest) => dropField(manifest, target, item));
   }
 }
 
