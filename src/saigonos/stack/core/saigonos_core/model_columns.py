@@ -3,7 +3,14 @@ import unicodedata
 from decimal import Decimal
 
 from saigonos_core.conditions import ME, NOW, TODAY
-from saigonos_core.entities import FORMATS, MOST_FILES, SEARCH_FIELD, Entity, EntityField
+from saigonos_core.entities import (
+    FORMATS,
+    MOST_FILES,
+    MOST_PEOPLE,
+    SEARCH_FIELD,
+    Entity,
+    EntityField,
+)
 from saigonos_core.expressions import BOOLEAN, DATE, DATETIME, NAMED, NUMBER, TEXT, TIME, quote
 from saigonos_core.modeling import Model
 
@@ -52,6 +59,8 @@ def column_type(model: Model, entity: Entity, field: EntityField) -> str:
         return "bigint"
     if field.type in ("formula", "rollup"):
         return RESULT_TYPES[model.kind(entity, field)]
+    if field.type == "person" and field.many:
+        return "text[]"
     return COLUMN_TYPES[field.type]
 
 
@@ -66,7 +75,8 @@ def literal(field: EntityField) -> str | None:
     if (field.type, value) == ("datetime", NOW):
         return "now()"
     if (field.type, value) == ("person", ME):
-        return "core.uid()"
+        mine = "CASE WHEN core.uid() IS NOT NULL THEN ARRAY[core.uid()] END"
+        return mine if field.many else "core.uid()"
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, int | float):
@@ -97,6 +107,8 @@ def rules_of(field: EntityField) -> dict[str, str]:
         rules["choice"] = f"{column} <@ ARRAY[{values_in(field)}] AND cardinality({column}) > 0"
     elif field.type == "file":
         rules["files"] = f"jsonb_array_length({column}) <= {MOST_FILES if field.many else 1}"
+    elif field.type == "person" and field.many:
+        rules["people"] = f"cardinality({column}) <= {MOST_PEOPLE}"
     if field.format is not None:
         rules["format"] = f"{column} ~ {quote(FORMATS[field.format])}"
     bounds = [

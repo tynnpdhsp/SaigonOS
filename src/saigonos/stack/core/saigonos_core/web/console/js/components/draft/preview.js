@@ -10,6 +10,7 @@ import { rowsFromSheets } from "../../services/sheets.js";
 import { problemList } from "./problems.js";
 
 const ROLE = "vai-tro-xem";
+const PERSON = "nguoi-xem";
 const SHOWN = 200;
 const SCREENS = [
   { value: "wide", title: "Máy tính" },
@@ -30,6 +31,8 @@ export function previewView({ editor, signal, open }) {
     const sheets = await rowsFromSheets(editor, signal, SHOWN);
     const samples = { ...template?.samples, ...Object.fromEntries(sheets.map(({ name, rows }) => [name, rows])) };
     let role = model.roles[0];
+    let person = null;
+    const people = h("select", { id: PERSON, class: "input", "aria-label": "Người xem", onchange: ({ target }) => reload(target.value) });
     const frame = h("iframe", { class: "preview", src: `${BASE}xem-thu/`, title: "Màn hình của ứng dụng" });
 
     function listen({ origin, source, data }) {
@@ -37,13 +40,19 @@ export function previewView({ editor, signal, open }) {
         return;
       }
       if (data.ready) {
-        frame.contentWindow.postMessage({ model, role, tables: editor.tables, samples }, location.origin);
+        frame.contentWindow.postMessage({ model, role, person, tables: editor.tables, samples }, location.origin);
+      } else if (data.people) {
+        people.replaceChildren(...data.people.map((item) => h("option", { value: item.id, selected: item.id === data.person }, `${item.name}, ${item.unit}`)));
       } else if (data.tables) {
         editor.tables = data.tables;
       }
     }
 
-    const reload = () => frame.contentWindow.location.replace(`${BASE}xem-thu/`);
+    function reload(someone = person) {
+      person = someone;
+      frame.contentWindow.location.replace(`${BASE}xem-thu/`);
+    }
+
     window.addEventListener("message", listen, { signal });
     node.replaceChildren(
       panel("Xem thử", h("div", { class: "preview-area" }, frame), {
@@ -54,8 +63,9 @@ export function previewView({ editor, signal, open }) {
           h("label", { for: ROLE }, "Xem với vai trò"),
           selectInput(ROLE, role.name, model.roles.map((item) => ({ value: item.name, title: item.description })), (name) => {
             role = model.roles.find((item) => item.name === name);
-            reload();
+            reload(null);
           }),
+          people,
           selectInput("man-hinh", "wide", SCREENS, (value) => frame.classList.toggle("narrow", value === "narrow"), { "aria-label": "Cỡ màn hình" }),
           button("Tạo lại dữ liệu mẫu", () => {
             editor.tables = null;

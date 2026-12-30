@@ -7,6 +7,25 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.13.0] - 2026-12-30
+
+### Thêm
+
+- Quy trình duyệt cho bảng sinh từ `entities`: các trạng thái, các hành động, người được bấm, điều kiện, trường phải điền và số người phải cùng đồng ý. Người tạo dòng không tự duyệt được dòng của mình. Trang `docs/apps/entity-workflow.md` hướng dẫn cách dùng.
+- Hạn xử lý theo giờ, theo ngày, theo ngày làm việc hoặc theo một trường ngày, có nhắc trước hạn và tự chuyển bước khi quá hạn. Trang Hệ thống của console có lịch làm việc để nhập ngày nghỉ.
+- Ứng dụng có trang Chờ tôi xử lý với số đếm trên menu, trang Theo dõi xử lý, ủy quyền theo khoảng ngày, chuyển người xử lý, trao đổi ở từng dòng và chuông thông báo. Người dùng tự kết nối tài khoản Telegram để nhận thông báo.
+- Mỗi quy trình có một bản BPMN kèm hình vẽ trên Operaton. Quy trình trên Operaton đi theo dữ liệu, nên người dùng vẫn duyệt được khi Operaton dừng.
+- Tự động hóa cho bảng: khi thêm dòng, khi một trường đổi, khi tới một trạng thái, khi quá hạn, trước hoặc sau một ngày, hoặc theo lịch thì gửi thông báo, đổi giá trị, thêm dòng hoặc chuyển trạng thái. Trang `docs/apps/automations.md` hướng dẫn cách dùng.
+- Trang của ứng dụng trên console tắt, bật từng việc tự động, xem nhật ký chạy và chạy lại lần bị lỗi.
+- Trình tạo ứng dụng có mục Quy trình với bốn cách bắt đầu, sửa trên hình vẽ, và mục Tự động hóa. Xem thử chạy được quy trình, thông báo và việc tự động, chọn được từng người trong một vai trò.
+- Trường `person` nhận nhiều người với `many`. Trường `code` được cấp mã khi dòng tới một trạng thái với `at`.
+- API của service `core` có `/core/people`, `/core/delegations`, `/core/rows/{table}/{row}/comments` và `/core/notifications/read-all`.
+
+### Thay đổi
+
+- Hai mẫu ứng dụng Nghỉ phép và Đề nghị mua sắm dùng quy trình duyệt hai cấp.
+- Các vòng lặp của service `core` nghe thông báo của PostgreSQL qua chung một kết nối.
+
 ## [1.12.0] - 2026-12-30
 
 ### Thêm
@@ -596,7 +615,8 @@ Phiên bản này không có file release riêng. Các thay đổi dưới đây
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.12.0...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.13.0...HEAD
+[1.13.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.13.0
 [1.12.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.12.0
 [1.11.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.11.0
 [1.10.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.10.0

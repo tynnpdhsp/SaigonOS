@@ -191,12 +191,14 @@ def test_database_is_unavailable_when_connection_fails(pool, failure):
     assert asyncio.run(database.available()) is False
 
 
-def test_close_closes_pool(pool):
+def test_close_closes_pool_and_listening_connection(pool):
     database, created = opened(pool)
+    database.listener = FakeListening({}, None)
 
     asyncio.run(database.close())
 
     assert created.events == ["close"]
+    assert database.listener.terminated
 
 
 class FakeListening:
@@ -205,11 +207,19 @@ class FakeListening:
         self.failure = failure
         self.listeners = []
         self.terminated = False
+        self.busy = False
 
     async def add_listener(self, channel, callback):
         if self.failure:
             raise self.failure
+        assert not self.busy, "asyncpg không chạy hai lệnh cùng lúc trên một kết nối"
+        self.busy = True
+        await asyncio.sleep(0)
+        self.busy = False
         self.listeners.append((channel, callback))
+
+    def is_closed(self):
+        return self.terminated
 
     def terminate(self):
         self.terminated = True
@@ -243,6 +253,33 @@ def test_listener_has_own_connection_and_calls_back_on_each_notification(connect
         "server_settings": {"application_name": "saigonos-core"},
     }
     assert (channel, calls, listener.terminated) == ("core_deliveries", ["tỉnh", "tỉnh"], False)
+
+
+def test_workers_share_one_listening_connection_until_it_is_lost(connections):
+    created, _ = connections
+    calls = []
+
+    async def scene():
+        database = Database()
+        channels = ("core_deliveries", "row_moves", "automation_runs")
+        first, *others = await asyncio.gather(
+            *(database.listen(name, lambda name=name: calls.append(name)) for name in channels)
+        )
+        assert others == [first, first]
+        first.terminate()
+        return first, await database.listen("row_moves", lambda: calls.append("lại"))
+
+    first, second = asyncio.run(scene())
+    [(_, again)] = second.listeners
+    again(second, 1, "row_moves", "")
+
+    assert created == [first, second]
+    assert sorted(channel for channel, _ in first.listeners) == [
+        "automation_runs",
+        "core_deliveries",
+        "row_moves",
+    ]
+    assert calls == ["lại"]
 
 
 def test_listener_connection_is_closed_when_listen_fails(connections):

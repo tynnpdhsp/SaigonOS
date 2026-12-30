@@ -9,10 +9,10 @@ import { table } from "../../../shared/js/components/table.js";
 import { readSheets, saveSheet } from "../../../shared/js/sheets/files.js";
 import { cellShown, matched, rowFrom } from "../../../shared/js/sheets/rows.js";
 import { numberText } from "../../../shared/js/utils/numbers.js";
+import { explained } from "../../../shared/js/utils/errors.js";
+import { inner } from "../../../shared/js/utils/names.js";
 import { importRows, readColumns } from "../services/sheets.js";
 import { importable } from "../utils/cells.js";
-import { explained } from "../utils/errors.js";
-import { inner } from "../utils/model.js";
 
 const MOST = 5000;
 const SHOWN = 10;

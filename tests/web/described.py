@@ -30,8 +30,17 @@ def formula_of(case):
 def app_of(folder):
     text = (folder / "saigonos-app.json").read_text(encoding="utf-8")
     manifest = Manifest.model_validate_json(text)
-    return {"title": manifest.title, "entities": described(manifest.entities)}
+    return {"title": manifest.title, "entities": described(manifest.entities, preview=True)}
+
+
+def told_app(name):
+    told = json.loads((ROOT / "tests" / f"{name}.json").read_text(encoding="utf-8"))
+    roles = [{"name": role, "description": text} for role, text in told["roles"].items()]
+    named = {"name": told["app"], "title": told["title"], "version": "1.0.0", "roles": roles}
+    manifest = Manifest.model_validate(named | {"entities": told["entities"]})
+    return {"title": manifest.title, "entities": described(manifest.entities, preview=True)}
 
 
 apps = {name: app_of(folder) for name, folder in APPS.items()}
+apps |= {"flow": told_app("flows"), "loans": told_app("automations")}
 print(json.dumps({"formulas": [formula_of(case) for case in CASES["formulas"]], **apps}))

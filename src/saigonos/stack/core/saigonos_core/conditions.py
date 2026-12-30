@@ -11,6 +11,7 @@ from saigonos_core.expressions import (
     DATE,
     DATETIME,
     NUMBER,
+    PEOPLE,
     PERSON,
     TEXT,
     TIME,
@@ -26,7 +27,7 @@ ME = "me"
 LIST = "list"
 LINK = "link"
 FILE = "file"
-MOVING = ((DATE, TODAY), (DATETIME, NOW), (PERSON, ME))
+MOVING = ((DATE, TODAY), (DATETIME, NOW), (PERSON, ME), (PEOPLE, ME))
 OPERATORS = ("=", "!=", "<", "<=", ">", ">=", "filled", "empty")
 ORDERED = (NUMBER, DATE, DATETIME, TIME)
 UNARY = ("filled", "empty")
@@ -91,7 +92,7 @@ def value_problem(condition: Condition, subject: Subject) -> str | None:
         return None if good else "một số"
     if kind == BOOLEAN:
         return None if isinstance(value, bool) else "true hoặc false"
-    if kind == PERSON:
+    if kind in (PERSON, PEOPLE):
         return None if value == ME else "người đang thao tác"
     if not isinstance(value, str):
         return "một chuỗi"
@@ -127,7 +128,9 @@ def condition_problem(condition: Condition, subjects: Subjects) -> str | None:
     other = subjects(condition.other)
     if other is None:
         return f"Không có trường {condition.other} để xét điều kiện."
-    alike = other.kind == subject.kind and other.entity == subject.entity
+    alike = (other.kind, other.entity) == (subject.kind, subject.entity)
+    if subject.kind == PEOPLE:
+        alike = other.kind == PERSON
     if not alike or subject.kind in (LIST, FILE):
         return f"Không so sánh được trường {subject.title} với trường {other.title}."
     return None
@@ -139,7 +142,7 @@ def literal(condition: Condition, kind: str) -> str:
         return f"(now() AT TIME ZONE {ZONE})::date"
     if kind == DATETIME and value == NOW:
         return "now()"
-    if kind == PERSON:
+    if kind in (PERSON, PEOPLE):
         return "(SELECT core.uid())"
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -158,7 +161,7 @@ def condition_sql(
     if condition.op in UNARY:
         return f"{first} IS {'NOT ' if condition.op == 'filled' else ''}NULL"
     second = column(condition.other) if condition.other else literal(condition, kind)
-    if kind == LIST:
+    if kind in (LIST, PEOPLE):
         found = f"coalesce({second} = ANY ({first}), false)"
         return found if condition.op == "=" else f"NOT {found}"
     if not unknown and condition.op == "!=":

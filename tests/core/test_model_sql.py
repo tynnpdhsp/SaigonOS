@@ -3,9 +3,10 @@ import json
 
 import pytest
 
-from saigonos_core.entities import ENTITY_LENGTH, FIELD_LENGTH, Entity
+from saigonos_core.entities import ENTITY_LENGTH, Entity
 from saigonos_core.model_columns import ACCENTED, PLAIN
 from saigonos_core.model_sql import STORED, model_change
+from saigonos_core.patterns import FIELD_LENGTH
 
 MANAGER, STAFF = "thiet-bi.quan-ly", "thiet-bi.nhan-vien"
 ALL = [{"roles": [MANAGER], "allow": ["read", "create", "update", "delete"]}]

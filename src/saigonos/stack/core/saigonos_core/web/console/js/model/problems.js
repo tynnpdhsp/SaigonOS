@@ -2,6 +2,10 @@
 const NAMELESS = "Hãy nhập tên.";
 const CHOOSE = "Hãy chọn trường cần xét.";
 const REWORDED = [
+  ["Loại notify cần có title.", "Hãy nhập tiêu đề."],
+  ["Loại state cần có states.", "Hãy chọn ít nhất một trạng thái."],
+  ["Loại late cần có states.", "Hãy chọn ít nhất một trạng thái."],
+  ["Loại set cần có values.", "Hãy thêm ít nhất một trường cần đổi."],
   ["Điều kiện filled, empty không cần giá trị.", "Hãy nhập giá trị để so sánh."],
   ["Quy tắc check cần check.", "Quy tắc này còn thiếu điều kiện hoặc trường cần xét."],
 ];
@@ -22,6 +26,19 @@ const SAID = {
   "entities rules message": "Hãy nhập câu báo khi dòng không đạt.",
   "entities rules start": "Hãy chọn trường bắt đầu.",
   "entities rules end": "Hãy chọn trường kết thúc.",
+  "entities automations title": NAMELESS,
+  "entities automations when field": CHOOSE,
+  "entities automations do title": "Hãy nhập tiêu đề.",
+  "entities automations do values formula": "Hãy nhập công thức.",
+  "entities automations do values copy": "Hãy chọn trường để lấy giá trị.",
+  "entities automations on states": "Hãy chọn ít nhất một trạng thái.",
+  "entities workflow states title": NAMELESS,
+  "entities workflow actions title": "Hãy nhập chữ trên nút.",
+  "entities workflow actions from": "Hãy chọn ít nhất một trạng thái.",
+  "entities workflow actions by roles": "Hãy chọn vai trò được bấm.",
+  "entities workflow actions when field": CHOOSE,
+  "entities workflow states deadline after": "Hãy nhập một số từ 1 đến 1.000.",
+  "entities workflow states deadline remind": "Hãy nhập một số từ 1 đến 1.000.",
   "roles": "Ứng dụng cần ít nhất một vai trò.",
   "roles description": "Hãy nhập tên vai trò.",
   "title": "Hãy nhập tên ứng dụng.",
@@ -33,8 +50,25 @@ export function said({ path, message }) {
   return reworded ?? (blank ? "Hãy nhập công thức." : (SAID[path.filter((part) => typeof part === "string").join(" ")] ?? message));
 }
 
+function flowPlace(path, manifest, text) {
+  const [, index, , kind, position] = path;
+  const { title, workflow } = manifest.entities[index];
+  const item = position === undefined ? null : workflow[kind][position];
+  const named = kind === "states" ? "trạng thái" : "hành động";
+  const where = item ? `, ${named} ${item.title || position + 1}` : "";
+  return { tab: "quy-trinh", entity: index, field: null, rule: null, step: item && { part: kind, index: position }, where: `Quy trình của ${title || index + 1}${where}`, text };
+}
+
 export function placeOf(problem, manifest) {
   const [area, index, part, position] = problem.path;
+  if (area === "entities" && part === "automations" && manifest.entities[index]?.automations) {
+    const { title, automations } = manifest.entities[index];
+    const named = position === undefined ? "" : `, ${automations[position].title || `việc ${position + 1}`}`;
+    return { tab: "tu-dong", entity: index, field: null, rule: null, step: position === undefined ? null : { part: "automations", index: position }, where: `Tự động hóa của ${title || index + 1}${named}`, text: said(problem) };
+  }
+  if (area === "entities" && part === "workflow" && manifest.entities[index]?.workflow) {
+    return flowPlace(problem.path, manifest, said(problem));
+  }
   if (area === "entities" && index !== undefined) {
     const entity = manifest.entities[index];
     const table = `Bảng ${entity?.title || index + 1}`;

@@ -88,6 +88,129 @@
       "title": "AccessRule",
       "type": "object"
     },
+    "Action": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Tên của hành động. Ví dụ: gui.",
+          "maxLength": 26,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        },
+        "title": {
+          "description": "Chữ trên nút. Ví dụ: Gửi duyệt.",
+          "maxLength": 100,
+          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+          "type": "string"
+        },
+        "from": {
+          "description": "Các trạng thái có nút này.",
+          "items": {
+            "maxLength": 26,
+            "pattern": "^[a-z_][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+        },
+        "to": {
+          "description": "Trạng thái của dòng sau khi bấm.",
+          "maxLength": 26,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        },
+        "by": {
+          "description": "Những người được bấm. Bỏ trống thì chỉ hệ thống thực hiện, dùng cho hành động khi quá hạn. Người có quyền bấm cũng xem được dòng.",
+          "items": {
+            "$ref": "#/$defs/Doer"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "owner_too": {
+          "default": false,
+          "description": "Người tạo dòng cũng bấm được khi đạt mục roles hoặc person của by. Mặc định là không, để không ai tự duyệt dòng của mình.",
+          "type": "boolean"
+        },
+        "when": {
+          "description": "Nút chỉ dùng được khi dòng đạt mọi điều kiện này.",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "fields": {
+          "description": "Các trường phải điền khi bấm. Ví dụ: ly_do_tu_choi.",
+          "items": {
+            "maxLength": 26,
+            "pattern": "^[a-z_][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "note": {
+          "default": "optional",
+          "description": "Ý kiến của người bấm, lưu trong quá trình xử lý: none là không hỏi, optional là không bắt buộc, required là bắt buộc.",
+          "enum": [
+            "none",
+            "optional",
+            "required"
+          ],
+          "type": "string"
+        },
+        "votes": {
+          "anyOf": [
+            {
+              "const": "all",
+              "type": "string"
+            },
+            {
+              "maximum": 20,
+              "minimum": 2,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Số người phải cùng bấm thì dòng mới chuyển trạng thái. Giá trị all là mọi người trong by. Mặc định là một người."
+        },
+        "side": {
+          "default": false,
+          "description": "Hành động phụ như Thu hồi hoặc Hủy. Dòng không được tính là đang chờ người có nút này.",
+          "type": "boolean"
+        },
+        "style": {
+          "anyOf": [
+            {
+              "enum": [
+                "primary",
+                "secondary",
+                "danger"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Kiểu nút: primary, secondary hoặc danger. Mặc định là primary, hành động phụ là secondary."
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "from",
+        "to"
+      ],
+      "title": "Action",
+      "type": "object"
+    },
     "ArchiveTable": {
       "additionalProperties": false,
       "properties": {
@@ -142,6 +265,52 @@
         "keep_days"
       ],
       "title": "ArchiveTable",
+      "type": "object"
+    },
+    "Automation": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Tên của việc tự động. Ví dụ: bao_quan_ly.",
+          "maxLength": 26,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        },
+        "title": {
+          "description": "Tên hiện trên console. Ví dụ: Báo quản lý khi thiết bị hỏng.",
+          "maxLength": 100,
+          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+          "type": "string"
+        },
+        "on": {
+          "$ref": "#/$defs/Moment",
+          "description": "Lúc chạy."
+        },
+        "when": {
+          "description": "Chỉ chạy với dòng đạt mọi điều kiện này.",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "do": {
+          "description": "Các việc cần làm.",
+          "items": {
+            "$ref": "#/$defs/Doing"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "on",
+        "do"
+      ],
+      "title": "Automation",
       "type": "object"
     },
     "Choice": {
@@ -256,6 +425,234 @@
       "title": "Condition",
       "type": "object"
     },
+    "Deadline": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Số giờ, ngày hoặc ngày làm việc kể từ lúc dòng tới trạng thái này."
+        },
+        "unit": {
+          "default": "workdays",
+          "description": "Đơn vị của after: hours là giờ, days là ngày, workdays là ngày làm việc. Ngày nghỉ do quản trị viên nhập ở trang Hệ thống của console.",
+          "enum": [
+            "hours",
+            "days",
+            "workdays"
+          ],
+          "type": "string"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trường kiểu date hoặc datetime chứa hạn xử lý, dùng thay cho after. Hạn theo ngày tính tới hết ngày đó."
+        },
+        "remind": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nhắc người xử lý trước hạn bao nhiêu giờ."
+        },
+        "then": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hành động mà hệ thống tự thực hiện khi quá hạn. Ví dụ: tu_dong_y."
+        }
+      },
+      "title": "Deadline",
+      "type": "object"
+    },
+    "Doer": {
+      "additionalProperties": false,
+      "properties": {
+        "own": {
+          "default": false,
+          "description": "Người tạo dòng.",
+          "type": "boolean"
+        },
+        "roles": {
+          "description": "Người có một trong các role.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "unit": {
+          "default": false,
+          "description": "Chỉ người có role và cùng đơn vị với người tạo dòng.",
+          "type": "boolean"
+        },
+        "person": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Người ghi ở trường person này của dòng. Ví dụ: nguoi_duyet."
+        }
+      },
+      "title": "Doer",
+      "type": "object"
+    },
+    "Doing": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "description": "Việc cần làm: notify là gửi thông báo, set là đổi giá trị trường, add là thêm dòng vào một bảng, act là thực hiện một hành động của quy trình.",
+          "enum": [
+            "notify",
+            "set",
+            "add",
+            "act"
+          ],
+          "type": "string"
+        },
+        "to": {
+          "description": "Với notify: những người nhận.",
+          "items": {
+            "$ref": "#/$defs/Receiver"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với notify: tiêu đề. Tên trường trong ngoặc nhọn được thay bằng giá trị của dòng. Ví dụ: Thiết bị {ten} đang hỏng."
+        },
+        "body": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với notify: nội dung, viết như title."
+        },
+        "email": {
+          "default": false,
+          "description": "Với notify: gửi cả qua email của người nhận.",
+          "type": "boolean"
+        },
+        "group": {
+          "default": false,
+          "description": "Với notify: gửi cả vào nhóm Telegram đã cấu hình cho hệ thống.",
+          "type": "boolean"
+        },
+        "link": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với set: đổi dòng đang liên kết ở trường reference này."
+        },
+        "table": {
+          "anyOf": [
+            {
+              "maxLength": 28,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với add: tên thực thể nhận dòng mới."
+        },
+        "values": {
+          "description": "Với set và add: giá trị các trường.",
+          "items": {
+            "$ref": "#/$defs/Given"
+          },
+          "maxItems": 30,
+          "type": "array"
+        },
+        "action": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với act: tên hành động của quy trình."
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Doing",
+      "type": "object"
+    },
     "Entity": {
       "additionalProperties": false,
       "properties": {
@@ -283,7 +680,7 @@
             }
           ],
           "default": null,
-          "description": "Trường kiểu text hoặc long_text dùng làm tên của mỗi dòng. Mặc định là trường text đầu tiên, sau đó tới long_text."
+          "description": "Trường kiểu text, code hoặc long_text dùng làm tên của mỗi dòng. Mặc định là trường text đầu tiên không có format, sau đó tới code và long_text."
         },
         "fields": {
           "description": "Các trường của thực thể.",
@@ -322,6 +719,31 @@
           },
           "maxItems": 20,
           "type": "array"
+        },
+        "workflow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Workflow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Quy trình của mỗi dòng: các trạng thái, các hành động và người được thực hiện. Lõi thêm trường state là trạng thái, state_at là lúc tới trạng thái và due_at là hạn xử lý. Điều kiện và công thức dùng được trường state."
+        },
+        "automations": {
+          "description": "Các việc hệ thống tự làm khi dòng thay đổi, tới một ngày hoặc theo lịch.",
+          "items": {
+            "$ref": "#/$defs/Automation"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "comments": {
+          "default": false,
+          "description": "Trang của mỗi dòng có phần trao đổi. Ai xem được dòng thì viết được, nhắc tên người khác và đính kèm file.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -408,7 +830,7 @@
         },
         "type": {
           "default": "text",
-          "description": "Kiểu của trường: text là một dòng chữ, long_text là đoạn văn bản, integer là số nguyên, number là số, boolean là có hoặc không, date là ngày, datetime là ngày và giờ, time là giờ trong ngày, choice là một trong các lựa chọn, multi_choice là một hoặc nhiều lựa chọn, reference là một dòng của thực thể khác, person là một người dùng của ứng dụng, file là file đính kèm, code là mã tự tăng, formula là kết quả của công thức, rollup là số liệu tính từ các dòng của thực thể khác.",
+          "description": "Kiểu của trường: text là một dòng chữ, long_text là đoạn văn bản, integer là số nguyên, number là số, boolean là có hoặc không, date là ngày, datetime là ngày và giờ, time là giờ trong ngày, choice là một trong các lựa chọn, multi_choice là một hoặc nhiều lựa chọn, reference là một dòng của thực thể khác, person là một hoặc nhiều người dùng của ứng dụng, file là file đính kèm, code là mã tự tăng, formula là kết quả của công thức, rollup là số liệu tính từ các dòng của thực thể khác.",
           "enum": [
             "text",
             "long_text",
@@ -609,7 +1031,7 @@
         },
         "many": {
           "default": false,
-          "description": "Kiểu file nhận nhiều file, tối đa 20 file.",
+          "description": "Kiểu file nhận nhiều file, tối đa 20 file. Kiểu person chọn được nhiều người, tối đa 50 người.",
           "type": "boolean"
         },
         "editors": {
@@ -634,6 +1056,20 @@
           ],
           "default": null,
           "description": "Mẫu của kiểu code. Phần {number:4} là số thứ tự có 4 chữ số, {year} là năm và {month} là tháng tạo dòng. Có năm hoặc tháng thì số thứ tự đếm lại từ 1 ở mỗi năm hoặc mỗi tháng. Ví dụ: DN-{year}-{number:4}."
+        },
+        "at": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trạng thái của workflow mà khi tới, kiểu code mới được cấp mã. Mặc định là cấp mã khi thêm dòng. Ví dụ: da_ky."
         },
         "formula": {
           "anyOf": [
@@ -844,6 +1280,82 @@
       "title": "ExternalService",
       "type": "object"
     },
+    "Given": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "description": "Trường nhận giá trị.",
+          "maxLength": 26,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "maxLength": 5000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Giá trị cố định. Với date, today là hôm nay. Với datetime, now là lúc chạy. Với person, me là người đang thao tác."
+        },
+        "copy": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "pattern": "^[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Lấy giá trị của trường này ở dòng đang chạy. Ví dụ: nguoi_muon."
+        },
+        "formula": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Công thức tính từ dòng đang chạy. Ví dụ: so_luong * 2."
+        },
+        "row": {
+          "default": false,
+          "description": "Liên kết về chính dòng đang chạy.",
+          "type": "boolean"
+        },
+        "clear": {
+          "default": false,
+          "description": "Để trống trường này.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "title": "Given",
+      "type": "object"
+    },
     "Match": {
       "additionalProperties": false,
       "properties": {
@@ -865,6 +1377,111 @@
         "to"
       ],
       "title": "Match",
+      "type": "object"
+    },
+    "Moment": {
+      "additionalProperties": false,
+      "properties": {
+        "event": {
+          "description": "Lúc chạy: create là khi thêm dòng, change là khi một trường đổi, state là khi dòng tới một trạng thái, late là khi quá hạn xử lý, day là trước hoặc sau một ngày ghi ở dòng, schedule là theo lịch.",
+          "enum": [
+            "create",
+            "change",
+            "state",
+            "late",
+            "day",
+            "schedule"
+          ],
+          "type": "string"
+        },
+        "fields": {
+          "description": "Với change: chạy khi một trong các trường này đổi. Bỏ trống là mọi trường.",
+          "items": {
+            "maxLength": 26,
+            "pattern": "^[a-z_][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "states": {
+          "description": "Với state và late: các trạng thái.",
+          "items": {
+            "maxLength": 26,
+            "pattern": "^[a-z_][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với day: trường ngày hoặc ngày giờ. Ví dụ: han_tra."
+        },
+        "days": {
+          "default": 0,
+          "description": "Với day: số ngày tính từ ngày đó, số âm là trước. Ví dụ: -1.",
+          "maximum": 365,
+          "minimum": -365,
+          "type": "integer"
+        },
+        "at": {
+          "default": "08:00",
+          "description": "Với day và schedule: giờ chạy, ví dụ 08:00.",
+          "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+          "type": "string"
+        },
+        "every": {
+          "anyOf": [
+            {
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với schedule: chạy mỗi ngày (day), mỗi tuần (week) hoặc mỗi tháng (month)."
+        },
+        "on_day": {
+          "anyOf": [
+            {
+              "maximum": 31,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với schedule mỗi tuần: 1 là thứ Hai, 7 là Chủ nhật. Mỗi tháng: ngày trong tháng, 31 là ngày cuối tháng."
+        },
+        "once": {
+          "default": false,
+          "description": "Với schedule: chạy một lần, không theo từng dòng. Mặc định là chạy cho mỗi dòng đạt điều kiện.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "event"
+      ],
+      "title": "Moment",
       "type": "object"
     },
     "NotNullRule": {
@@ -938,6 +1555,60 @@
         "column"
       ],
       "title": "RangeRule",
+      "type": "object"
+    },
+    "Receiver": {
+      "additionalProperties": false,
+      "properties": {
+        "own": {
+          "default": false,
+          "description": "Người tạo dòng.",
+          "type": "boolean"
+        },
+        "roles": {
+          "description": "Người có một trong các role.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "unit": {
+          "default": false,
+          "description": "Chỉ người có role và cùng đơn vị với người tạo dòng.",
+          "type": "boolean"
+        },
+        "person": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Người ghi ở trường person này."
+        },
+        "email": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Địa chỉ email ghi ở trường text này, chỉ nhận qua email."
+        }
+      },
+      "title": "Receiver",
       "type": "object"
     },
     "Role": {
@@ -1140,6 +1811,73 @@
       "title": "Snapshot",
       "type": "object"
     },
+    "State": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Giá trị được lưu. Ví dụ: cho_duyet.",
+          "maxLength": 26,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        },
+        "title": {
+          "description": "Tên hiện trên màn hình. Ví dụ: Chờ duyệt.",
+          "maxLength": 100,
+          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+          "type": "string"
+        },
+        "color": {
+          "default": "gray",
+          "description": "Màu của nhãn trên màn hình: gray, blue, green, gold hoặc red.",
+          "enum": [
+            "gray",
+            "blue",
+            "green",
+            "gold",
+            "red"
+          ],
+          "type": "string"
+        },
+        "editable": {
+          "default": false,
+          "description": "Người có quyền sửa, xóa vẫn sửa, xóa được dòng ở trạng thái này. Mặc định là không.",
+          "type": "boolean"
+        },
+        "handover": {
+          "default": false,
+          "description": "Người đang phải xử lý được chuyển dòng cho người khác xử lý thay.",
+          "type": "boolean"
+        },
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Deadline"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hạn xử lý ở trạng thái này."
+        },
+        "replaces": {
+          "description": "Các trạng thái cũ đã bỏ. Khi cài đặt, các dòng đang ở trạng thái cũ được chuyển sang trạng thái này.",
+          "items": {
+            "maxLength": 26,
+            "pattern": "^[a-z_][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "title"
+      ],
+      "title": "State",
+      "type": "object"
+    },
     "UniqueRule": {
       "additionalProperties": false,
       "properties": {
@@ -1165,6 +1903,49 @@
         "columns"
       ],
       "title": "UniqueRule",
+      "type": "object"
+    },
+    "Workflow": {
+      "additionalProperties": false,
+      "properties": {
+        "states": {
+          "description": "Các trạng thái. Dòng mới ở trạng thái đầu tiên của danh sách.",
+          "items": {
+            "$ref": "#/$defs/State"
+          },
+          "maxItems": 20,
+          "minItems": 2,
+          "type": "array"
+        },
+        "actions": {
+          "description": "Các hành động chuyển trạng thái.",
+          "items": {
+            "$ref": "#/$defs/Action"
+          },
+          "maxItems": 40,
+          "minItems": 1,
+          "type": "array"
+        },
+        "existing": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trạng thái của các dòng đã có trước khi bảng có quy trình. Mặc định là trạng thái đầu tiên."
+        }
+      },
+      "required": [
+        "states",
+        "actions"
+      ],
+      "title": "Workflow",
       "type": "object"
     }
   },

@@ -8,8 +8,8 @@ export function readFrom(other) {
   source = other;
 }
 
-export function listRows(model, entity, { words = [], filters = [], sort = null, page = 1, size = PAGE_SIZE }, signal) {
-  return source.listRows(model, entity, { words, filters, sort, page, size }, signal);
+export function listRows(model, entity, { words = [], filters = [], sort = null, page = 1, size = PAGE_SIZE, waiting = false, watched = false }, signal) {
+  return source.listRows(model, entity, { words, filters, sort, page, size, waiting, watched }, signal);
 }
 
 export const rowOf = (model, entity, id, signal) => source.rowOf(model, entity, id, signal);
@@ -17,6 +17,20 @@ export const linesOf = (model, entity, id, signal) => source.linesOf(model, enti
 export const options = (entity, typed, columns, signal) => source.options(entity, typed, columns, signal);
 export const people = (entity, field, typed, signal, most = 20) => source.people(entity, field, typed, signal, most);
 export const historyOf = (entity, id, signal) => source.historyOf(entity, id, signal);
+export const turnsOf = (entity, id, signal) => source.turnsOf(entity, id, signal);
+export const stepsOf = (entity, id, signal) => source.stepsOf(entity, id, signal);
+export const act = (entity, row, action, answer) => source.act(entity, row, action, answer);
+export const pass = (entity, row, person, note) => source.pass(entity, row, person, note);
+export const colleagues = (typed, signal) => source.colleagues(typed, signal);
+export const commentsOf = (entity, id, signal) => source.commentsOf(entity, id, signal);
+export const addComment = (entity, id, comment) => source.addComment(entity, id, comment);
+export const dropComment = (entity, comment) => source.dropComment(entity, comment);
+export const delegationsOf = (signal) => source.delegationsOf(signal);
+export const addDelegation = (wanted) => source.addDelegation(wanted);
+export const endDelegation = (id) => source.endDelegation(id);
+export const noticesOf = (limit) => source.noticesOf(limit);
+export const readNotice = (notice) => source.readNotice(notice);
+export const readAll = () => source.readAll();
 export const uploadFile = (file) => source.uploadFile(file);
 export const fileUrl = (file) => source.fileUrl(file);
 export const addRows = (entity, rows) => source.addRows(entity, rows);

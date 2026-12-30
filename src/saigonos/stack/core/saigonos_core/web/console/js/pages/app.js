@@ -6,8 +6,10 @@ import { notice } from "../../../shared/js/components/notice.js";
 import { facts, list, panel, tag } from "../../../shared/js/components/panel.js";
 import { row, table } from "../../../shared/js/components/table.js";
 import { api } from "../../../shared/js/services/api.js";
+import { automationsPanel } from "../components/automations.js";
 import { membersPanel } from "../components/members.js";
 import { versionsPanel } from "../components/versions.js";
+import { listAutomations } from "../services/automations.js";
 import { exportApp, listVersions, startDraft } from "../services/drafts.js";
 import { request } from "../services/jobs.js";
 import { moment } from "../../../shared/js/utils/format.js";
@@ -28,7 +30,7 @@ function servicesTable(app) {
 }
 
 export async function appPage({ params: [name], signal, go }) {
-  const [apps, versions] = await Promise.all([api("apps", { signal }), listVersions(name, signal)]);
+  const [apps, versions, automated] = await Promise.all([api("apps", { signal }), listVersions(name, signal), listAutomations(name, signal)]);
   const app = apps.find((item) => item.name === name);
   if (!app) {
     throw new Error(`Không tìm thấy ứng dụng ${name}.`);
@@ -82,6 +84,7 @@ export async function appPage({ params: [name], signal, go }) {
         ]),
       ),
       membersPanel(app, signal),
+      app.installed && automated.automations.length > 0 ? automationsPanel(app, automated) : null,
       app.services.length > 0 ? panel("Service bên ngoài", servicesTable(app), { flush: true }) : null,
       versionsPanel(app, versions, { go, fail }),
     ],

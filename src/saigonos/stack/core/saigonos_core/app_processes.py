@@ -8,8 +8,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
 
-from saigonos_core.app_database import ApplyError
+from saigonos_core.app_database import ApplyError, schema_of
 from saigonos_core.bpmn import bpmn_files
+from saigonos_core.flow_bpmn import bpmn_of
 from saigonos_core.manifest import Manifest
 from saigonos_core.operaton import USER, message_of
 
@@ -17,6 +18,8 @@ TIMEOUT = 30
 DELETE_TIMEOUT = 300
 SOURCE = "app:{name}"
 DEPLOYED = "Đã triển khai file {file}: quy trình {key}, phiên bản {version}."
+FLOW_FILE = "flow-{entity}.bpmn"
+FLOW_DEPLOYED = "Đã triển khai quy trình của bảng {title} lên Operaton, phiên bản {version}."
 SUSPENDED = "Đã tạm dừng quy trình {key} trên Operaton."
 ACTIVATED = "Đã chạy lại quy trình {key} trên Operaton."
 DELETING = (
@@ -105,18 +108,18 @@ def multipart(fields: dict[str, str], name: str, content: bytes) -> tuple[bytes,
     return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
 
-def deploy(operaton: Operaton, app: str, file: Path) -> list[dict[str, Any]]:
+def deploy(operaton: Operaton, app: str, name: str, content: bytes) -> list[dict[str, Any]]:
     fields = {
-        "deployment-name": file.name,
+        "deployment-name": name,
         "deployment-source": SOURCE.format(name=app),
         "tenant-id": app,
         "enable-duplicate-filtering": "true",
         "deploy-changed-only": "true",
     }
-    body, content_type = multipart(fields, file.name, file.read_bytes())
+    body, content_type = multipart(fields, name, content)
     status, data = operaton.call("POST", "/deployment/create", body, content_type)
     if status != 200:
-        raise failure(f"Operaton không triển khai được file {file.name}", data)
+        raise failure(f"Operaton không triển khai được file {name}", data)
     deployed = data.get("deployedProcessDefinitions") if isinstance(data, dict) else None
     if not isinstance(deployed, dict):
         return []
@@ -130,10 +133,22 @@ def apply_processes(
         return False
     changed = False
     for file in bpmn_files(folder / manifest.processes):
-        for definition in deploy(operaton, manifest.name, file):
+        for definition in deploy(operaton, manifest.name, file.name, file.read_bytes()):
             key, version = definition["key"], definition["version"]
             say(DEPLOYED.format(file=file.name, key=key, version=version))
             changed = True
+    return changed
+
+
+def apply_flows(operaton: Operaton, manifest: Manifest, say: Callable[[str], None]) -> bool:
+    changed = False
+    for entity in manifest.entities:
+        if entity.workflow is not None:
+            content = bpmn_of(schema_of(manifest.name), manifest.title, entity).encode()
+            name = FLOW_FILE.format(entity=entity.name)
+            for definition in deploy(operaton, manifest.name, name, content):
+                say(FLOW_DEPLOYED.format(title=entity.title, version=definition["version"]))
+                changed = True
     return changed
 
 

@@ -5,10 +5,10 @@ import { panel } from "../../../shared/js/components/panel.js";
 import { notice } from "../../../shared/js/components/notice.js";
 import { ApiError } from "../../../shared/js/services/api.js";
 import { saveSheet } from "../../../shared/js/sheets/files.js";
+import { inner } from "../../../shared/js/utils/names.js";
 import { columnsOf, rowTable } from "../components/rowtable.js";
 import { listRows, PAGE_SIZE, rowOf } from "../services/rows.js";
 import { exportedRows } from "../services/sheets.js";
-import { inner } from "../utils/model.js";
 
 const CHOICE_FILTERS = 3;
 const FILTERED = new Set(["choice", "multi_choice", "boolean"]);
@@ -87,7 +87,7 @@ export async function rowsPage({ model, entity, query, signal, go }) {
   const { rows, total } = found;
   const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const name = inner(entity.title);
-  const choices = entity.fields.filter((field) => FILTERED.has(field.type)).slice(0, CHOICE_FILTERS);
+  const choices = [entity.flow?.field, ...entity.fields].filter((field) => field && FILTERED.has(field.type)).slice(0, CHOICE_FILTERS);
   const references = asked.filters.filter(([field]) => entity.field(field).entity);
 
   const input = h("input", { type: "search", name: "tim", value: asked.search, placeholder: "Tìm kiếm", "aria-label": `Tìm ${name}` });

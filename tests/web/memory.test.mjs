@@ -5,7 +5,7 @@ import { WEB } from "./env.mjs";
 
 const { memorySource } = await import(`${WEB}model/js/services/memory.js`);
 const { Model } = await import(`${WEB}model/js/utils/model.js`);
-const { explained } = await import(`${WEB}model/js/utils/errors.js`);
+const { explained } = await import(`${WEB}shared/js/utils/errors.js`);
 
 const ALL = ["create", "delete", "read", "update"];
 const DATA = {
@@ -36,7 +36,7 @@ const DATA = {
   ],
 };
 for (const entity of DATA.entities) {
-  Object.assign(entity, { parts: [], part_of: null, linked: {}, rules: [] });
+  Object.assign(entity, { parts: [], part_of: null, linked: {}, rules: [], automations: [] });
   entity.fields.forEach((field) => Object.assign(field, { show_when: [], editors: [] }));
 }
 const ASKED = { words: [], filters: [], sort: null, page: 1, size: 20 };

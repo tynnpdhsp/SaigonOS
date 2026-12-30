@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { formatProblem, tooManyDecimals } from "../../../shared/js/utils/formats.js";
-import { inner } from "./model.js";
+import { formatProblem, tooManyDecimals } from "./formats.js";
+import { inner } from "./names.js";
 
 const RULE = /constraint "([^"]+)"/;
 const COLUMN = /column "([^"]+)"/;
@@ -17,6 +17,7 @@ const MESSAGES = {
 const NEEDED = "Hãy nhập giá trị.";
 const NOT_ALLOWED = "Tài khoản không có quyền thực hiện việc này.";
 const OWN_WORDS = "Vai trò của bạn";
+const SAID = /^PT4\d\d$/;
 const IN_USE = "Dữ liệu này đang được dùng ở nơi khác nên chưa xóa được.";
 const BROKEN = new Set(["23505", "23514", "23P01"]);
 
@@ -50,12 +51,15 @@ function placed(rule, entity) {
 
 function missing(message, model, entity) {
   const owner = model.entities.find((item) => message.includes(`relation "${item.name}"`)) ?? entity;
-  const field = owner.field(COLUMN.exec(message)?.[1]);
+  const field = owner?.field(COLUMN.exec(message)?.[1]);
   return field ? placed({ entity: owner, field, text: NEEDED }, entity) : { field: null, text: message };
 }
 
 export function explained(error, model, entity) {
   const { code, message = "" } = error.data ?? {};
+  if (SAID.test(code)) {
+    return { field: null, text: message };
+  }
   if (code === "42501") {
     return { field: null, text: message.startsWith(OWN_WORDS) ? message : NOT_ALLOWED };
   }

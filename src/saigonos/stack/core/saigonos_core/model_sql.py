@@ -34,7 +34,9 @@ from saigonos_core.model_columns import (
     unique_index,
 )
 from saigonos_core.model_programs import RECALCULATING, Program, Programs, removal
+from saigonos_core.model_workflow import FlowPrograms, within
 from saigonos_core.modeling import Key, Model
+from saigonos_core.workflows import DUE_AT, FLOW_COLUMNS, STATE, STATE_AT, Workflow
 
 WIDER = {("text", "long_text"), ("integer", "number")}
 RIGHTS = ("read", "create", "update", "delete")
@@ -47,6 +49,9 @@ TARGET_FIXED = (
     "Trường {field} của bảng {table} đang trỏ tới bảng {old}, không đổi được sang {new}. "
     "Hãy thêm một trường mới."
 )
+PEOPLE_FIXED = (
+    "Trường {field} của bảng {table} đang chọn nhiều người nên không đổi lại được thành một người."
+)
 PART_FIXED = "Bảng {table} đã được cài đặt nên không đổi được bảng cha. Hãy thêm một bảng mới."
 TABLE_ADDED = "Thêm bảng {table} có {count} trường."
 PART_ADDED = "Thêm bảng con {table} của bảng {parent}, có {count} trường."
@@ -58,6 +63,13 @@ FIELD_DROPPED = "Bỏ trường {field} khỏi bảng {table}."
 FIELD_SHOWN = "Dùng lại trường {field} của bảng {table} cùng dữ liệu cũ."
 FIELD_CHANGED = "Đổi quy tắc của trường {field} trong bảng {table}."
 FORMULA_CHANGED = "Đổi cách tính trường {field} của bảng {table}."
+AUTOMATIONS_SET = "Đặt {count} việc tự động cho bảng {table}."
+AUTOMATIONS_GONE = "Bỏ mọi việc tự động của bảng {table}."
+COMMENTS_ON = "Mở phần trao đổi ở mỗi dòng của bảng {table}."
+COMMENTS_OFF = "Tắt phần trao đổi của bảng {table}, các trao đổi đã viết được giữ lại."
+FLOW_ADDED = "Thêm quy trình {count} trạng thái cho bảng {table}."
+FLOW_CHANGED = "Đổi quy trình của bảng {table}."
+FLOW_DROPPED = "Bỏ quy trình của bảng {table}, trạng thái của các dòng được giữ lại."
 LOOK_CHANGED = "Đổi cách hiển thị của bảng {table}."
 RULES_CHANGED = "Đổi quy tắc của bảng {table}."
 ACCESS_CHANGED = "Đổi quyền của bảng {table}."
@@ -78,6 +90,9 @@ CHOICE_IN_USE = (
     "Trường {field} của bảng {table} có {count} dòng đang chọn giá trị đã bỏ. "
     "Hãy chọn giá trị thay thế."
 )
+STATE_IN_USE = "Bảng {table} có {count} dòng đang ở trạng thái đã bỏ. Hãy chọn trạng thái thay thế."
+STATE_GIVEN = "Đặt trạng thái {state} cho {count} dòng đang có của bảng {table}."
+STATE_MOVED = "Chuyển {count} dòng của bảng {table} sang trạng thái {state}."
 REPEATED = (
     "Trường {field} của bảng {table} có {count} dòng trùng giá trị với nhau. "
     "Hãy sửa các dòng này trước."
@@ -98,6 +113,7 @@ class Stored(BaseModel):
     hidden_fields: list[EntityField] = []
     programs: dict[str, str] = {}
     computed: dict[str, str] = {}
+    kept_states: bool = False
 
 
 class Count(NamedTuple):
@@ -125,14 +141,32 @@ def mark(*parts: str) -> str:
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
 
 
-def scope(rule: EntityAccess, row: str) -> str | None:
+def scope(entity: Entity, rule: EntityAccess, row: str) -> str | None:
     if rule.own:
         return f"{row}owner = (SELECT core.uid())"
     if rule.unit:
         return f"{row}{UNIT} = (SELECT core.unit())"
     if rule.person is not None:
-        return f"{row}{quoted(rule.person)} = (SELECT core.uid())"
+        field, column = entity.field(rule.person), f"{row}{quoted(rule.person)}"
+        many = field is not None and field.many
+        return (
+            f"(SELECT core.uid()) = ANY ({column})" if many else f"{column} = (SELECT core.uid())"
+        )
     return None
+
+
+def state_rule(entity: Entity, flow: Workflow) -> str:
+    known = ", ".join(quote(state.name) for state in flow.states)
+    name = quoted(f"{entity.name}_state_known")
+    return f"CONSTRAINT {name} CHECK ({STATE} IN ({known}))"
+
+
+def flow_columns(flow: Workflow) -> list[str]:
+    return [
+        f"{STATE} text NOT NULL DEFAULT {quote(flow.first.name)}",
+        f"{STATE_AT} timestamptz NOT NULL DEFAULT clock_timestamp()",
+        f"{DUE_AT} timestamptz",
+    ]
 
 
 def condition(entity: Entity, right: str, row: str = "") -> str | None:
@@ -143,9 +177,20 @@ def condition(entity: Entity, right: str, row: str = "") -> str | None:
         roles = " OR ".join(f"(SELECT core.has_role({quote(role)}))" for role in rule.roles)
         if len(rule.roles) > 1:
             roles = f"({roles})"
-        limit = scope(rule, row)
+        limit = scope(entity, rule, row)
         found.append(f"({roles} AND {limit})" if limit else roles)
-    return " OR ".join(found) or None
+    allowed = " OR ".join(found)
+    if allowed and entity.workflow is not None and right in ("update", "delete"):
+        open_states = [state.name for state in entity.workflow.states if state.editable]
+        if not open_states:
+            return None
+        table = row.removesuffix(".") or quoted(entity.name)
+        allowed = f"{within(open_states, table)} AND ({allowed})"
+    return allowed or None
+
+
+def reached(field: EntityField) -> str:
+    return "" if field.at is None else f"AND {STATE} = {quote(field.at)} "
 
 
 def revoked(table: str, user: str) -> list[str]:
@@ -171,6 +216,7 @@ class Builder:
         self.added: set[Key] = set()
         self.moved: set[Key] = set()
         self.fresh_rules: list[tuple[Entity, EntityRule]] = []
+        self.unguarded: set[str] = set()
 
     def create(self, entity: Entity) -> Stored:
         table = quoted(entity.name)
@@ -187,6 +233,8 @@ class Builder:
             "updated_at timestamptz NOT NULL DEFAULT now()",
             search_column(entity),
         ]
+        if entity.workflow is not None:
+            parts += [*flow_columns(entity.workflow), state_rule(entity, entity.workflow)]
         parts += [
             f"CONSTRAINT {rule_of(entity, field, kind)} CHECK ({rule})"
             for field in entity.fields
@@ -201,6 +249,8 @@ class Builder:
             f"CREATE TRIGGER touch BEFORE UPDATE ON {table} "
             "FOR EACH ROW EXECUTE FUNCTION core.touch_row()",
         ]
+        if entity.workflow is not None:
+            self.tables.append(self.state_index(entity))
         self.tables += [
             unique_index(entity, field)
             for field in entity.fields
@@ -220,8 +270,73 @@ class Builder:
         if parent is not None:
             text = PART_ADDED.replace("{parent}", parent.title)
         self.lines.append(text.format(table=called(entity), count=len(entity.fields)))
+        if entity.workflow is not None:
+            count = len(entity.workflow.states)
+            self.lines.append(FLOW_ADDED.format(table=entity.title, count=count))
+        if entity.automations:
+            count = len(entity.automations)
+            self.lines.append(AUTOMATIONS_SET.format(table=entity.title, count=count))
         computed = {field.name: self.made_of(entity, field) for field in self.computed(entity)}
         return Stored(entity=entity, programs=self.renew(entity, {}, []), computed=computed)
+
+    def state_index(self, entity: Entity) -> str:
+        return (
+            f"CREATE INDEX IF NOT EXISTS {quoted(f'{entity.name}_state')} "
+            f"ON {quoted(entity.name)} ({STATE})"
+        )
+
+    def states(self, stored: Stored, entity: Entity) -> None:
+        flow, before = entity.workflow, stored.entity.workflow
+        table, names = f"ALTER TABLE {quoted(entity.name)}", {"table": entity.title}
+        rule = quoted(f"{entity.name}_state_known")
+        if flow is None:
+            if before is not None:
+                self.columns.append(f"{table} DROP CONSTRAINT IF EXISTS {rule}")
+                self.lines.append(FLOW_DROPPED.format(**names))
+            return
+        if before == flow:
+            return
+        titles = {state.name: state.title for state in flow.states}
+        known = ", ".join(map(quote, titles))
+        self.moved.add((entity.name, STATE))
+        if before is None:
+            start = flow.existing or flow.first.name
+            self.columns += [
+                f"{table} ADD COLUMN IF NOT EXISTS {column}" for column in flow_columns(flow)
+            ]
+            self.columns.append(self.state_index(entity))
+            given = f"UPDATE {quoted(entity.name)} SET {STATE} = {quote(start)}"
+            if start != flow.first.name:
+                self.columns.append(f"{given} WHERE {STATE_AT} >= transaction_timestamp()")
+            self.columns.append(f"{given} WHERE {STATE} NOT IN ({known})")
+            self.lines.append(FLOW_ADDED.format(count=len(flow.states), **names))
+            text = STATE_GIVEN.format(state=titles[start], count="{count}", **names)
+            self.count(entity, f"{STATE} NOT IN ({known})" if stored.kept_states else "true", text)
+        else:
+            self.lines.append(FLOW_CHANGED.format(**names))
+        if before is None or {state.name for state in before.states} != set(titles):
+            self.columns.append(f"{table} DROP CONSTRAINT IF EXISTS {rule}")
+            gone: list[str] = []
+            for state in flow.states if before is not None else []:
+                if state.replaces:
+                    old_names = ", ".join(map(quote, state.replaces))
+                    where = f"{STATE} IN ({old_names})"
+                    self.columns.append(
+                        f"UPDATE {quoted(entity.name)} SET {STATE} = {quote(state.name)} "
+                        f"WHERE {where}"
+                    )
+                    text = STATE_MOVED.format(state=state.title, count="{count}", **names)
+                    self.count(entity, where, text)
+                    gone += state.replaces
+            if before is not None:
+                kept = ", ".join(map(quote, [*titles, *gone]))
+                text = STATE_IN_USE.format(count="{count}", **names)
+                self.count(entity, f"{STATE} NOT IN ({kept})", text, "problem")
+            self.columns.append(f"{table} ADD {state_rule(entity, flow)}")
+        if before is None or before.first.name != flow.first.name:
+            self.columns.append(
+                f"{table} ALTER COLUMN {STATE} SET DEFAULT {quote(flow.first.name)}"
+            )
 
     def computed(self, entity: Entity) -> Iterator[EntityField]:
         return (field for field in entity.fields if field.computed)
@@ -245,13 +360,20 @@ class Builder:
         ]
 
     def renew(
-        self, entity: Entity, old: dict[str, str], hidden: list[EntityField]
+        self,
+        entity: Entity,
+        old: dict[str, str],
+        hidden: list[EntityField],
+        kept_states: bool = False,
     ) -> dict[str, str]:
         wanted = self.programs.of(entity)
-        wanted["rights"] = Program(tuple(self.rights(entity, hidden)), late=True)
+        partly = bool(hidden) or kept_states
+        wanted["rights"] = Program(tuple(self.rights(entity, partly)), late=True)
         marks = {name: mark(*program.create) for name, program in wanted.items()} | {UNIT: "1"}
         if entity.name in self.known and UNIT not in old:
             self.keep_units(entity)
+        if entity.name in self.unguarded:
+            old = {name: value for name, value in old.items() if name != "rights"}
         for name in old:
             if name not in ("rights", UNIT) and marks.get(name) != old[name]:
                 self.dropped += removal(entity.name, name)
@@ -271,7 +393,11 @@ class Builder:
 
     def allowed(self, entity: Entity) -> dict[str, str | None]:
         if entity.part_of is None:
-            return {right: condition(entity, right) for right in RIGHTS}
+            allowed = {right: condition(entity, right) for right in RIGHTS}
+            if entity.workflow is not None:
+                seeing = FlowPrograms(self.programs, entity, entity.workflow).seeing()
+                allowed["read"] = " OR ".join(filter(None, (allowed["read"], seeing)))
+            return allowed
         parent = self.model.entities[entity.part_of]
         row = f"whole.id = {quoted(entity.name)}.{PARENT}"
         seen = f"EXISTS (SELECT FROM {quoted(parent.name)} AS whole WHERE {row}"
@@ -283,7 +409,7 @@ class Builder:
         reading = f"{seen})" if condition(parent, "read") else None
         return {"read": reading, "create": writing, "update": writing, "delete": writing}
 
-    def rights(self, entity: Entity, hidden: list[EntityField]) -> list[str]:
+    def rights(self, entity: Entity, partly: bool) -> list[str]:
         table = quoted(entity.name)
         own = [PARENT, POSITION] if entity.part_of is not None else []
         given = ", ".join(quoted(field.name) for field in entity.fields if not field.computed)
@@ -293,8 +419,10 @@ class Builder:
         for field in entity.fields:
             columns += [quoted(field.name)]
             columns += [name_column(field)] if field.type == "person" else []
+        if entity.workflow is not None:
+            columns += FLOW_COLUMNS
         granted = {
-            "read": f"SELECT ({', '.join(columns)})" if hidden else "SELECT",
+            "read": f"SELECT ({', '.join(columns)})" if partly else "SELECT",
             "create": f"INSERT ({inserted})",
             "update": f"UPDATE ({updated})",
             "delete": "DELETE",
@@ -387,7 +515,19 @@ class Builder:
             if kind in before
         ]
         kinds = [column_type(self.model, entity, field) for field in (old, new)]
-        if kinds[0] != kinds[1]:
+        if old.type == "person" and old.many and not new.many:
+            self.problems.append(PEOPLE_FIXED.format(**names))
+            return False
+        if old.type == "person" and new.many and not old.many:
+            self.unguarded.add(entity.name)
+            statements += [
+                *revoked(entity.name, self.user),
+                f"{column} DROP DEFAULT",
+                f"{column} TYPE {kinds[1]} "
+                f"USING CASE WHEN {cell} IS NOT NULL THEN ARRAY[{cell}] END",
+            ]
+            old = old.model_copy(update={"default": None})
+        elif kinds[0] != kinds[1]:
             statements.append(f"{column} TYPE {kinds[1]}")
         default = literal(new)
         if default != literal(old):
@@ -428,7 +568,7 @@ class Builder:
             where = f"EXISTS (SELECT FROM {table} AS other WHERE {twin})"
             self.count(entity, where, REPEATED.format(**names), "problem")
         self.columns += statements
-        logic = {"show_when", "required", "editors", "role"}
+        logic = {"show_when", "required", "editors", "role", "at"}
         return bool(statements) or old.model_dump(include=logic) != new.model_dump(include=logic)
 
     def compute(self, old: Stored, entity: Entity) -> dict[str, str]:
@@ -475,6 +615,7 @@ class Builder:
                 self.add(entity, field)
         for field in fields.values():
             self.drop(entity, field, hidden)
+        self.states(old, entity)
         if search_column(old.entity) != search_column(entity):
             table = f"ALTER TABLE {quoted(entity.name)}"
             self.columns += [
@@ -488,11 +629,21 @@ class Builder:
             self.lines.append(RULES_CHANGED.format(table=entity.title))
             fresh = [rule for rule in entity.rules if rule not in old.entity.rules]
             self.fresh_rules += [(entity, rule) for rule in fresh]
+        if old.entity.automations != entity.automations:
+            count = len(entity.automations)
+            text = AUTOMATIONS_SET if count else AUTOMATIONS_GONE
+            self.lines.append(text.format(table=entity.title, count=count))
+        if old.entity.comments != entity.comments:
+            text = COMMENTS_ON if entity.comments else COMMENTS_OFF
+            self.lines.append(text.format(table=entity.title))
         if old.entity.access != entity.access:
             self.lines.append(ACCESS_CHANGED.format(table=entity.title))
         kept = list(hidden.values())
-        programs = self.renew(entity, old.programs, kept)
-        return Stored(entity=entity, hidden_fields=kept, programs=programs, computed=computed)
+        dropped_flow = old.entity.workflow is not None or old.kept_states
+        stored = Stored(entity=entity, hidden_fields=kept, computed=computed)
+        stored.kept_states = dropped_flow and entity.workflow is None
+        stored.programs = self.renew(entity, old.programs, kept, stored.kept_states)
+        return stored
 
     def drop(self, entity: Entity, field: EntityField, hidden: dict[str, EntityField]) -> None:
         table, column = f"ALTER TABLE {quoted(entity.name)}", quoted(field.name)
@@ -562,6 +713,8 @@ class Builder:
             text = NUMBERED if field.type == "code" else RECALCULATED
             kept = field.type == "code" and (entity.name, field.name) not in self.added
             where = f"item.{quoted(field.name)} IS NULL" if kept else "true"
+            if field.at is not None:
+                where = f"item.{quoted(field.name)} IS NULL AND item.{STATE} = {quote(field.at)}"
             text = text.format(field=field.title, table=entity.title, count="{count}")
             self.count(entity, where, text)
         asked = ",".join(f"{entity.name}.{field.name}" for entity, field in order)
@@ -578,7 +731,7 @@ class Builder:
                 steps += [
                     "DO $fill$\nDECLARE\n    row bigint;\nBEGIN\n"
                     f"    FOR row IN SELECT id FROM {table} WHERE {quoted(field.name)} IS NULL "
-                    "ORDER BY id LOOP\n"
+                    f"{reached(field)}ORDER BY id LOOP\n"
                     f"        UPDATE {table} SET {quoted(field.name)} = NULL WHERE id = row;\n"
                     "    END LOOP;\nEND\n$fill$"
                     for field in fields

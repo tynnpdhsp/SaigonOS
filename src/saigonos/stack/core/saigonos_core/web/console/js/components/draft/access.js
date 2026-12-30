@@ -6,6 +6,7 @@ import { button } from "../../../../shared/js/components/link.js";
 import { live } from "../../../../shared/js/components/morph.js";
 import { notice } from "../../../../shared/js/components/notice.js";
 import { panel } from "../../../../shared/js/components/panel.js";
+import { inner } from "../../../../shared/js/utils/names.js";
 import { addRole, changedRights, describeRole, dropRole, giveRights, levelOf, LEVELS, rightsOf, scopesOf } from "../../model/manifest.js";
 import { said } from "../../model/problems.js";
 import { focusOn } from "./focus.js";
@@ -17,7 +18,6 @@ const SCOPED = [
   { right: "delete", title: "Xóa" },
 ];
 
-const inner = (title) => title.charAt(0).toLowerCase() + title.slice(1);
 
 function summary(entity, rights) {
   const rows = scopesOf(entity).map(({ scope, short }) => {

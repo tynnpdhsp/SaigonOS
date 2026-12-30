@@ -675,3 +675,15 @@ textarea.input {
     padding: 16px;
   }
 }
+
+.dialog form p {
+  margin: 0;
+}
+
+.dialog .field-wide {
+  margin-bottom: 14px;
+}
+
+.dialog-wide {
+  width: min(720px, calc(100vw - 24px));
+}

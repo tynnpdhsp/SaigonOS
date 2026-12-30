@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from app_api import AppApi, install, refusal
+from app_api import AppApi, install, named, refresh, refusal
 
 pytestmark = pytest.mark.integration
 
@@ -17,14 +17,6 @@ STAFF, HEAD, HR = (f"{APP}.{role}" for role in ("nhan-vien", "truong-phong", "nh
 TAKEN = "Bạn đã có đơn nghỉ trong khoảng ngày này."
 NO_DAYS = "Đơn này vượt quá số ngày phép còn lại trong năm."
 NOT_EDITOR = "Vai trò của bạn không được nhập hoặc sửa trường Đã duyệt."
-PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
-
-
-def named(stack, user, first, last):
-    found = json.loads(stack.admin("GET", f"/users/{user.id}").body)
-    reply = stack.admin("PUT", f"/users/{user.id}", found | {"firstName": first, "lastName": last})
-    assert reply.status == 204, reply.body
-    return user
 
 
 def group_with(stack, role):
@@ -35,16 +27,6 @@ def group_with(stack, role):
     found = json.loads(stack.admin("GET", f"/roles/{role}").body)
     stack.admin("POST", f"/groups/{group}/role-mappings/realm", [found])
     return json.loads(child.body)["id"]
-
-
-def refresh(stack):
-    before = stack.sql("SELECT people_at FROM core.installer_state")[0][0]
-    stack.sql("SELECT pg_notify('people', '')")
-    deadline = time.monotonic() + 30
-    while stack.sql("SELECT people_at FROM core.installer_state")[0][0] == before:
-        error = stack.sql("SELECT people_error FROM core.installer_state")
-        assert time.monotonic() < deadline, error
-        time.sleep(0.3)
 
 
 @pytest.fixture(scope="module")
@@ -180,59 +162,39 @@ def test_days_taken_follow_person_and_year(office):
     assert api.refused(office.hr, "POST", "phep_nam", twin)[0] == 409
 
 
-def core(stack, method, path, token, **options):
-    return stack.call(method, f"{stack.url}/core{path}", token=token, **options)
-
-
-def upload(stack, office, user, name="giay-kham.png"):
-    content = PNG + secrets.token_bytes(180)
-    fields = {"name": name, "type": "image/png", "size": len(content)}
-    token = office.api.token(user)
-    created = core(stack, "POST", "/files", token, body=fields)
-    assert created.status == 201, created.body
-    file = json.loads(created.body)
-    sent = stack.call("PUT", file["upload_url"], token=token, content=content)
-    assert sent.status == 200, sent.body
-    return file["id"]
-
-
-def link_of(stack, office, user, file):
-    return core(stack, "POST", f"/files/{file}/download-url", office.api.token(user))
-
-
-def wait_scanned(stack, office, user, file, timeout=90):
+def wait_scanned(office, user, file, timeout=90):
     deadline = time.monotonic() + timeout
-    while (reply := link_of(stack, office, user, file)).status == 409:
+    while (reply := office.api.link_of(user, file)).status == 409:
         assert time.monotonic() < deadline, reply.body
         time.sleep(0.5)
     return reply
 
 
 def test_file_follows_the_row_it_is_attached_to(stack, office):
-    file, extra = (upload(stack, office, office.anh) for _ in range(2))
+    file, extra = (office.api.upload(office.anh) for _ in range(2))
     row = request(office, office.anh, "2027-07-01", "2027-07-01", giay_to=[{"id": file}, extra])
 
     kept = office.api.row(office.anh, "don", row)["giay_to"]
     assert [(item["id"], item["name"], item["type"], item["size"]) for item in kept] == [
         (item, "giay-kham.png", "image/png", 196) for item in (file, extra)
     ]
-    assert wait_scanned(stack, office, office.anh, file).status == 200
-    assert link_of(stack, office, office.head, file).status == 200
-    assert link_of(stack, office, office.hr, file).status == 200
+    assert wait_scanned(office, office.anh, file).status == 200
+    assert office.api.link_of(office.head, file).status == 200
+    assert office.api.link_of(office.hr, file).status == 200
     for stranger in (office.dat, office.other_head, office.nobody):
-        assert link_of(stack, office, stranger, file).status == 404
+        assert office.api.link_of(stranger, file).status == 404
     office.api.change(office.anh, "don", row, giay_to=[file])
-    assert link_of(stack, office, office.anh, extra).status == 404
+    assert office.api.link_of(office.anh, extra).status == 404
     office.api.call(office.anh, "DELETE", f"don?id=eq.{row}")
-    assert link_of(stack, office, office.anh, file).status == 404
+    assert office.api.link_of(office.anh, file).status == 404
     assert stack.sql(f"SELECT count(*) FROM core.files WHERE id IN ('{file}', '{extra}')") == [
         ["0"]
     ]
 
 
-def test_only_own_finished_files_are_attached_and_only_as_many_as_allowed(stack, office):
+def test_only_own_finished_files_are_attached_and_only_as_many_as_allowed(office):
     first, second, foreign = (
-        upload(stack, office, user) for user in (office.anh, office.anh, office.dat)
+        office.api.upload(user) for user in (office.anh, office.anh, office.dat)
     )
     row = request(office, office.anh, "2027-08-02", "2027-08-02", anh=[first])
     path = f"don?id=eq.{row}"

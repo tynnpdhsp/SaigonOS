@@ -16,7 +16,7 @@ function wanted(condition, kind, { valueOf, me = null }) {
   if (condition.other !== undefined) {
     return valueOf(condition.other) ?? null;
   }
-  if (kind === "person") {
+  if (kind === "person" || kind === "people") {
     return me;
   }
   const [word, read] = NOW[kind] ?? [];
@@ -30,10 +30,10 @@ export function holds(condition, row, unknown = false) {
     return (value === null) === (condition.op === "empty");
   }
   const kind = kindOf(condition.field);
-  if (kind === "list") {
-    return (value ?? []).includes(condition.value) === (condition.op === "=");
-  }
   const second = wanted(condition, kind, row);
+  if (kind === "list" || kind === "people") {
+    return (value ?? []).includes(second) === (condition.op === "=");
+  }
   if (value === null || second === null) {
     return !unknown && condition.op === "!=" ? value !== second : unknown;
   }

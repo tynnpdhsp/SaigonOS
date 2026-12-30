@@ -1,34 +1,66 @@
 // SPDX-License-Identifier: Apache-2.0
-import { open } from "../../../shared/js/app/router.js";
+import { go, open } from "../../../shared/js/app/router.js";
 import { notice } from "../../../shared/js/components/notice.js";
 import { drawPerson } from "../../../shared/js/layout/account.js";
-import { drawFrame, drawMenu } from "../../../shared/js/layout/frame.js";
+import { countInMenu, drawFrame, drawMenu } from "../../../shared/js/layout/frame.js";
+import { drawBell } from "../components/bell.js";
+import { countWaiting } from "../pages/waiting.js";
 import { memorySource } from "../services/memory.js";
 import { readFrom } from "../services/rows.js";
 import { ledger } from "../utils/ledger.js";
 import { Model } from "../utils/model.js";
-import { CROWD, keptTables, ME } from "../utils/samples.js";
-import { routesOf } from "./routes.js";
+import { castOf, keptTables } from "../utils/samples.js";
+import { routesOf, WAITING } from "./routes.js";
 
 const NO_RIGHTS = "Vai trò này chưa được cấp quyền trên bảng nào nên không thấy gì khi mở ứng dụng.";
 
 const tell = (message) => parent.postMessage(message, location.origin);
 
-function start({ model: data, role, tables, samples }) {
+function start({ model: data, role, person, tables, samples }) {
   drawFrame();
   document.getElementById("brand-name").textContent = data.title;
-  drawPerson(ME.name, role.description);
-  const model = new Model(data, { sub: ME.id, name: ME.name, preferred_username: ME.name, unit: ME.unit, realm_access: { roles: [role.name] } });
-  const kept = keptTables(model.entities, tables ?? {}, samples);
-  ledger(model, kept, null, CROWD).fill();
+  const cast = castOf(data.roles.map((item) => item.name));
+  const peers = cast.filter((item) => item.roles.includes(role.name));
+  const me = peers.find((item) => item.id === person) ?? peers[0];
+  tell({ people: peers.map(({ id, full_name: name, unit }) => ({ id, name, unit })), person: me.id });
+  drawPerson(me.full_name, role.description);
+  const model = new Model(data, { sub: me.id, preferred_username: me.full_name, unit: me.unit, realm_access: { roles: [role.name] } });
+  const kept = keptTables(model.entities, tables ?? {}, samples, Date.now(), cast);
+  ledger(model, kept, null, cast).fill();
   tell({ tables: kept });
-  readFrom(memorySource(model, kept, (changed) => tell({ tables: changed }), CROWD));
-  const { items, find } = routesOf(model);
+  const { items, find, home } = routesOf(model);
+  let refresh = null;
+  const count = () => {
+    refresh?.();
+    return model.flows().length > 0 && countWaiting(model).then((total) => countInMenu(WAITING, total));
+  };
+  readFrom(
+    memorySource(
+      model,
+      kept,
+      (changed) => {
+        tell({ tables: changed });
+        count();
+      },
+      cast,
+    ),
+  );
   if (items.length === 0) {
     document.getElementById("main").replaceChildren(notice("warning", NO_RIGHTS));
     return;
   }
-  open({ name: model.title, home: items[0].path, find, menu: (current) => drawMenu(null, items, current) });
+  if (model.tells) {
+    refresh = drawBell(go);
+  }
+  open({
+    name: model.title,
+    home: home ?? items[0].path,
+    find,
+    menu(current) {
+      drawMenu(null, items, current);
+      count();
+    },
+  });
 }
 
 window.addEventListener("message", function listen({ origin, source, data }) {

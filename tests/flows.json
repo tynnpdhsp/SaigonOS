@@ -1,0 +1,268 @@
+{
+  "app": "duyet-chi",
+  "title": "Duyệt chi",
+  "roles": {
+    "duyet-chi.nhan-vien": "Nhân viên",
+    "duyet-chi.truong-phong": "Trưởng phòng",
+    "duyet-chi.giam-doc": "Giám đốc"
+  },
+  "people": {
+    "anh": { "name": "Trần Minh Anh", "unit": "KT", "roles": ["duyet-chi.nhan-vien"] },
+    "dat": { "name": "Lê Quốc Đạt", "unit": "KT", "roles": ["duyet-chi.nhan-vien"] },
+    "ha": { "name": "Phạm Thu Hà", "unit": "HC", "roles": ["duyet-chi.nhan-vien"] },
+    "bao": { "name": "Đỗ Gia Bảo", "unit": "KT", "roles": ["duyet-chi.truong-phong"] },
+    "nam": { "name": "Vũ Hoài Nam", "unit": "HC", "roles": ["duyet-chi.truong-phong"] },
+    "linh": { "name": "Bùi Khánh Linh", "unit": "BGD", "roles": ["duyet-chi.giam-doc"] },
+    "khoa": { "name": "Hồ Đăng Khoa", "unit": "BGD", "roles": ["duyet-chi.giam-doc"] },
+    "tam": { "name": "Đỗ Thanh Tâm", "unit": "BGD", "roles": ["duyet-chi.giam-doc"] }
+  },
+  "entities": [
+    {
+      "name": "phieu",
+      "title": "Phiếu chi",
+      "comments": true,
+      "fields": [
+        { "name": "noi_dung", "title": "Nội dung", "required": true },
+        { "name": "so_tien", "title": "Số tiền", "type": "integer", "required": true, "min": 1 },
+        { "name": "nguoi_xem", "title": "Người thẩm tra", "type": "person", "many": true },
+        { "name": "ly_do", "title": "Lý do từ chối", "show_when": [{ "field": "state", "value": "tu_choi" }] },
+        { "name": "so_phieu", "title": "Số phiếu", "type": "code", "pattern": "PC-{number:3}", "at": "da_duyet" },
+        {
+          "name": "ket_luan",
+          "title": "Kết luận",
+          "type": "formula",
+          "formula": "IF(state = \"Đã duyệt\", \"Được chi\", \"Chưa được chi\")"
+        }
+      ],
+      "access": [
+        {
+          "roles": ["duyet-chi.nhan-vien", "duyet-chi.truong-phong"],
+          "allow": ["read", "create", "update", "delete"],
+          "own": true
+        }
+      ],
+      "workflow": {
+        "states": [
+          { "name": "soan", "title": "Đang soạn", "editable": true },
+          { "name": "cho_phong", "title": "Chờ trưởng phòng", "color": "gold", "handover": true },
+          { "name": "cho_giam_doc", "title": "Chờ giám đốc", "color": "gold" },
+          { "name": "cho_tham_tra", "title": "Chờ thẩm tra", "color": "blue" },
+          { "name": "da_duyet", "title": "Đã duyệt", "color": "green" },
+          { "name": "tu_choi", "title": "Từ chối", "color": "red" }
+        ],
+        "actions": [
+          { "name": "gui", "title": "Gửi duyệt", "from": ["soan"], "to": "cho_phong", "by": [{ "own": true }] },
+          {
+            "name": "gui_tham_tra",
+            "title": "Gửi thẩm tra",
+            "from": ["soan"],
+            "to": "cho_tham_tra",
+            "by": [{ "own": true }],
+            "when": [{ "field": "nguoi_xem", "op": "filled" }],
+            "side": true
+          },
+          {
+            "name": "duyet",
+            "title": "Duyệt",
+            "from": ["cho_phong"],
+            "to": "da_duyet",
+            "by": [{ "roles": ["duyet-chi.truong-phong"], "unit": true }],
+            "when": [{ "field": "so_tien", "op": "<=", "value": 5000000 }]
+          },
+          {
+            "name": "trinh",
+            "title": "Trình giám đốc",
+            "from": ["cho_phong"],
+            "to": "cho_giam_doc",
+            "by": [{ "roles": ["duyet-chi.truong-phong"], "unit": true }],
+            "when": [{ "field": "so_tien", "op": ">", "value": 5000000 }]
+          },
+          {
+            "name": "ky",
+            "title": "Ký duyệt",
+            "from": ["cho_giam_doc"],
+            "to": "da_duyet",
+            "by": [{ "roles": ["duyet-chi.giam-doc"] }],
+            "votes": 3
+          },
+          {
+            "name": "bac",
+            "title": "Không ký",
+            "from": ["cho_giam_doc"],
+            "to": "tu_choi",
+            "by": [{ "roles": ["duyet-chi.giam-doc"] }],
+            "fields": ["ly_do"],
+            "style": "danger"
+          },
+          {
+            "name": "dong_y",
+            "title": "Đồng ý",
+            "from": ["cho_tham_tra"],
+            "to": "cho_phong",
+            "by": [{ "person": "nguoi_xem" }],
+            "votes": "all"
+          },
+          {
+            "name": "tra_lai",
+            "title": "Trả lại",
+            "from": ["cho_phong"],
+            "to": "soan",
+            "by": [{ "roles": ["duyet-chi.truong-phong"], "unit": true }],
+            "note": "required",
+            "side": true
+          },
+          {
+            "name": "tu_choi",
+            "title": "Từ chối",
+            "from": ["cho_phong"],
+            "to": "tu_choi",
+            "by": [{ "roles": ["duyet-chi.truong-phong"], "unit": true }],
+            "fields": ["ly_do"],
+            "style": "danger"
+          },
+          {
+            "name": "thu_hoi",
+            "title": "Thu hồi",
+            "from": ["cho_phong"],
+            "to": "soan",
+            "by": [{ "own": true }],
+            "side": true
+          }
+        ]
+      }
+    }
+  ],
+  "cases": [
+    {
+      "title": "gửi, duyệt trong hạn mức rồi cấp số phiếu",
+      "steps": [
+        { "as": "anh", "add": { "noi_dung": "Mua giấy", "so_tien": 500000 }, "row": "a" },
+        { "as": "anh", "turns": "a", "actions": ["gui"], "waiting": ["Trần Minh Anh"] },
+        { "as": "bao", "act": "duyet", "row": "a", "refused": "PT404" },
+        { "as": "anh", "act": "gui", "row": "a", "state": "cho_phong" },
+        { "as": "anh", "turns": "a", "actions": ["thu_hoi"], "waiting": ["Đỗ Gia Bảo"] },
+        { "as": "bao", "turns": "a", "actions": ["duyet", "tra_lai", "tu_choi"], "waiting": ["Đỗ Gia Bảo"] },
+        { "as": "bao", "waits": ["a"] },
+        { "as": "nam", "waits": [] },
+        { "as": "anh", "waits": [] },
+        { "as": "anh", "act": "duyet", "row": "a", "refused": "PT403" },
+        { "as": "nam", "act": "duyet", "row": "a", "refused": "PT404" },
+        { "as": "bao", "act": "trinh", "row": "a", "refused": "PT422" },
+        {
+          "as": "bao",
+          "act": "duyet",
+          "row": "a",
+          "state": "da_duyet",
+          "values": { "so_phieu": "PC-001", "ket_luan": "Được chi" }
+        },
+        { "as": "bao", "act": "duyet", "row": "a", "refused": "PT409" },
+        { "as": "bao", "sees": ["a"] },
+        { "as": "anh", "steps": "a", "titles": ["Gửi duyệt", "Duyệt"] }
+      ]
+    },
+    {
+      "title": "chỉ sửa được ở bước cho sửa, trả lại phải có ý kiến",
+      "steps": [
+        { "as": "dat", "add": { "noi_dung": "Mua mực in", "so_tien": 900000 }, "row": "a" },
+        { "as": "dat", "act": "gui", "row": "a", "state": "cho_phong" },
+        { "as": "dat", "change": { "noi_dung": "Mua mực" }, "row": "a", "kept": true },
+        { "as": "bao", "act": "tra_lai", "row": "a", "refused": "PT422" },
+        { "as": "bao", "act": "tra_lai", "row": "a", "note": "Ghi rõ số lượng", "state": "soan" },
+        { "as": "dat", "change": { "noi_dung": "Mua 3 hộp mực in" }, "row": "a" },
+        { "as": "dat", "act": "gui", "row": "a", "state": "cho_phong" },
+        { "as": "dat", "act": "thu_hoi", "row": "a", "state": "soan" },
+        { "as": "dat", "steps": "a", "titles": ["Gửi duyệt", "Trả lại", "Gửi duyệt", "Thu hồi"] }
+      ]
+    },
+    {
+      "title": "từ chối phải điền lý do và chỉ điền được trường của hành động",
+      "steps": [
+        { "as": "ha", "add": { "noi_dung": "Mua ghế", "so_tien": 2000000 }, "row": "a" },
+        { "as": "ha", "act": "gui", "row": "a", "state": "cho_phong" },
+        { "as": "nam", "act": "tu_choi", "row": "a", "refused": "23502" },
+        { "as": "nam", "act": "tu_choi", "row": "a", "data": { "noi_dung": "Khác" }, "refused": "PT422" },
+        {
+          "as": "nam",
+          "act": "tu_choi",
+          "row": "a",
+          "data": { "ly_do": "Hết kinh phí" },
+          "state": "tu_choi",
+          "values": { "ly_do": "Hết kinh phí", "so_phieu": null }
+        }
+      ]
+    },
+    {
+      "title": "trên 5 triệu đồng phải đủ ba giám đốc ký",
+      "steps": [
+        { "as": "anh", "add": { "noi_dung": "Mua máy tính", "so_tien": 15000000 }, "row": "a" },
+        { "as": "anh", "act": "gui", "row": "a", "state": "cho_phong" },
+        { "as": "bao", "act": "duyet", "row": "a", "refused": "PT422" },
+        { "as": "bao", "act": "trinh", "row": "a", "state": "cho_giam_doc" },
+        { "as": "linh", "act": "ky", "row": "a", "state": "cho_giam_doc" },
+        { "as": "linh", "act": "ky", "row": "a", "refused": "PT403" },
+        {
+          "as": "linh",
+          "turns": "a",
+          "actions": ["bac"],
+          "waiting": ["Đỗ Thanh Tâm", "Hồ Đăng Khoa"],
+          "votes": [1, 3]
+        },
+        { "as": "linh", "waits": [] },
+        { "as": "khoa", "waits": ["a"] },
+        { "as": "khoa", "act": "ky", "row": "a", "state": "cho_giam_doc" },
+        { "as": "tam", "turns": "a", "actions": ["ky", "bac"], "waiting": ["Đỗ Thanh Tâm"], "votes": [2, 3] },
+        { "as": "tam", "act": "ky", "row": "a", "state": "da_duyet" }
+      ]
+    },
+    {
+      "title": "mọi người thẩm tra đều phải đồng ý",
+      "steps": [
+        { "as": "anh", "add": { "noi_dung": "Sửa mái", "so_tien": 3000000 }, "row": "b" },
+        { "as": "anh", "act": "gui_tham_tra", "row": "b", "refused": "PT422" },
+        {
+          "as": "anh",
+          "add": { "noi_dung": "Sửa mái nhà xe", "so_tien": 3000000, "nguoi_xem": ["dat", "ha"] },
+          "row": "a"
+        },
+        { "as": "anh", "act": "gui_tham_tra", "row": "a", "state": "cho_tham_tra" },
+        { "as": "bao", "act": "dong_y", "row": "a", "refused": "PT404" },
+        { "as": "ha", "act": "dong_y", "row": "a", "state": "cho_tham_tra" },
+        { "as": "dat", "act": "dong_y", "row": "a", "state": "cho_phong" }
+      ]
+    },
+    {
+      "title": "ủy quyền: người nhận duyệt thay, không tự duyệt phiếu của mình",
+      "steps": [
+        { "as": "bao", "delegate": "dat" },
+        { "as": "anh", "add": { "noi_dung": "Mua bút", "so_tien": 100000 }, "row": "a" },
+        { "as": "anh", "act": "gui", "row": "a", "state": "cho_phong" },
+        { "as": "dat", "waits": ["a"] },
+        { "as": "dat", "act": "duyet", "row": "a", "state": "da_duyet" },
+        { "as": "anh", "steps": "a", "titles": ["Gửi duyệt", "Duyệt"], "behalf": [null, "Đỗ Gia Bảo"] },
+        { "as": "dat", "add": { "noi_dung": "Mua vở", "so_tien": 100000 }, "row": "b" },
+        { "as": "dat", "act": "gui", "row": "b", "state": "cho_phong" },
+        { "as": "dat", "waits": [] },
+        { "as": "dat", "act": "duyet", "row": "b", "refused": "PT403" }
+      ]
+    },
+    {
+      "title": "chuyển người xử lý cho một phiếu",
+      "steps": [
+        { "as": "anh", "add": { "noi_dung": "Mua cặp hồ sơ", "so_tien": 100000 }, "row": "a" },
+        { "as": "anh", "act": "gui", "row": "a", "state": "cho_phong" },
+        { "as": "anh", "pass": "nam", "row": "a", "refused": "PT403" },
+        { "as": "bao", "pass": "anh", "row": "a", "refused": "PT422" },
+        { "as": "bao", "pass": "nam", "row": "a" },
+        { "as": "bao", "act": "duyet", "row": "a", "refused": "PT403" },
+        { "as": "nam", "turns": "a", "actions": ["duyet", "tra_lai", "tu_choi"], "waiting": ["Vũ Hoài Nam"] },
+        { "as": "nam", "act": "duyet", "row": "a", "state": "da_duyet" },
+        {
+          "as": "anh",
+          "steps": "a",
+          "titles": ["Gửi duyệt", "Chuyển cho Vũ Hoài Nam xử lý", "Duyệt"],
+          "behalf": [null, null, "Đỗ Gia Bảo"]
+        }
+      ]
+    }
+  ]
+}

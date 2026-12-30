@@ -2,7 +2,7 @@
 import { h, icon } from "../components/dom.js";
 import { fullName } from "../utils/format.js";
 
-export function drawAccount(claims, position, logout) {
+export function drawAccount(claims, position, logout, more = []) {
   const name = fullName(claims);
   const button = h(
     "button",
@@ -21,6 +21,7 @@ export function drawAccount(claims, position, logout) {
       icon("settings"),
       "Tài khoản và mật khẩu",
     ),
+    more.map((item) => h("button", { type: "button", class: "account-item", onclick: () => toggle(false) || item.open() }, icon(item.icon), item.label)),
     h("button", { type: "button", class: "account-item", onclick: logout }, icon("logout"), "Đăng xuất"),
   );
   const toggle = (opened) => {

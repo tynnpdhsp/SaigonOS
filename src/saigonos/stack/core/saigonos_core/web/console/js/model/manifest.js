@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { freeName, slug } from "../../../shared/js/utils/names.js";
+import { forgetField } from "./automations.js";
+import { tidyAction } from "./flows.js";
 import { choicesIn } from "./guess.js";
 import { firstPair, renameEntity, renameField, sourcesOf } from "./places.js";
 import { keptOptions, NAMING, takes, typeOf } from "./types.js";
@@ -126,6 +128,9 @@ export function putInside(manifest, entity, parent) {
   if (parent) {
     entity.part_of = parent;
     entity.access = [];
+    delete entity.workflow;
+    delete entity.comments;
+    delete entity.automations;
     delete entity.rows_from;
   } else {
     delete entity.part_of;
@@ -199,13 +204,22 @@ export function retitleField(manifest, entity, published, field, title) {
   }
 }
 
-export function dropField(entity, field) {
+export function dropField(manifest, entity, field) {
   entity.fields = entity.fields.filter((item) => item !== field);
   forget(entity, field.name);
+  forgetField(manifest, entity, field.name);
 }
 
 function forget(entity, name) {
   delete entity.rows_from?.columns[name];
+  for (const action of entity.workflow?.actions ?? []) {
+    action.fields &&= action.fields.filter((item) => item !== name);
+    action.by = action.by.filter((doer) => doer.person !== name);
+    tidyAction(action);
+  }
+  for (const state of (entity.workflow?.states ?? []).filter((item) => item.deadline?.field === name)) {
+    delete state.deadline;
+  }
   entity.access = entity.access.filter((rule) => rule.person !== name);
   if (entity.label === name) {
     delete entity.label;
@@ -341,6 +355,18 @@ function replaceRole(manifest, old, fresh) {
     for (const rule of rules.filter((item) => item.roles)) {
       rule.roles = rule.roles.flatMap((role) => (role === old ? (fresh ?? []) : role));
     }
+  }
+  for (const action of manifest.entities.flatMap((entity) => entity.workflow?.actions ?? [])) {
+    for (const doer of action.by.filter((item) => item.roles)) {
+      doer.roles = doer.roles.flatMap((role) => (role === old ? (fresh ?? []) : role));
+    }
+    action.by = action.by.filter((doer) => !doer.roles || doer.roles.length > 0);
+  }
+  for (const doing of manifest.entities.flatMap((entity) => entity.automations ?? []).flatMap((item) => item.do)) {
+    for (const to of (doing.to ?? []).filter((item) => item.roles)) {
+      to.roles = to.roles.flatMap((role) => (role === old ? (fresh ?? []) : role));
+    }
+    doing.to &&= doing.to.filter((to) => !to.roles || to.roles.length > 0);
   }
   for (const field of manifest.entities.flatMap((entity) => entity.fields)) {
     if (field.role === old) {

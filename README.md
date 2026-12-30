@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <p align="center"><img src="docs/assets/logo/saigonos-logo-text-card.svg" alt="SaigonOS" width="480"></p>
 
-SaigonOS là phần lõi nguồn mở của một hệ điều hành chuyển đổi số (DX-OS). Lõi cung cấp sẵn SSO, API Gateway, quản lý dữ liệu, kho file và quy trình. Mỗi ứng dụng chỉ viết phần nghiệp vụ và giao diện cho người dùng cuối, rồi được cài đặt vào lõi bằng một lệnh hoặc qua [console quản trị](docs/admin/console.md). Ứng dụng quản lý danh mục [tạo được ngay trên console](docs/admin/app-builder.md) mà không cần viết mã, hoặc khai báo [mô hình dữ liệu](docs/apps/entities.md) trong một file để lõi sinh bảng, API và màn hình.
+SaigonOS là phần lõi nguồn mở của một hệ điều hành chuyển đổi số (DX-OS). Lõi cung cấp sẵn SSO, API Gateway, quản lý dữ liệu, kho file và quy trình. Mỗi ứng dụng chỉ viết phần nghiệp vụ và giao diện cho người dùng cuối, rồi được cài đặt vào lõi bằng một lệnh hoặc qua [console quản trị](docs/admin/console.md). Ứng dụng quản lý dữ liệu và duyệt đơn [tạo được ngay trên console](docs/admin/app-builder.md) mà không cần viết mã, hoặc khai báo [mô hình dữ liệu](docs/apps/entities.md) trong một file để lõi sinh bảng, API, màn hình và quy trình.
 
 Tài liệu của SaigonOS có ở trang web [www.saigonos.org](https://www.saigonos.org) và trong thư mục [docs](docs/README.md). Mỗi phiên bản có ở trang [Releases](https://github.com/tynnpdhsp/SaigonOS/releases). Các thay đổi được ghi trong [CHANGELOG.md](CHANGELOG.md).
 

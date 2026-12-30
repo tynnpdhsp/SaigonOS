@@ -32,3 +32,6 @@ export function freeName(title, { taken = [], length, fallback, mark = "_" }) {
   }
   return found;
 }
+
+// Viết thường chữ đầu khi tên đứng giữa câu, giữ nguyên chữ viết tắt như CNTT
+export const inner = (title) => (/^\p{Lu}\p{Ll}/u.test(title) ? title.charAt(0).toLowerCase() + title.slice(1) : title);

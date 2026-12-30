@@ -7,7 +7,6 @@ from saigonos_core.entities import (
     CHOICES,
     ENTITIES,
     ENTITY_LENGTH,
-    FIELD_LENGTH,
     FIELDS,
     LONG_TEXT_LENGTH,
     LONGEST_UNIQUE,
@@ -17,6 +16,7 @@ from saigonos_core.entities import (
     EntityAccess,
 )
 from saigonos_core.manifest import MANIFEST, Manifest, check_app, schema_text
+from saigonos_core.patterns import FIELD_LENGTH
 
 ROLES = [
     {"name": "thiet-bi.quan-ly", "description": "Quản lý thiết bị"},

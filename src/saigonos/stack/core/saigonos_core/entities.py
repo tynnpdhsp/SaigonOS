@@ -7,15 +7,26 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from pydantic_core import PydanticCustomError
 
+from saigonos_core.automations import AUTOMATIONS, Automation
 from saigonos_core.conditions import ME, NOW, OPERATORS, TODAY, Condition
 from saigonos_core.expressions import LONGEST as LONGEST_FORMULA
-from saigonos_core.patterns import SQL_NAME_PATTERN, TEXT_PATTERN, TITLE_LENGTH, RoleName
+from saigonos_core.patterns import (
+    SQL_NAME_PATTERN,
+    TEXT_PATTERN,
+    Color,
+    FieldName,
+    RoleName,
+    Title,
+)
+from saigonos_core.workflows import (
+    STATE,
+    Workflow,
+)
 
 ENTITIES = 40
 FIELDS = 60
 CHOICES = 100
 ENTITY_LENGTH = 28
-FIELD_LENGTH = 26
 HINT_LENGTH = 200
 TEXT_LENGTH = 200
 LONG_TEXT_LENGTH = 5000
@@ -28,6 +39,7 @@ UNIT_LENGTH = 20
 DECIMALS = 6
 MONEY_DECIMALS = 2
 MOST_FILES = 20
+MOST_PEOPLE = 50
 SEARCH_FIELD = "search_text"
 PARENT = "parent"
 POSITION = "position"
@@ -67,7 +79,7 @@ TYPES = {
     "choice": "một trong các lựa chọn",
     "multi_choice": "một hoặc nhiều lựa chọn",
     "reference": "một dòng của thực thể khác",
-    "person": "một người dùng của ứng dụng",
+    "person": "một hoặc nhiều người dùng của ứng dụng",
     "file": "file đính kèm",
     "code": "mã tự tăng",
     "formula": "kết quả của công thức",
@@ -101,9 +113,10 @@ OPTIONS = {
     ),
     "default": (*TYPED, "choice", "person"),
     "role": ("person",),
-    "many": ("file",),
+    "many": ("file", "person"),
     "editors": (*TYPED, *CHOSEN),
     "pattern": ("code",),
+    "at": ("code",),
     "formula": ("formula",),
     "rollup": ("rollup",),
     "show_when": (*TYPED, *CHOSEN),
@@ -170,6 +183,50 @@ ENTITY_RULES = {
     ("entities", "rules", "check", "other"): PATH_RULE,
     ("entities", "access", "roles"): ROLE_RULE,
     ("entities", "access", "person"): NAME_RULE.format(example="nguoi_xu_ly"),
+    ("entities", "fields", "at"): NAME_RULE.format(example="da_ky"),
+    **{
+        ("entities", "workflow", *place): NAME_RULE.format(example=example)
+        for place, example in (
+            (("states", "name"), "cho_duyet"),
+            (("states", "replaces"), "cho_xu_ly"),
+            (("states", "deadline", "field"), "han_xu_ly"),
+            (("states", "deadline", "then"), "tu_dong_y"),
+            (("actions", "name"), "gui"),
+            (("actions", "from"), "soan"),
+            (("actions", "to"), "cho_duyet"),
+            (("actions", "fields"), "ly_do_tu_choi"),
+            (("actions", "by", "person"), "nguoi_duyet"),
+            (("existing",), "dong_y"),
+        )
+    },
+    **{
+        ("entities", "automations", *place): NAME_RULE.format(example=example)
+        for place, example in (
+            (("name",), "bao_quan_ly"),
+            (("on", "fields"), "trang_thai"),
+            (("on", "states"), "cho_duyet"),
+            (("on", "field"), "han_tra"),
+            (("do", "to", "person"), "nguoi_xu_ly"),
+            (("do", "to", "email"), "email_lien_he"),
+            (("do", "link"), "thiet_bi"),
+            (("do", "table"), "nhat_ky"),
+            (("do", "action"), "tu_dong_y"),
+            (("do", "values", "field"), "trang_thai"),
+        )
+    },
+    ("entities", "automations", "title"): TITLE_RULE,
+    ("entities", "automations", "do", "title"): TITLE_RULE,
+    ("entities", "automations", "do", "to", "roles"): ROLE_RULE,
+    ("entities", "automations", "do", "values", "copy"): PATH_RULE,
+    ("entities", "automations", "do", "values", "formula"): TITLE_RULE,
+    ("entities", "automations", "on", "at"): "Giờ chạy có dạng 08:00.",
+    ("entities", "automations", "when", "field"): PATH_RULE,
+    ("entities", "automations", "when", "other"): PATH_RULE,
+    ("entities", "workflow", "states", "title"): TITLE_RULE,
+    ("entities", "workflow", "actions", "title"): TITLE_RULE,
+    ("entities", "workflow", "actions", "by", "roles"): ROLE_RULE,
+    ("entities", "workflow", "actions", "when", "field"): PATH_RULE,
+    ("entities", "workflow", "actions", "when", "other"): PATH_RULE,
 }
 ENTITY_LITERALS = {
     ("entities", "fields", "type"): f"Kiểu của trường phải là {', '.join(TYPES)}.",
@@ -180,6 +237,26 @@ ENTITY_LITERALS = {
     ("entities", "fields", "format"): "Dạng của trường chữ phải là email, phone hoặc url.",
     ("entities", "fields", "rollup", "take"): "Cách tính phải là count, sum, avg, min hoặc max.",
     ("entities", "rules", "kind"): "Loại quy tắc phải là check, unique hoặc no_overlap.",
+    ("entities", "automations", "on", "event"): (
+        "Lúc chạy phải là create, change, state, late, day hoặc schedule."
+    ),
+    ("entities", "automations", "on", "every"): "Lịch phải là day, week hoặc month.",
+    ("entities", "automations", "do", "kind"): "Việc cần làm phải là notify, set, add hoặc act.",
+    ("entities", "workflow", "states", "color"): (
+        "Màu của trạng thái phải là gray, blue, green, gold hoặc red."
+    ),
+    ("entities", "workflow", "states", "deadline", "unit"): (
+        "Đơn vị của hạn xử lý phải là hours, days hoặc workdays."
+    ),
+    ("entities", "workflow", "actions", "note"): (
+        "Ý kiến của người bấm phải là none, optional hoặc required."
+    ),
+    ("entities", "workflow", "actions", "style"): (
+        "Kiểu nút phải là primary, secondary hoặc danger."
+    ),
+    ("entities", "workflow", "actions", "votes"): (
+        "Số người phải cùng bấm là all hoặc một số từ 2 đến 20."
+    ),
     **{
         ("entities", *place, "op"): f"Phép so sánh phải là {', '.join(OPERATORS)}."
         for place in (
@@ -187,6 +264,8 @@ ENTITY_LITERALS = {
             ("fields", "rollup", "where"),
             ("rules", "when"),
             ("rules", "check"),
+            ("workflow", "actions", "when"),
+            ("automations", "when"),
         )
     },
 }
@@ -219,6 +298,13 @@ ENTITY_ERRORS = frozenset(
         "condition",
         "rule_parts",
         "duplicate_rule",
+        "automation",
+        "automation_part",
+        "automation_receiver",
+        "automation_value",
+        "workflow",
+        "workflow_deadline",
+        "workflow_doer",
     }
 )
 
@@ -244,11 +330,8 @@ TextFormat = Literal["email", "phone", "url"]
 Take = Literal["count", "sum", "avg", "min", "max"]
 RuleKind = Literal["check", "unique", "no_overlap"]
 Right = Literal["read", "create", "update", "delete"]
-Color = Literal["gray", "blue", "green", "gold", "red"]
-Title = Annotated[str, Field(pattern=TEXT_PATTERN, max_length=TITLE_LENGTH)]
 Number = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 EntityName = Annotated[str, Field(pattern=SQL_NAME_PATTERN, max_length=ENTITY_LENGTH)]
-FieldName = Annotated[str, Field(pattern=SQL_NAME_PATTERN, max_length=FIELD_LENGTH)]
 Conditions = Annotated[list[Condition], Field(max_length=CONDITIONS)]
 
 
@@ -439,7 +522,11 @@ class EntityField(BaseModel):
         None, description="Role mà người được chọn ở kiểu person phải có. Ví dụ: don-tu.duyet."
     )
     many: StrictBool = Field(
-        False, description=f"Kiểu file nhận nhiều file, tối đa {MOST_FILES} file."
+        False,
+        description=(
+            f"Kiểu file nhận nhiều file, tối đa {MOST_FILES} file. Kiểu person chọn được nhiều "
+            f"người, tối đa {MOST_PEOPLE} người."
+        ),
     )
     editors: list[RoleName] = Field(
         default_factory=list,
@@ -453,6 +540,13 @@ class EntityField(BaseModel):
             "Mẫu của kiểu code. Phần {number:4} là số thứ tự có 4 chữ số, {year} là năm và "
             "{month} là tháng tạo dòng. Có năm hoặc tháng thì số thứ tự đếm lại từ 1 ở mỗi năm "
             "hoặc mỗi tháng. Ví dụ: DN-{year}-{number:4}."
+        ),
+    )
+    at: FieldName | None = Field(
+        None,
+        description=(
+            "Trạng thái của workflow mà khi tới, kiểu code mới được cấp mã. Mặc định là cấp mã khi "
+            "thêm dòng. Ví dụ: da_ky."
         ),
     )
     formula: Annotated[str, Field(pattern=TEXT_PATTERN, max_length=LONGEST_FORMULA)] | None = Field(
@@ -525,6 +619,12 @@ class EntityField(BaseModel):
                 "field_option_missing",
                 "Kiểu {type} cần có {option}.",
                 {"type": self.type, "option": needed},
+            )
+        if self.unique and self.many:
+            raise PydanticCustomError(
+                "field_option",
+                "Kiểu {type} không dùng được {option}.",
+                {"type": "person có many", "option": "unique"},
             )
         if self.unique and self.type == "text" and self.longest > LONGEST_UNIQUE:
             raise PydanticCustomError(
@@ -653,8 +753,8 @@ class Entity(BaseModel):
     label: FieldName | None = Field(
         None,
         description=(
-            "Trường kiểu text hoặc long_text dùng làm tên của mỗi dòng. "
-            "Mặc định là trường text đầu tiên, sau đó tới long_text."
+            "Trường kiểu text, code hoặc long_text dùng làm tên của mỗi dòng. "
+            "Mặc định là trường text đầu tiên không có format, sau đó tới code và long_text."
         ),
     )
     fields: list[EntityField] = Field(
@@ -674,10 +774,32 @@ class Entity(BaseModel):
     rules: list[EntityRule] = Field(
         default_factory=list, max_length=RULES, description="Các quy tắc mà mỗi dòng phải đạt."
     )
+    workflow: Workflow | None = Field(
+        None,
+        description=(
+            "Quy trình của mỗi dòng: các trạng thái, các hành động và người được thực hiện. Lõi "
+            "thêm trường state là trạng thái, state_at là lúc tới trạng thái và due_at là hạn xử "
+            "lý. Điều kiện và công thức dùng được trường state."
+        ),
+    )
+
+    automations: list[Automation] = Field(
+        default_factory=list,
+        max_length=AUTOMATIONS,
+        description="Các việc hệ thống tự làm khi dòng thay đổi, tới một ngày hoặc theo lịch.",
+    )
+    comments: StrictBool = Field(
+        False,
+        description=(
+            "Trang của mỗi dòng có phần trao đổi. Ai xem được dòng thì viết được, nhắc tên người "
+            "khác và đính kèm file."
+        ),
+    )
 
     @property
     def label_field(self) -> str:
-        texts = [field.name for kind in LABELS for field in self.fields if field.type == kind]
+        named = [field for field in self.fields if field.format is None]
+        texts = [field.name for kind in LABELS for field in named if field.type == kind]
         return self.label or next(iter(texts), "id")
 
     @property
@@ -687,8 +809,22 @@ class Entity(BaseModel):
     def field(self, name: str) -> EntityField | None:
         return next((field for field in self.fields if field.name == name), None)
 
+    @property
+    def state_field(self) -> EntityField | None:
+        if self.workflow is None:
+            return None
+        choices = [
+            Choice(value=state.name, title=state.title, color=state.color)
+            for state in self.workflow.states
+        ]
+        return EntityField.model_construct(
+            name=STATE, title="Trạng thái", type="choice", choices=choices
+        )
+
     def known(self, name: str) -> EntityField | None:
-        return MAKER if name == OWNER else self.field(name)
+        if name == OWNER:
+            return MAKER
+        return self.field(name) or (self.state_field if name == STATE else None)
 
 
 MAKER = EntityField.model_construct(name=OWNER, title="Người tạo", type="person")

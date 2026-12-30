@@ -11,6 +11,7 @@ from saigonos_core.notifications import (
     DEFAULT_LIMIT,
     FIND,
     LIST,
+    MARK_ALL,
     MARK_READ,
     MAX_LIMIT,
     MAX_OFFSET,
@@ -22,7 +23,11 @@ SERVICE = "core_service"
 START = datetime(2026, 11, 20, 3, 0, tzinfo=UTC)
 OTHER = "nguoi-khac"
 COLUMNS = ["id", "title", "body", "link", "created_at", "read_at"]
-CALLS = [("GET", "/notifications"), ("POST", f"/notifications/{uuid4()}/read")]
+CALLS = [
+    ("GET", "/notifications"),
+    ("POST", f"/notifications/{uuid4()}/read"),
+    ("POST", "/notifications/read-all"),
+]
 
 
 class FakeConnection:
@@ -40,6 +45,11 @@ class FakeConnection:
         offset, limit = arguments
         rows = sorted(self.own(), key=lambda row: (row["created_at"], row["id"]), reverse=True)
         return [visible(row) for row in rows[offset : offset + limit]]
+
+    async def execute(self, query):
+        assert (self.kind, query) == (SERVICE, MARK_ALL)
+        for row in self.own():
+            row["read_at"] = row["read_at"] or self.database.now
 
     async def fetchrow(self, query, *arguments):
         self.database.calls.append((self.kind, query, arguments))
@@ -169,6 +179,19 @@ def test_list_refuses_page_outside_limits(client, notifications, realm, offset, 
     assert notifications.calls == []
 
 
+def test_mark_all_reads_only_what_caller_has_not_read(client, notifications, realm):
+    before = START + timedelta(minutes=2)
+    read = notifications.add(realm.subject, 1, read_at=before)
+    fresh = notifications.add(realm.subject, 2)
+    other = notifications.add(OTHER, 3)
+
+    reply = client.post("/notifications/read-all", headers=bearer(realm))
+
+    assert reply.status_code == 204
+    times = [row["read_at"] for row in (read, fresh, other)]
+    assert times == [before, notifications.now, None]
+
+
 def test_mark_read_records_time_of_reading(client, notifications, realm):
     row = notifications.add(realm.subject, 1)
 
@@ -214,7 +237,7 @@ def test_mark_read_refuses_id_that_is_not_uuid(client, notifications, realm):
     assert notifications.calls == []
 
 
-@pytest.mark.parametrize(("method", "path"), CALLS, ids=["danh-sach", "danh-dau-da-doc"])
+@pytest.mark.parametrize(("method", "path"), CALLS, ids=["danh-sach", "da-doc", "da-doc-het"])
 @pytest.mark.parametrize(
     "roles", [None, ["offline_access"]], ids=["khong-co-token", "khong-co-role-authenticated"]
 )

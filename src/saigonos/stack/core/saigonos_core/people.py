@@ -15,13 +15,15 @@ SELECT DISTINCT role ->> 'name' AS name
 FROM core.apps, jsonb_array_elements(apps.manifest -> 'roles') AS role ORDER BY 1
 """
 SAVE_PEOPLE = """
-INSERT INTO core.people (id, username, full_name, unit, active)
-SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::boolean[])
+INSERT INTO core.people (id, username, full_name, unit, active, email)
+SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::boolean[], $6::text[])
 ON CONFLICT (id) DO UPDATE
 SET username = excluded.username, full_name = excluded.full_name, unit = excluded.unit,
-    active = excluded.active
-WHERE (people.username, people.full_name, people.unit, people.active)
-    IS DISTINCT FROM (excluded.username, excluded.full_name, excluded.unit, excluded.active)
+    active = excluded.active, email = excluded.email
+WHERE (people.username, people.full_name, people.unit, people.active, people.email)
+    IS DISTINCT FROM (
+        excluded.username, excluded.full_name, excluded.unit, excluded.active, excluded.email
+    )
 """
 LEFT = "UPDATE core.people SET active = false WHERE active AND id <> ALL ($1::text[])"
 SAVE_ROLES = """
@@ -42,6 +44,7 @@ class Person(NamedTuple):
     full_name: str
     unit: str | None
     active: bool
+    email: str | None
 
 
 class Directory(NamedTuple):
@@ -64,7 +67,10 @@ def person_of(item: dict[str, Any]) -> Person:
     units = (item.get("attributes") or {}).get(UNIT) or []
     unit = str(units[0]).strip() if units else ""
     name = " ".join(filter(None, names)) or item["username"]
-    return Person(item["id"], item["username"], name, unit or None, bool(item.get("enabled")))
+    email = str(item.get("email") or "").strip() or None
+    return Person(
+        item["id"], item["username"], name, unit or None, bool(item.get("enabled")), email
+    )
 
 
 def containers(keycloak: AdminApi) -> dict[str, set[str]]:
@@ -116,7 +122,7 @@ def directory_of(keycloak: AdminApi, roles: list[str]) -> Directory:
 
 
 async def save(connection: asyncpg.Connection, found: Directory) -> None:
-    columns = [list(column) for column in zip(*found.people, strict=True)] or [[]] * 5
+    columns = [list(column) for column in zip(*found.people, strict=True)] or [[]] * 6
     pairs = [[pair[side] for pair in found.held] for side in (0, 1)]
     async with connection.transaction():
         await connection.execute(SAVE_PEOPLE, *columns)

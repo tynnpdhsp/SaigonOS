@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { api, call, send } from "../../../shared/js/services/api.js";
 import { BASE } from "../../../shared/js/utils/site.js";
-import { alias, kindOf, nameOf, WHOLE } from "../utils/model.js";
+import { STATE } from "../utils/flow.js";
+import { alias, isMany, kindOf, nameOf, WHOLE } from "../utils/model.js";
 import { pattern } from "../utils/text.js";
 
 const COMMON = ["id", "owner", "owner_name", "owner_unit", "created_at", "updated_at"];
@@ -10,7 +11,10 @@ const LOST = "Không tìm thấy dữ liệu này. Dữ liệu đã bị xóa ho
 const CHANGED = "Dữ liệu này vừa được sửa hoặc xóa ở nơi khác. Hãy mở lại trang rồi làm lại.";
 const KEEP = { Prefer: "return=representation" };
 
-const isList = (field) => Boolean(field) && kindOf(field) === "list";
+const FLOW = [STATE, "state_at", "due_at"];
+const SOONEST = "due_at.asc.nullslast,state_at.asc,id.asc";
+
+const isList = (field) => Boolean(field) && (kindOf(field) === "list" || isMany(field));
 
 function linked(model, entity) {
   const found = entity.fields
@@ -21,13 +25,14 @@ function linked(model, entity) {
       return `${alias(field)}:${source}(${entity.columnsFor(field).join(",")})`;
     });
   if (entity.whole) {
-    found.push(`${WHOLE}:${entity.whole.name}!${entity.name}_parent_ref(${["owner", ...entity.whole.naming].join(",")})`);
+    const columns = ["owner", ...(entity.whole.flow ? [STATE] : []), ...entity.whole.naming];
+    found.push(`${WHOLE}:${entity.whole.name}!${entity.name}_parent_ref(${columns.join(",")})`);
   }
   return found;
 }
 
 function queryOf(model, entity) {
-  const own = entity.whole ? ["parent", "position"] : [];
+  const own = entity.whole ? ["parent", "position"] : entity.flow ? FLOW : [];
   const names = entity.fields.flatMap((field) => (field.type === "person" ? [field.name, nameOf(field)] : [field.name]));
   const columns = [...COMMON, ...own, ...names, ...linked(model, entity)];
   return new URLSearchParams({ select: columns.join(",") });
@@ -44,14 +49,18 @@ function orderOf(model, entity, sort) {
   return `${column}.${sort.startsWith("-") ? "desc" : "asc"}.nullslast,id.desc`;
 }
 
-export async function listRows(model, entity, { words, filters, sort, page, size }, signal) {
+export async function listRows(model, entity, { words, filters, sort, page, size, waiting, watched }, signal) {
   const query = queryOf(model, entity);
+  if (watched) {
+    query.set("select", `${query.get("select")},waiting_for`);
+    query.set(STATE, `not.in.(${entity.flow.states.filter((state) => state.end).map((state) => state.name).join(",")})`);
+  }
   words.forEach((word) => query.append("search_text", `ilike.${pattern(word)}`));
   filters.forEach(([name, value]) => query.append(name, isList(entity.field(name)) ? `cs.{${value}}` : `eq.${value}`));
-  query.set("order", orderOf(model, entity, sort));
+  query.set("order", waiting || watched ? SOONEST : orderOf(model, entity, sort));
   query.set("limit", String(size));
   query.set("offset", String((page - 1) * size));
-  const path = `${BASE}api/${entity.name}?${query}`;
+  const path = `${BASE}api/${waiting ? `rpc/waiting_${entity.name}` : entity.name}?${query}`;
   const { reply, data } = await send(path, { headers: { Prefer: "count=exact" }, signal });
   return { rows: data, total: Number(reply.headers.get("Content-Range")?.split("/")[1] ?? data.length) };
 }
@@ -84,7 +93,30 @@ export function people(entity, field, typed, signal, most) {
   return api(`rpc/people_${entity.name}_${field.name}?${new URLSearchParams({ q: typed, most: String(most) })}`, { signal });
 }
 
+export const colleagues = (typed, signal) => call(`/core/people?${new URLSearchParams({ q: typed })}`, { signal });
+
+const commentsPath = (entity, id) => `/core/rows/${entity.name}/${id}/comments`;
+export const commentsOf = (entity, id, signal) => call(commentsPath(entity, id), { signal });
+export const addComment = (entity, id, { files, ...comment }) => call(commentsPath(entity, id), { method: "POST", json: { ...comment, files: files.map((file) => file.id) } });
+export const dropComment = (entity, { id }) => call(`/core/comments/${id}`, { method: "DELETE" });
+
+export const delegationsOf = (signal) => call("/core/delegations", { signal });
+export const addDelegation = (wanted) => call("/core/delegations", { method: "POST", json: wanted });
+export const endDelegation = (id) => call(`/core/delegations/${id}`, { method: "DELETE" });
+
+export const noticesOf = (limit) => call(`/core/notifications?limit=${limit}`);
+export const readNotice = ({ id }) => call(`/core/notifications/${id}/read`, { method: "POST" });
+export const readAll = () => call("/core/notifications/read-all", { method: "POST" });
+
 export const historyOf = (entity, id, signal) => api(`rpc/history_${entity.name}?item=${id}`, { signal });
+
+export const turnsOf = (entity, id, signal) => api(`rpc/turns_${entity.name}?item=${id}`, { signal });
+export const stepsOf = (entity, id, signal) => api(`rpc/steps_${entity.name}?item=${id}`, { signal });
+
+export const act = (entity, row, action, { note = null, data = null, person = null } = {}) =>
+  api(`rpc/act_${entity.name}`, { method: "POST", json: { item: row.id, action, seen: row.updated_at, note, data, person } });
+
+export const pass = (entity, row, person, note) => api(`rpc/pass_${entity.name}`, { method: "POST", json: { item: row.id, person, note } });
 
 export async function uploadFile({ name, type, size, content }) {
   const declared = await call(FILES, { method: "POST", json: { name, type, size } });

@@ -5,11 +5,12 @@ import { panel, tag, tile } from "../../../shared/js/components/panel.js";
 import { lines, row, table } from "../../../shared/js/components/table.js";
 import { api } from "../../../shared/js/services/api.js";
 import { moment, size } from "../../../shared/js/utils/format.js";
+import { workdaysPanel } from "../components/workdays.js";
 
 const LITTLE_SPACE = 0.1;
 
 export async function systemPage({ signal }) {
-  const system = await api("system", { signal });
+  const [system, calendar] = await Promise.all([api("system", { signal }), api("workdays", { signal })]);
   const working = system.services.filter((service) => service.ok).length;
   const broken = system.services.length - working;
   const [newest] = system.backups;
@@ -34,7 +35,7 @@ export async function systemPage({ signal }) {
   );
   return {
     title: "Hệ thống",
-    text: "Trạng thái các service, bản sao lưu và các công cụ quản trị.",
+    text: "Trạng thái các service, bản sao lưu, lịch làm việc và các công cụ quản trị.",
     content: [
       h(
         "div",
@@ -69,6 +70,7 @@ export async function systemPage({ signal }) {
         ),
         { flush: true },
       ),
+      workdaysPanel(calendar),
       panel("Công cụ quản trị", table([["Tên"], ["Nhiệm vụ"], [""]], tools, ""), { flush: true }),
     ],
   };

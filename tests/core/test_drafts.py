@@ -245,7 +245,10 @@ def test_samples_of_template_fit_its_tables(name):
         fields = {field.name: field for field in entity.fields}
         assert sizes[entity.name] >= 3
         for row in template.samples[entity.name]:
-            assert set(row) <= {*fields, *(["parent"] if entity.part_of else [])}
+            states = {state.name for state in entity.workflow.states} if entity.workflow else set()
+            known = {"parent"} if entity.part_of else {"owner", "state"} if states else set()
+            assert set(row) <= {*fields, *known}
+            assert row.get("state") in (states or {None})
             needed = {name for name, field in fields.items() if field.needed}
             assert {name for name in needed if fields[name].default is None} <= set(row)
             assert row.get("parent", 1) <= sizes[entity.part_of or entity.name]

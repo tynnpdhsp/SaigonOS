@@ -1,6 +1,6 @@
 {
   "title": "Nghỉ phép",
-  "description": "Đơn nghỉ có người duyệt và người nhận bàn giao. Số ngày phép còn lại của từng người được tính sẵn.",
+  "description": "Đơn nghỉ qua trưởng phòng, trên 3 ngày thì thêm giám đốc duyệt. Số ngày phép còn lại của từng người được tính sẵn.",
   "manifest": {
     "name": "nghi-phep",
     "title": "Nghỉ phép",
@@ -13,6 +13,10 @@
       {
         "name": "nghi-phep.truong-phong",
         "description": "Trưởng phòng"
+      },
+      {
+        "name": "nghi-phep.giam-doc",
+        "description": "Giám đốc"
       },
       {
         "name": "nghi-phep.nhan-su",
@@ -98,63 +102,13 @@
           {
             "name": "nguoi_nhan_ban_giao",
             "title": "Người nhận bàn giao",
-            "type": "person",
-            "group": "Bàn giao và duyệt"
-          },
-          {
-            "name": "nguoi_duyet",
-            "title": "Người duyệt",
-            "type": "person",
-            "required": true,
-            "role": "nghi-phep.truong-phong"
+            "type": "person"
           },
           {
             "name": "giay_to_kem_theo",
             "title": "Giấy tờ kèm theo",
             "type": "file",
             "many": true
-          },
-          {
-            "name": "ket_qua",
-            "title": "Kết quả",
-            "type": "choice",
-            "required": true,
-            "default": "cho_duyet",
-            "editors": [
-              "nghi-phep.truong-phong"
-            ],
-            "choices": [
-              {
-                "value": "cho_duyet",
-                "title": "Chờ duyệt",
-                "color": "gold"
-              },
-              {
-                "value": "dong_y",
-                "title": "Đồng ý",
-                "color": "green"
-              },
-              {
-                "value": "tu_choi",
-                "title": "Từ chối",
-                "color": "red"
-              }
-            ]
-          },
-          {
-            "name": "ly_do_tu_choi",
-            "title": "Lý do từ chối",
-            "type": "long_text",
-            "max_length": 1000,
-            "editors": [
-              "nghi-phep.truong-phong"
-            ],
-            "show_when": [
-              {
-                "field": "ket_qua",
-                "value": "tu_choi"
-              }
-            ]
           }
         ],
         "rules": [
@@ -181,21 +135,14 @@
             "end": "den_ngay",
             "when": [
               {
-                "field": "ket_qua",
+                "field": "state",
                 "op": "!=",
                 "value": "tu_choi"
-              }
-            ]
-          },
-          {
-            "name": "nguoi_duyet_khac",
-            "kind": "check",
-            "message": "Người duyệt phải khác người làm đơn.",
-            "check": [
+              },
               {
-                "field": "nguoi_duyet",
+                "field": "state",
                 "op": "!=",
-                "other": "owner"
+                "value": "da_huy"
               }
             ]
           }
@@ -228,17 +175,314 @@
               "nghi-phep.truong-phong"
             ],
             "allow": [
-              "read",
-              "update"
+              "read"
             ],
             "unit": true
           },
           {
             "roles": [
+              "nghi-phep.giam-doc",
               "nghi-phep.nhan-su"
             ],
             "allow": [
               "read"
+            ]
+          }
+        ],
+        "workflow": {
+          "states": [
+            {
+              "name": "soan",
+              "title": "Đang soạn",
+              "editable": true
+            },
+            {
+              "name": "cho_cap_1",
+              "title": "Chờ trưởng phòng duyệt",
+              "color": "gold",
+              "handover": true,
+              "deadline": {
+                "after": 2,
+                "unit": "workdays",
+                "remind": 8
+              }
+            },
+            {
+              "name": "cho_cap_2",
+              "title": "Chờ giám đốc duyệt",
+              "color": "gold",
+              "handover": true,
+              "deadline": {
+                "after": 2,
+                "unit": "workdays",
+                "remind": 8
+              }
+            },
+            {
+              "name": "dong_y",
+              "title": "Đồng ý",
+              "color": "green"
+            },
+            {
+              "name": "tu_choi",
+              "title": "Từ chối",
+              "color": "red"
+            },
+            {
+              "name": "da_huy",
+              "title": "Đã hủy"
+            }
+          ],
+          "actions": [
+            {
+              "name": "gui",
+              "title": "Gửi duyệt",
+              "from": [
+                "soan"
+              ],
+              "to": "cho_cap_1",
+              "by": [
+                {
+                  "own": true
+                }
+              ],
+              "note": "none"
+            },
+            {
+              "name": "duyet",
+              "title": "Duyệt",
+              "from": [
+                "cho_cap_1"
+              ],
+              "to": "dong_y",
+              "by": [
+                {
+                  "roles": [
+                    "nghi-phep.truong-phong"
+                  ],
+                  "unit": true
+                }
+              ],
+              "when": [
+                {
+                  "field": "so_ngay_nghi",
+                  "op": "<=",
+                  "value": 3
+                }
+              ]
+            },
+            {
+              "name": "trinh",
+              "title": "Duyệt và trình cấp trên",
+              "from": [
+                "cho_cap_1"
+              ],
+              "to": "cho_cap_2",
+              "by": [
+                {
+                  "roles": [
+                    "nghi-phep.truong-phong"
+                  ],
+                  "unit": true
+                }
+              ],
+              "when": [
+                {
+                  "field": "so_ngay_nghi",
+                  "op": ">",
+                  "value": 3
+                }
+              ]
+            },
+            {
+              "name": "duyet_lan_2",
+              "title": "Duyệt",
+              "from": [
+                "cho_cap_2"
+              ],
+              "to": "dong_y",
+              "by": [
+                {
+                  "roles": [
+                    "nghi-phep.giam-doc"
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "tu_choi",
+              "title": "Từ chối",
+              "from": [
+                "cho_cap_1"
+              ],
+              "to": "tu_choi",
+              "by": [
+                {
+                  "roles": [
+                    "nghi-phep.truong-phong"
+                  ],
+                  "unit": true
+                }
+              ],
+              "note": "required",
+              "style": "danger"
+            },
+            {
+              "name": "tu_choi_lan_2",
+              "title": "Từ chối",
+              "from": [
+                "cho_cap_2"
+              ],
+              "to": "tu_choi",
+              "by": [
+                {
+                  "roles": [
+                    "nghi-phep.giam-doc"
+                  ]
+                }
+              ],
+              "note": "required",
+              "style": "danger"
+            },
+            {
+              "name": "tra_lai",
+              "title": "Trả lại",
+              "from": [
+                "cho_cap_1"
+              ],
+              "to": "soan",
+              "by": [
+                {
+                  "roles": [
+                    "nghi-phep.truong-phong"
+                  ],
+                  "unit": true
+                }
+              ],
+              "note": "required",
+              "side": true
+            },
+            {
+              "name": "tra_lai_lan_2",
+              "title": "Trả lại",
+              "from": [
+                "cho_cap_2"
+              ],
+              "to": "soan",
+              "by": [
+                {
+                  "roles": [
+                    "nghi-phep.giam-doc"
+                  ]
+                }
+              ],
+              "note": "required",
+              "side": true
+            },
+            {
+              "name": "thu_hoi",
+              "title": "Thu hồi",
+              "from": [
+                "cho_cap_1"
+              ],
+              "to": "soan",
+              "by": [
+                {
+                  "own": true
+                }
+              ],
+              "side": true,
+              "note": "none"
+            },
+            {
+              "name": "huy",
+              "title": "Hủy",
+              "from": [
+                "soan"
+              ],
+              "to": "da_huy",
+              "by": [
+                {
+                  "own": true
+                }
+              ],
+              "side": true,
+              "note": "none",
+              "style": "danger"
+            },
+            {
+              "name": "mo_lai",
+              "title": "Mở lại",
+              "from": [
+                "da_huy"
+              ],
+              "to": "soan",
+              "by": [
+                {
+                  "own": true
+                }
+              ],
+              "side": true,
+              "note": "none"
+            }
+          ]
+        },
+        "comments": true,
+        "automations": [
+          {
+            "name": "bao_nguoi_nhan_ban_giao",
+            "title": "Báo người nhận bàn giao",
+            "on": {
+              "event": "state",
+              "states": [
+                "dong_y"
+              ]
+            },
+            "when": [
+              {
+                "field": "nguoi_nhan_ban_giao",
+                "op": "filled"
+              }
+            ],
+            "do": [
+              {
+                "kind": "notify",
+                "to": [
+                  {
+                    "person": "nguoi_nhan_ban_giao"
+                  }
+                ],
+                "title": "{owner} nhờ bạn nhận bàn giao",
+                "body": "Nghỉ từ {tu_ngay} đến {den_ngay}, đơn {so_don}."
+              }
+            ]
+          },
+          {
+            "name": "nhac_ban_giao_truoc_ngay",
+            "title": "Nhắc bàn giao trước ngày nghỉ",
+            "on": {
+              "event": "day",
+              "field": "tu_ngay",
+              "days": -1,
+              "at": "08:00"
+            },
+            "when": [
+              {
+                "field": "state",
+                "value": "dong_y"
+              }
+            ],
+            "do": [
+              {
+                "kind": "notify",
+                "to": [
+                  {
+                    "own": true
+                  }
+                ],
+                "title": "Mai bạn bắt đầu nghỉ, hãy bàn giao công việc",
+                "body": "Đơn {so_don}, từ {tu_ngay} đến {den_ngay}."
+              }
             ]
           }
         ]
@@ -298,7 +542,7 @@
                   "value": "phep_nam"
                 },
                 {
-                  "field": "ket_qua",
+                  "field": "state",
                   "value": "dong_y"
                 }
               ]
@@ -370,9 +614,9 @@
         "den_ngay": "2027-01-12",
         "so_ngay_nghi": 2,
         "ly_do": "Về quê có việc gia đình.",
-        "nguoi_nhan_ban_giao": "nguoi-7",
-        "nguoi_duyet": "nguoi-4",
-        "ket_qua": "cho_duyet"
+        "nguoi_nhan_ban_giao": "nguoi-5",
+        "owner": "nguoi-1",
+        "state": "cho_cap_1"
       },
       {
         "loai_nghi": "nghi_om",
@@ -381,8 +625,8 @@
         "so_ngay_nghi": 1,
         "ly_do": "Khám bệnh định kỳ.",
         "nguoi_nhan_ban_giao": "nguoi-1",
-        "nguoi_duyet": "nguoi-7",
-        "ket_qua": "dong_y"
+        "owner": "nguoi-5",
+        "state": "dong_y"
       },
       {
         "loai_nghi": "phep_nam",
@@ -391,8 +635,8 @@
         "so_ngay_nghi": 3,
         "ly_do": "Nghỉ phép năm.",
         "nguoi_nhan_ban_giao": "nguoi-6",
-        "nguoi_duyet": "nguoi-5",
-        "ket_qua": "dong_y"
+        "owner": "nguoi-1",
+        "state": "dong_y"
       },
       {
         "loai_nghi": "phep_nam",
@@ -401,8 +645,8 @@
         "so_ngay_nghi": 1.5,
         "ly_do": "Đưa con đi khám.",
         "nguoi_nhan_ban_giao": "nguoi-1",
-        "nguoi_duyet": "nguoi-4",
-        "ket_qua": "dong_y"
+        "owner": "nguoi-6",
+        "state": "dong_y"
       },
       {
         "loai_nghi": "viec_rieng",
@@ -410,10 +654,9 @@
         "den_ngay": "2027-01-25",
         "so_ngay_nghi": 1,
         "ly_do": "Làm thủ tục nhà đất.",
-        "nguoi_nhan_ban_giao": "toi",
-        "nguoi_duyet": "nguoi-7",
-        "ket_qua": "tu_choi",
-        "ly_do_tu_choi": "Phòng có đợt quyết toán trong ngày này."
+        "nguoi_nhan_ban_giao": "nguoi-1",
+        "owner": "nguoi-5",
+        "state": "tu_choi"
       },
       {
         "loai_nghi": "khong_luong",
@@ -421,23 +664,23 @@
         "den_ngay": "2027-03-05",
         "so_ngay_nghi": 5,
         "ly_do": "Đi học lớp ngắn hạn.",
-        "nguoi_nhan_ban_giao": "nguoi-6",
-        "nguoi_duyet": "nguoi-5",
-        "ket_qua": "cho_duyet"
+        "nguoi_nhan_ban_giao": "nguoi-5",
+        "owner": "nguoi-1",
+        "state": "cho_cap_2"
       }
     ],
     "ngay_phep_nam": [
       {
-        "nguoi": "toi",
+        "nguoi": "nguoi-1",
         "nam": 2027
       },
       {
-        "nguoi": "nguoi-4",
+        "nguoi": "nguoi-5",
         "nam": 2027,
         "duoc_nghi": 14
       },
       {
-        "nguoi": "nguoi-3",
+        "nguoi": "nguoi-6",
         "nam": 2027
       }
     ]

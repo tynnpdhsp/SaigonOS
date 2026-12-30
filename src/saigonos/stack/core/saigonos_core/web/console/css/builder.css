@@ -407,6 +407,10 @@
   font-weight: 500;
 }
 
+.preview-tools select.input {
+  max-width: 320px;
+}
+
 .preview-area {
   display: flex;
   justify-content: center;
@@ -729,4 +733,236 @@ ol.conditions {
 
 .sheet-name {
   margin-top: 20px;
+}
+
+.flow-starts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flow-starts .type-choice {
+  width: 100%;
+}
+
+.flow-starts .type-choice[aria-expanded="true"] {
+  border-color: var(--primary);
+}
+
+.flow-questions {
+  padding: 16px 0 12px;
+}
+
+.flow-questions .actions,
+.flow-ticks ~ .actions {
+  margin-top: 20px;
+}
+
+.choices.tight {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px 24px;
+}
+
+.map-box {
+  margin: 0 -24px 8px;
+  padding: 0 8px;
+  overflow-x: auto;
+}
+
+.map {
+  display: block;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.map-line {
+  fill: none;
+  stroke: var(--faint);
+  stroke-width: 1.5;
+}
+
+.map-line.back {
+  stroke-dasharray: 5 4;
+}
+
+.map-tip {
+  fill: var(--faint);
+  stroke: none;
+}
+
+.map-state,
+.map-label {
+  cursor: pointer;
+}
+
+.map-state rect {
+  fill: var(--surface);
+  stroke: var(--separator);
+  stroke-width: 1.5;
+}
+
+.map-state.blue rect {
+  stroke: var(--info);
+}
+
+.map-state.green rect {
+  stroke: var(--success);
+}
+
+.map-state.gold rect {
+  stroke: var(--warning);
+}
+
+.map-state.red rect {
+  stroke: var(--danger);
+}
+
+.map-state:hover rect,
+.map-state.chosen rect {
+  fill: var(--head);
+  stroke-width: 2.5;
+}
+
+.map-state:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.map text {
+  fill: var(--text);
+  stroke: none;
+  font-size: 14px;
+  text-anchor: middle;
+}
+
+.map .map-state text {
+  font-weight: 500;
+}
+
+.map .map-label {
+  fill: var(--primary);
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 5px;
+}
+
+.map .map-label:hover,
+.map .map-label.chosen {
+  text-decoration: underline;
+}
+
+.flow-sentence {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.doers {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.doers li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 520px;
+}
+
+.flow-ticks {
+  align-items: flex-start;
+}
+
+.doing-title {
+  margin: 24px 0 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.doings {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doing {
+  padding: 12px 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.doing-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.doing-head strong {
+  flex: 1;
+}
+
+.givens {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.given {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.given .field-wide,
+.given .field-problem {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.given-text {
+  padding: 0 4px;
+}
+
+.words .chips {
+  margin-top: 4px;
+}
+
+.fields > .words {
+  margin-top: -12px;
+}
+
+.doings + .type-choices,
+.type-choices + .actions {
+  margin-top: 16px;
+}
+
+@media (max-width: 640px) {
+  .given {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .given > :not(.icon-button) {
+    grid-column: 1;
+  }
+
+  .given > .icon-button {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .given .field-wide,
+  .given .field-problem {
+    grid-column: 1 / -1;
+  }
 }

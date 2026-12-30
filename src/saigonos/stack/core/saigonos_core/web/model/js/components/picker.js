@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { h } from "../../../shared/js/components/dom.js";
+import { h, icon } from "../../../shared/js/components/dom.js";
 import { options, people } from "../services/rows.js";
 
 const PAUSE = 250;
@@ -145,5 +145,52 @@ export function picker(source, id, start) {
     node: h("div", { class: "picker" }, input, list),
     read: () => chosen?.id ?? null,
     linked: () => (chosen ? chosen.row : null),
+    clear() {
+      chosen = null;
+      input.value = "";
+    },
+  };
+}
+
+export function manyPicker(source, id, start) {
+  let people = start ?? [];
+  const one = picker(source, id, null);
+  const list = h("ul", { class: "chips" });
+  const node = h("div", { class: "many" }, list, one.node);
+
+  function draw() {
+    list.replaceChildren(
+      ...people.map((person) =>
+        h("li", {}, person.name, h("button", { type: "button", class: "icon-button small", "aria-label": `Bỏ ${person.name}`, onclick: () => drop(person) }, icon("close"))),
+      ),
+    );
+    list.hidden = people.length === 0;
+  }
+
+  function changed() {
+    draw();
+    node.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function drop(person) {
+    people = people.filter((item) => item !== person);
+    changed();
+  }
+
+  one.node.addEventListener("change", (event) => {
+    const found = one.linked();
+    if (found) {
+      event.stopPropagation();
+      people = people.some((person) => person.id === found.id) ? people : [...people, { id: found.id, name: source.nameOf(found) }];
+      one.clear();
+      changed();
+    }
+  });
+  draw();
+  return {
+    input: one.input,
+    node,
+    read: () => (people.length > 0 ? people.map((person) => person.id) : null),
+    linked: () => (people.length > 0 ? { full_name: people.map((person) => person.name).join(", ") } : null),
   };
 }

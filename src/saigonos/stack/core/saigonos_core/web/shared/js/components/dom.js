@@ -17,6 +17,8 @@ const ICONS = {
   up: '<polyline points="6 15 12 9 18 15"/>',
   calendar:
     '<rect x="3" y="5" width="18" height="16" rx="1"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="16" y1="3" x2="16" y2="7"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2.5h-15Z"/><path d="M10 21a2 2 0 0 0 4 0"/>',
+  inbox: '<path d="M3 13l3-8h12l3 8v6H3Z"/><path d="M3 13h5l1.5 3h5L16 13h5"/>',
   clock: '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/>',
   table:
     '<rect x="3" y="4" width="18" height="16" rx="1"/><line x1="3" y1="9.5" x2="21" y2="9.5"/><line x1="9" y1="9.5" x2="9" y2="20"/>',
@@ -30,23 +32,31 @@ const ICONS = {
 
 export const HANDLERS = Symbol("handlers");
 
-export function h(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
+function dressed(node, props, children) {
   for (const [key, value] of Object.entries(props)) {
     if (value === undefined || value === null || value === false) {
       continue;
     }
-    if (key === "class") {
-      node.className = value;
-    } else if (key.startsWith("on")) {
+    if (key.startsWith("on")) {
       node[key] = value;
       node[HANDLERS] = [...(node[HANDLERS] ?? []), key];
+    } else if (key === "style") {
+      // Chính sách của trang chặn thuộc tính style viết thẳng, nhưng cho đặt qua CSSOM
+      node.style.cssText = value;
     } else {
       node.setAttribute(key, value === true ? "" : value);
     }
   }
   node.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false));
   return node;
+}
+
+export function h(tag, props = {}, ...children) {
+  return dressed(document.createElement(tag), props, children);
+}
+
+export function svg(tag, props = {}, ...children) {
+  return dressed(document.createElementNS(SVG, tag), props, children);
 }
 
 export function icon(name) {

@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { plain } from "../../../shared/js/utils/names.js";
+import { STATE } from "./flow.js";
 import { defaultOf } from "./moments.js";
+import { logOf } from "./turns.js";
 
-export const ME = { id: "toi", name: "Trần Minh Anh", unit: "Phòng Kế toán" };
 const COUNT = 8;
 const DAY = 86_400_000;
-const PEOPLE = ["Nguyễn Thu Hà", "Trần Minh Anh", "Lê Quốc Đạt", "Phạm Gia Bảo", "Đỗ Thanh Tâm", "Vũ Hoài Nam", "Bùi Khánh Linh", "Hồ Đăng Khoa"];
-const UNITS = [ME.unit, "Phòng Hành chính", "Phòng Kỹ thuật"];
-export const CROWD = PEOPLE.map((name, index) => (name === ME.name ? { id: ME.id, full_name: name, unit: ME.unit } : { id: `nguoi-${index + 1}`, full_name: name, unit: UNITS[index % UNITS.length] }));
-const OWNERS = [CROWD[1], CROWD[3], CROWD[2]];
+const EACH = 3;
+const PEOPLE = [
+  ...["Nguyễn Thu Hà", "Trần Minh Anh", "Lê Quốc Đạt", "Phạm Gia Bảo", "Đỗ Thanh Tâm", "Vũ Hoài Nam", "Bùi Khánh Linh", "Hồ Đăng Khoa"],
+  ...["Đặng Ngọc Mai", "Hoàng Tuấn Kiệt", "Ngô Phương Thảo", "Dương Quang Huy", "Lý Hải Yến", "Phan Đức Long", "Trịnh Bảo Châu", "Mai Xuân Phúc"],
+];
+const UNITS = ["Phòng Kế toán", "Phòng Hành chính", "Phòng Kỹ thuật"];
 const FILES = [
   ["bien-ban.pdf", "application/pdf", 184_320],
   ["danh-sach.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", 24_576],
@@ -29,6 +32,30 @@ const LATER = / (ket thuc|den luc|den ngay|den gio|tra|xong|hoan thanh) /;
 const COMPUTED = new Set(["code", "formula", "rollup"]);
 
 const pick = (list, index) => list[index % list.length];
+
+// Mỗi vai trò có từ ba người, mỗi đơn vị có đủ các vai trò để thử được bước cần nhiều người duyệt và quyền theo đơn vị
+export function castOf(roles) {
+  const size = Math.min(Math.max(roles.length * EACH, COUNT), PEOPLE.length);
+  return PEOPLE.slice(0, size).map((name, index) => ({
+    id: `nguoi-${index + 1}`,
+    full_name: name,
+    unit: pick(UNITS, Math.max(0, Math.floor((index - 1) / roles.length))),
+    roles: roles.length > size ? roles.filter((_, place) => place % size === index) : [pick(roles, index)],
+  }));
+}
+
+function makers(entity, entities, cast) {
+  const { access } = entity.part_of ? entities.find((item) => item.name === entity.part_of) : entity;
+  const roles = new Set(access.filter((rule) => rule.allow.includes("create")).flatMap((rule) => rule.roles));
+  const found = cast.filter((person) => person.roles.some((role) => roles.has(role)));
+  return found.length > 0 ? found : cast;
+}
+
+function someone(field, index, cast) {
+  const known = cast.filter((person) => !field.role || person.roles.includes(field.role));
+  const [first, second] = [pick(known, index + 1), pick(known, index + 2)];
+  return field.many ? [...new Set([first.id, second.id])] : first.id;
+}
 
 function initials(title) {
   const words = plain(title).split(/[^a-z0-9]+/).filter(Boolean);
@@ -82,7 +109,7 @@ function fileOf(index) {
   return { id: `file-${index + 1}`, name, type, size };
 }
 
-function valueOf(entity, field, index, now) {
+function valueOf(entity, field, index, now, cast) {
   const later = LATER.test(` ${plain(field.title)} `);
   switch (field.type) {
     case "integer":
@@ -105,7 +132,7 @@ function valueOf(entity, field, index, now) {
     case "long_text":
       return index % 2 === 0 || field.required ? pick(NOTES, index) : null;
     case "person":
-      return pick(CROWD, index + (field.role ? 3 : 2)).id;
+      return someone(field, index, cast);
     case "file":
       return index % 3 === 0 || field.required ? [fileOf(index)] : null;
     default:
@@ -120,33 +147,47 @@ function placesIn(entity, parents) {
   return Array.from({ length: parents }, (_, parent) => Array.from({ length: 1 + (parent % 3) }, (__, index) => ({ parent: parent + 1, position: index + 1 }))).flat();
 }
 
-function made(entity, now, parents) {
+function made(entity, now, parents, cast) {
   return placesIn(entity, parents).map((place, index) => ({
     ...place,
-    ...Object.fromEntries(entity.fields.map((field) => [field.name, COMPUTED.has(field.type) ? null : valueOf(entity, field, index, now)])),
+    ...Object.fromEntries(entity.fields.map((field) => [field.name, COMPUTED.has(field.type) ? null : valueOf(entity, field, index, now, cast)])),
   }));
 }
 
-function fitted(entity, rows, now) {
+function fitted(entity, rows, now, owners, cast) {
   const seen = {};
   return rows.map((row, index) => {
     const values = entity.fields.map((field) => {
       const needed = field.required && !COMPUTED.has(field.type);
-      return [field.name, field.name in row ? row[field.name] : (defaultOf(field, pick(OWNERS, index)) ?? (needed ? valueOf(entity, field, index, now) : null))];
+      const unknown = field.type === "person" && [row[field.name] ?? []].flat().some((id) => !cast.some((person) => person.id === id && (!field.role || person.roles.includes(field.role))));
+      if (unknown) {
+        return [field.name, someone(field, index, cast)];
+      }
+      return [field.name, field.name in row ? row[field.name] : (defaultOf(field, pick(owners, index)) ?? (needed ? valueOf(entity, field, index, now, cast) : null))];
     });
     seen[row.parent] = (seen[row.parent] ?? 0) + 1;
     return { ...(entity.part_of ? { parent: row.parent, position: seen[row.parent] } : {}), ...Object.fromEntries(values) };
   });
 }
 
-export function sampleTables(entities, given = {}, now = Date.now()) {
+function started({ workflow }, row, index, at) {
+  if (!workflow) {
+    return {};
+  }
+  return { [STATE]: row[STATE] ?? pick(workflow.states, index).name, state_at: at, due_at: null };
+}
+
+export function sampleTables(entities, given = {}, now = Date.now(), cast = castOf(["mau.nhan-vien"])) {
   const tables = {};
   for (const entity of [...entities].sort((first, second) => Boolean(first.part_of) - Boolean(second.part_of))) {
-    const rows = given[entity.name] ? fitted(entity, given[entity.name], now) : made(entity, now, tables[entity.part_of]?.length);
+    const owners = makers(entity, entities, cast);
+    const rows = given[entity.name] ? fitted(entity, given[entity.name], now, owners, cast) : made(entity, now, tables[entity.part_of]?.length, cast);
     tables[entity.name] = rows.map((row, index) => {
-      const person = pick(OWNERS, index);
+      const sample = given[entity.name]?.[index] ?? {};
+      const person = cast.find((item) => item.id === sample.owner) ?? pick(owners, index);
       const at = new Date(now - (rows.length - index) * DAY).toISOString();
-      return { id: index + 1, owner: person.id, owner_name: person.full_name, owner_unit: person.unit, created_at: at, updated_at: at, ...row };
+      const state = started(entity, sample, index, at);
+      return { id: index + 1, owner: person.id, owner_name: person.full_name, owner_unit: person.unit, created_at: at, updated_at: at, ...state, ...row };
     });
   }
   for (const entity of entities) {
@@ -162,8 +203,9 @@ export function sampleTables(entities, given = {}, now = Date.now()) {
   return tables;
 }
 
-export function keptTables(entities, tables, given, now = Date.now()) {
-  const fresh = sampleTables(entities, given, now);
+export function keptTables(entities, tables, given, now = Date.now(), cast = undefined) {
+  const fresh = sampleTables(entities, given, now, cast);
+  Object.assign(logOf(fresh), logOf(tables));
   for (const entity of entities.filter((item) => tables[item.name])) {
     fresh[entity.name] = tables[entity.name].map((row, index) => ({ ...(fresh[entity.name][index] ?? {}), ...row }));
   }

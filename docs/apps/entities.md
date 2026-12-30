@@ -57,6 +57,9 @@ Mỗi thực thể là một bảng trong schema của ứng dụng. Ví dụ sa
 | `access` | Có | Quyền của các role, như ở mục [Quyền](#quyền). Bảng con không khai mục này |
 | `part_of` | Không | Tên thực thể cha, khi thực thể này là [bảng con](entity-logic.md#bảng-con) |
 | `rules` | Không | Các [quy tắc](entity-logic.md#quy-tắc) mà mỗi dòng phải đạt |
+| `workflow` | Không | [Quy trình duyệt](entity-workflow.md) của mỗi dòng: các trạng thái, các hành động và người được bấm |
+| `comments` | Không | Khi là `true`, trang chi tiết có phần [Trao đổi](entity-workflow.md#trao-đổi) |
+| `automations` | Không | Các [việc tự động](automations.md) chạy khi dữ liệu thay đổi hoặc tới giờ |
 
 Một ứng dụng có tối đa 40 thực thể.
 
@@ -75,9 +78,9 @@ Một ứng dụng có tối đa 40 thực thể.
 | `choice` | Một trong các lựa chọn khai ở `choices` | `choices`, bắt buộc |
 | `multi_choice` | Một hoặc nhiều lựa chọn khai ở `choices` | `choices`, bắt buộc |
 | `reference` | Một dòng của thực thể khác, hoặc của chính thực thể đó | `entity`, bắt buộc |
-| `person` | Một [người dùng của ứng dụng](#người-và-file) | `role` |
+| `person` | Một hoặc nhiều [người dùng của ứng dụng](#người-và-file) | `role`, `many` |
 | `file` | [File đính kèm](#người-và-file) | `many` |
-| `code` | [Mã tự tăng](entity-logic.md#mã-tự-tăng), ví dụ `DN-2026-0001` | `pattern`, bắt buộc |
+| `code` | [Mã tự tăng](entity-logic.md#mã-tự-tăng), ví dụ `DN-2026-0001` | `pattern`, bắt buộc, và `at` |
 | `formula` | Kết quả của một [công thức](entity-logic.md#công-thức) | `formula`, bắt buộc, `unit`, `decimals`, `plain` |
 | `rollup` | Số liệu [tính từ các dòng của thực thể khác](entity-logic.md#số-liệu-từ-bảng-khác) | `rollup`, bắt buộc, `unit`, `decimals`, `plain` |
 
@@ -119,7 +122,7 @@ Các quy tắc trên được cơ sở dữ liệu kiểm tra, nên lời gọi 
 
 ## Người và file
 
-Trường `person` lưu mã của một người dùng trong Keycloak. Người chọn được là người có ít nhất một role của ứng dụng. Khi khai `role`, chỉ người có role đó được chọn:
+Trường `person` lưu mã của một người dùng trong Keycloak. Người chọn được là người có ít nhất một role của ứng dụng. Khi khai `role`, chỉ người có role đó được chọn. Khi `many` là `true`, trường nhận nhiều người, ví dụ các thành viên của hội đồng:
 
 ```json
 { "name": "nguoi_duyet", "title": "Người duyệt", "type": "person", "required": true, "role": "nghi-phep.truong-phong" }
@@ -147,13 +150,13 @@ Mỗi phần tử của `access` cấp các quyền trong `allow` cho các role 
 - Khi khai `person`, quyền chỉ áp dụng cho các dòng ghi chính người đó ở trường `person` này, ví dụ người được giao xử lý.
 - Mỗi phần tử dùng một trong ba giới hạn trên.
 - Một role có thể nằm trong nhiều phần tử. Người dùng có tổng các quyền đó.
-- Role không được khai báo thì không thấy dòng nào. Trong ví dụ trên, nhân viên gửi phiếu báo hỏng và chỉ thấy phiếu của mình, còn quản lý thấy mọi phiếu.
+- Role không được khai báo thì không thấy dòng nào, trừ các dòng đang chờ người đó xử lý theo [quy trình](entity-workflow.md#quyền-trên-dòng-có-quy-trình). Trong ví dụ trên, nhân viên gửi phiếu báo hỏng và chỉ thấy phiếu của mình, còn quản lý thấy mọi phiếu.
 
 Lõi chuyển các quyền này thành chính sách RLS và lệnh `GRANT` cho role `<schema>_user`. Màn hình chỉ hiện các nút mà người dùng có quyền.
 
 ## Màn hình
 
-Menu có một mục cho mỗi thực thể mà người dùng được xem hoặc được thêm. Các màn hình gồm:
+Menu có một mục cho mỗi thực thể mà người dùng được xem hoặc được thêm. Thực thể có quy trình có thêm [các màn hình để xử lý và theo dõi](entity-workflow.md#màn-hình). Các màn hình của mỗi thực thể gồm:
 
 - Danh sách: 20 dòng mỗi trang, hiện trường `label` và tối đa 5 trường khác theo thứ tự khai báo. Bấm vào tên cột để sắp xếp. Danh sách lọc được theo 3 trường `choice` hoặc `boolean` đầu tiên và tìm được trong các trường `text`, gõ có dấu hay không dấu đều được.
 - Chi tiết: mọi trường của dòng, người tạo, thời điểm tạo và sửa, cùng các dòng của thực thể khác đang trỏ tới dòng này. File ảnh có hình thu nhỏ. Phần Lịch sử thay đổi ghi ai đã sửa trường nào, vào lúc nào, lấy từ [audit log](../admin/audit-log.md).
@@ -178,6 +181,7 @@ Lõi tạo sẵn các cột sau trong mỗi bảng. Trường của thực thể
 | `created_at`, `updated_at` | Thời điểm tạo và thời điểm sửa gần nhất |
 | `search_text` | Nội dung các trường `text` và `code`, họ tên ở các trường `person`, đã bỏ dấu và đổi thành chữ thường, dùng để tìm kiếm |
 | `parent`, `position` | Mã của dòng cha và thứ tự trong dòng cha, chỉ có ở bảng con |
+| `state`, `state_at`, `due_at` | Trạng thái, lúc tới trạng thái và hạn xử lý, chỉ có ở thực thể có [quy trình](entity-workflow.md) |
 
 API của ứng dụng dùng các bảng này như ở trang [Dữ liệu và API](database.md). Ví dụ, lời gọi sau tìm thiết bị theo tên và lấy kèm tên phòng:
 
@@ -227,6 +231,7 @@ Kế hoạch cài đặt:
 | Bỏ một lựa chọn trong `choices` | Khi còn dòng đang chọn giá trị đó, lệnh cài đặt dừng. Để chuyển các dòng này sang lựa chọn khác, khai giá trị cũ ở `replaces` của lựa chọn thay thế |
 | Đổi `formula` hoặc `rollup` | Mọi dòng được tính lại |
 | Đổi `role`, `editors` | Dòng cũ được giữ nguyên. Lần nhập sau theo giá trị mới |
+| Đổi `workflow` | Dòng đang xử lý [đi tiếp theo quy trình mới](entity-workflow.md#thay-đổi-quy-trình) |
 | Đổi `rules` | Dòng cũ không đạt quy tắc `check` được giữ nguyên. Với `unique` và `no_overlap`, lệnh cài đặt dừng khi còn dòng không đạt |
 | Đổi kiểu | Chỉ đổi được `text` sang `long_text` và `integer` sang `number`. Với kiểu khác, hãy thêm một trường mới |
 | Đổi `name` | Được coi là bỏ trường cũ và thêm trường mới. Để đổi chữ trên màn hình, sửa `title` |

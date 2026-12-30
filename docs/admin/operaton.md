@@ -7,6 +7,8 @@ SaigonOS dùng Operaton để chạy các quy trình BPMN 2.0. Trang này dành 
 
 Ba trang Cockpit, Tasklist và Admin của Operaton nằm ở địa chỉ `/operaton/`, ví dụ http://localhost:9080/operaton/. Cockpit dùng để theo dõi các quy trình đang chạy và xử lý incident. Tasklist dùng để xem và xử lý các việc. Admin dùng để quản lý quyền trong Operaton.
 
+Bảng có [quy trình duyệt](../apps/entity-workflow.md#theo-dõi-trên-operaton) trong ứng dụng tạo trên console cũng có một quy trình ở đây. Mỗi dòng chưa xong là một quy trình đang chạy, với mã của dòng ở business key. Các quy trình này do lõi điều khiển theo dữ liệu, nên chỉ xem ở Cockpit, không sửa hay hủy tại đây. Nếu bị sửa hoặc hủy, lõi tự dựng lại trong vòng 5 phút.
+
 Chỉ tài khoản có realm role `admin` đăng nhập được vào ba trang này. Mỗi lần đăng nhập phải nhập mật khẩu và mã OTP, kể cả khi đã đăng nhập vào một trang khác của hệ thống. Tài khoản không có realm role `admin` bị từ chối ngay sau khi nhập mật khẩu. Nội dung thông báo từ chối có khóa `saigonos-operaton-admin-only` và sửa được trong Admin Console của realm `saigonos`, ở mục Realm settings, thẻ Localization, phần Realm overrides.
 
 Khi một tài khoản bị khóa trong Keycloak, phiên đăng nhập của tài khoản trong Operaton kết thúc ngay ở lời gọi tiếp theo. Nút đăng xuất của ba trang chỉ kết thúc phiên của Operaton, nên các ứng dụng khác của hệ thống không bị đăng xuất.

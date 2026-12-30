@@ -10,6 +10,10 @@ function chosenIn(entity, field, row) {
   }
   if (field.type === "person") {
     const [id, name] = [row[field.name], row[nameOf(field)]];
+    if (field.many) {
+      const names = name?.split(", ") ?? [];
+      return id.map((person, index) => ({ id: person, name: names[index] ?? "Không rõ" }));
+    }
     return { id, name, row: { id, full_name: name } };
   }
   const found = row[alias(field)] ?? undefined;

@@ -9,8 +9,9 @@ const COLUMNS = 6;
 
 export function columnsOf(entity, without = null) {
   const main = entity.whole ? undefined : entity.field(entity.label);
+  const own = entity.flow ? [entity.flow.field] : [];
   const others = entity.fields.filter((field) => field !== main && field.type !== "long_text" && field.name !== without);
-  return [main, ...others].slice(0, main ? COLUMNS : COLUMNS + 1);
+  return [main, ...own, ...others].slice(0, main ? COLUMNS : COLUMNS + 1);
 }
 
 const styleOf = (field) => (isNumeric(field) ? "nowrap number" : field.unique || field.type === "code" ? "nowrap" : null);

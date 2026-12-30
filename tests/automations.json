@@ -1,0 +1,302 @@
+{
+  "app": "muon-do",
+  "title": "Mượn đồ",
+  "roles": { "muon-do.quan-ly": "Quản lý", "muon-do.thu-kho": "Thủ kho", "muon-do.nhan-vien": "Nhân viên" },
+  "people": {
+    "ql": { "name": "Đỗ Gia Bảo", "unit": "Phòng Kỹ thuật", "roles": ["muon-do.quan-ly"] },
+    "kho": { "name": "Lê Quốc Đạt", "unit": "Phòng Kỹ thuật", "roles": ["muon-do.thu-kho"] },
+    "kho2": { "name": "Vũ Hoài Nam", "unit": "Phòng Kế toán", "roles": ["muon-do.thu-kho"] },
+    "nv": { "name": "Trần Minh Anh", "unit": "Phòng Kỹ thuật", "roles": ["muon-do.nhan-vien"] }
+  },
+  "entities": [
+    {
+      "name": "do_dung",
+      "title": "Đồ dùng",
+      "fields": [
+        { "name": "ten", "title": "Tên", "type": "text", "required": true },
+        { "name": "gia", "title": "Giá", "type": "number", "unit": "đồng", "min": 0 },
+        {
+          "name": "tinh_trang",
+          "title": "Tình trạng",
+          "type": "choice",
+          "choices": [
+            { "value": "san", "title": "Sẵn sàng" },
+            { "value": "muon", "title": "Đang mượn" },
+            { "value": "hong", "title": "Hỏng" }
+          ],
+          "default": "san",
+          "required": true,
+          "editors": ["muon-do.quan-ly"]
+        },
+        { "name": "so_lan", "title": "Số lần đổi", "type": "integer", "default": 0 },
+        { "name": "giu", "title": "Người giữ", "type": "person" }
+      ],
+      "access": [
+        { "roles": ["muon-do.quan-ly", "muon-do.thu-kho"], "allow": ["read", "create", "update", "delete"] },
+        { "roles": ["muon-do.nhan-vien"], "allow": ["read"] }
+      ],
+      "automations": [
+        {
+          "name": "bao_hong",
+          "title": "Báo quản lý khi hỏng",
+          "on": { "event": "change", "fields": ["tinh_trang"] },
+          "when": [{ "field": "tinh_trang", "value": "hong" }],
+          "do": [
+            {
+              "kind": "notify",
+              "to": [
+                { "roles": ["muon-do.quan-ly"] },
+                { "person": "giu" }
+              ],
+              "title": "{ten} đang hỏng",
+              "body": "Giá {gia}. Tình trạng {tinh_trang}. Người giữ {giu}.",
+              "email": true,
+              "group": true
+            },
+            {
+              "kind": "add",
+              "table": "nhat_ky",
+              "values": [
+                { "field": "do_dung", "row": true },
+                { "field": "noi_dung", "formula": "\"Hỏng: \" & ten" },
+                { "field": "ngay", "value": "today" },
+                { "field": "nguoi", "copy": "giu" }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "tu_tang",
+          "title": "Tự tăng số lần đổi",
+          "on": { "event": "change", "fields": ["so_lan"] },
+          "when": [{ "field": "so_lan", "op": ">", "value": 0 }],
+          "do": [{ "kind": "set", "values": [{ "field": "so_lan", "formula": "so_lan + 1" }] }]
+        }
+      ]
+    },
+    {
+      "name": "phieu",
+      "title": "Phiếu mượn",
+      "fields": [
+        { "name": "so", "title": "Số", "type": "code", "pattern": "PM-{number:3}" },
+        { "name": "do_dung", "title": "Đồ dùng", "type": "reference", "entity": "do_dung", "required": true },
+        { "name": "han_tra", "title": "Hạn trả", "type": "date", "required": true },
+        { "name": "email", "title": "Email", "type": "text", "format": "email" },
+        { "name": "ghi_chu", "title": "Ghi chú", "type": "text" }
+      ],
+      "access": [
+        { "roles": ["muon-do.nhan-vien"], "allow": ["read", "create"], "own": true },
+        { "roles": ["muon-do.quan-ly", "muon-do.thu-kho"], "allow": ["read", "create", "update"] }
+      ],
+      "workflow": {
+        "states": [
+          { "name": "moi", "title": "Mới" },
+          { "name": "dang_muon", "title": "Đang mượn", "color": "gold", "editable": true },
+          { "name": "da_tra", "title": "Đã trả", "color": "green" }
+        ],
+        "actions": [
+          {
+            "name": "giao",
+            "title": "Giao đồ",
+            "from": ["moi"],
+            "to": "dang_muon",
+            "by": [{ "roles": ["muon-do.thu-kho"], "unit": true }]
+          },
+          {
+            "name": "tra",
+            "title": "Nhận lại",
+            "from": ["dang_muon"],
+            "to": "da_tra",
+            "by": [{ "roles": ["muon-do.thu-kho"] }]
+          }
+        ]
+      },
+      "automations": [
+        {
+          "name": "da_nhan",
+          "title": "Báo đã nhận phiếu",
+          "on": { "event": "create" },
+          "do": [
+            {
+              "kind": "notify",
+              "to": [
+                { "own": true },
+                { "email": "email" },
+                { "roles": ["muon-do.thu-kho"], "unit": true }
+              ],
+              "title": "Đã nhận phiếu {so}",
+              "body": "Đồ dùng: {do_dung}, giá {do_dung.gia}. Hạn trả {han_tra}."
+            }
+          ]
+        },
+        {
+          "name": "giao_ngay",
+          "title": "Giao ngay đồ rẻ",
+          "on": { "event": "create" },
+          "when": [{ "field": "do_dung.gia", "op": "<", "value": 100000 }],
+          "do": [{ "kind": "act", "action": "giao" }]
+        },
+        {
+          "name": "dang_muon",
+          "title": "Đổi tình trạng khi giao",
+          "on": { "event": "state", "states": ["dang_muon"] },
+          "do": [
+            {
+              "kind": "set",
+              "link": "do_dung",
+              "values": [
+                { "field": "tinh_trang", "value": "muon" },
+                { "field": "giu", "copy": "owner" }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "da_tra",
+          "title": "Đổi tình trạng khi trả",
+          "on": { "event": "state", "states": ["da_tra"] },
+          "do": [
+            {
+              "kind": "set",
+              "link": "do_dung",
+              "values": [
+                { "field": "tinh_trang", "value": "san" },
+                { "field": "giu", "clear": true }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "gia_am",
+          "title": "Đặt giá sai",
+          "on": { "event": "create" },
+          "when": [{ "field": "ghi_chu", "value": "sai" }],
+          "do": [
+            { "kind": "add", "table": "nhat_ky", "values": [{ "field": "noi_dung", "value": "Không được giữ lại" }] },
+            { "kind": "set", "link": "do_dung", "values": [{ "field": "gia", "formula": "0 - do_dung.gia" }] }
+          ]
+        },
+        {
+          "name": "nhac",
+          "title": "Nhắc trước hạn một ngày",
+          "on": { "event": "day", "field": "han_tra", "days": -1, "at": "00:00" },
+          "when": [{ "field": "state", "value": "dang_muon" }],
+          "do": [{ "kind": "notify", "to": [{ "own": true }], "title": "Mai tới hạn trả {do_dung}" }]
+        },
+        {
+          "name": "tong_hop",
+          "title": "Nhắc hằng ngày",
+          "on": { "event": "schedule", "every": "day", "at": "00:00", "once": true },
+          "do": [
+            { "kind": "notify", "to": [{ "roles": ["muon-do.quan-ly"] }], "title": "Kiểm tra phiếu mượn" },
+            {
+              "kind": "add",
+              "table": "nhat_ky",
+              "values": [
+                { "field": "noi_dung", "value": "Kiểm tra hằng ngày" },
+                { "field": "ngay", "value": "today" }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nhat_ky",
+      "title": "Nhật ký",
+      "fields": [
+        { "name": "noi_dung", "title": "Nội dung", "type": "text", "required": true },
+        { "name": "ngay", "title": "Ngày", "type": "date" },
+        { "name": "do_dung", "title": "Đồ dùng", "type": "reference", "entity": "do_dung" },
+        { "name": "nguoi", "title": "Người liên quan", "type": "person" }
+      ],
+      "access": [{ "roles": ["muon-do.quan-ly"], "allow": ["read", "create"] }],
+      "automations": [
+        {
+          "name": "tu_them",
+          "title": "Tự thêm mãi",
+          "on": { "event": "create" },
+          "when": [{ "field": "noi_dung", "value": "lặp" }],
+          "do": [{ "kind": "add", "table": "nhat_ky", "values": [{ "field": "noi_dung", "value": "lặp" }] }]
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "title": "thêm phiếu thì báo người tạo và thủ kho cùng đơn vị, giao và nhận lại thì đồ dùng đổi tình trạng",
+      "steps": [
+        { "as": "ql", "add": "do_dung", "values": { "ten": "Máy chiếu", "gia": 12500000.5 }, "row": "chieu" },
+        { "as": "nv", "add": "phieu", "values": { "do_dung": "@chieu", "han_tra": "2027-01-05" }, "row": "p" },
+        { "row": "p", "has": { "state": "moi", "so": "PM-001" } },
+        {
+          "told": "nv",
+          "title": "Đã nhận phiếu PM-001",
+          "body": "Đồ dùng: Máy chiếu, giá 12.500.000,5 đồng. Hạn trả 05/01/2027."
+        },
+        { "told": "kho", "title": "Đã nhận phiếu PM-001" },
+        { "told": "kho2", "title": "Đã nhận phiếu PM-001", "none": true },
+        { "as": "kho", "act": "giao", "row": "p" },
+        { "row": "chieu", "has": { "tinh_trang": "muon", "giu": "nv", "giu_name": "Trần Minh Anh" } },
+        { "as": "kho", "act": "tra", "row": "p" },
+        { "row": "chieu", "has": { "tinh_trang": "san", "giu": null } }
+      ]
+    },
+    {
+      "title": "đồ rẻ được giao ngay khi thêm phiếu và nối tiếp sang đổi tình trạng",
+      "steps": [
+        { "as": "ql", "add": "do_dung", "values": { "ten": "Chuột", "gia": 90000 }, "row": "chuot" },
+        { "as": "nv", "add": "phieu", "values": { "do_dung": "@chuot", "han_tra": "2027-01-05" }, "row": "p" },
+        { "row": "p", "has": { "state": "dang_muon" } },
+        { "row": "chuot", "has": { "tinh_trang": "muon", "giu": "nv" } }
+      ]
+    },
+    {
+      "title": "một trường đổi và đạt điều kiện thì báo người giữ và ghi nhật ký, đổi trường khác thì không",
+      "steps": [
+        { "as": "ql", "add": "do_dung", "values": { "ten": "Loa", "gia": 250000, "giu": "nv" }, "row": "loa" },
+        { "as": "kho", "change": { "gia": 260000 }, "row": "loa" },
+        { "count": "nhat_ky", "is": 0 },
+        { "as": "ql", "change": { "tinh_trang": "hong" }, "row": "loa" },
+        {
+          "count": "nhat_ky",
+          "is": 1,
+          "last": { "noi_dung": "Hỏng: Loa", "do_dung": "@loa", "nguoi": "nv", "owner_name": "Đỗ Gia Bảo" }
+        },
+        {
+          "told": "ql",
+          "title": "Loa đang hỏng",
+          "body": "Giá 260.000 đồng. Tình trạng Hỏng. Người giữ Trần Minh Anh."
+        },
+        { "told": "nv", "title": "Loa đang hỏng" },
+        { "as": "ql", "change": { "gia": 270000 }, "row": "loa" },
+        { "count": "nhat_ky", "is": 1 }
+      ]
+    },
+    {
+      "title": "các việc tự động gọi nhau dừng lại, một dòng không chạy lại cùng một việc trong một lần lưu",
+      "steps": [
+        { "as": "ql", "add": "nhat_ky", "values": { "noi_dung": "lặp" }, "row": "n" },
+        { "count": "nhat_ky", "is": 6 },
+        { "as": "ql", "add": "do_dung", "values": { "ten": "Bút" }, "row": "but" },
+        { "as": "ql", "change": { "so_lan": 1 }, "row": "but" },
+        { "row": "but", "has": { "so_lan": 2 } }
+      ]
+    },
+    {
+      "title": "việc tự động bị lỗi thì bỏ cả lượt, thao tác của người dùng vẫn được lưu",
+      "steps": [
+        { "as": "ql", "add": "do_dung", "values": { "ten": "Màn hình", "gia": 3000000 }, "row": "man" },
+        {
+          "as": "nv",
+          "add": "phieu",
+          "values": { "do_dung": "@man", "han_tra": "2027-01-05", "ghi_chu": "sai" },
+          "row": "p"
+        },
+        { "row": "p", "has": { "state": "moi", "ghi_chu": "sai" } },
+        { "row": "man", "has": { "gia": 3000000 } },
+        { "count": "nhat_ky", "is": 0 }
+      ]
+    }
+  ]
+}

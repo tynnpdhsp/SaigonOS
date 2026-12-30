@@ -22,6 +22,10 @@ UPDATE core.notifications SET read_at = now()
 WHERE id = $1 AND recipient = core.uid() AND read_at IS NULL
 RETURNING id, title, body, link, created_at, read_at
 """
+MARK_ALL = """
+UPDATE core.notifications SET read_at = now()
+WHERE recipient = core.uid() AND read_at IS NULL
+"""
 FIND = """
 SELECT id, title, body, link, created_at, read_at FROM core.notifications
 WHERE id = $1 AND recipient = core.uid()
@@ -61,6 +65,18 @@ async def list_notifications(
     async with request.app.state.database.session(user) as connection:
         rows = await connection.fetch(LIST, offset, limit)
     return [Notification(**row) for row in rows]
+
+
+@router.post(
+    "/read-all",
+    status_code=204,
+    summary="Đánh dấu mọi thông báo đã đọc",
+    description="Ghi thời điểm đọc cho các thông báo chưa đọc của người gọi",
+    responses=UNAUTHORIZED | UNAVAILABLE,
+)
+async def mark_all_read(request: Request, user: User) -> None:
+    async with request.app.state.database.service_session(user) as connection:
+        await connection.execute(MARK_ALL)
 
 
 @router.post(

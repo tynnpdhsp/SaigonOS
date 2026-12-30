@@ -5,12 +5,14 @@ import { DESCRIBED, WEB } from "./env.mjs";
 
 const { memorySource } = await import(`${WEB}model/js/services/memory.js`);
 const { Model } = await import(`${WEB}model/js/utils/model.js`);
-const { explained } = await import(`${WEB}model/js/utils/errors.js`);
-const { sampleTables, CROWD, ME } = await import(`${WEB}model/js/utils/samples.js`);
+const { explained } = await import(`${WEB}shared/js/utils/errors.js`);
+const { castOf, sampleTables } = await import(`${WEB}model/js/utils/samples.js`);
 
 const ASKED = { words: [], filters: [], sort: null, page: 1, size: 20 };
 const [STAFF, HEAD, HR] = ["nhan-vien", "truong-phong", "nhan-su"].map((name) => `don-nghi.${name}`);
-const [, , , , OTHER, , NEAR] = CROWD;
+const CROWD = castOf([STAFF, HEAD, HR]);
+const [{ full_name: MY_NAME, ...MINE }, NEAR, , , , , OTHER] = CROWD;
+const ME = { ...MINE, name: MY_NAME };
 let tables;
 
 function as(role, person = ME) {
@@ -36,7 +38,7 @@ test("người được chọn hiện bằng họ tên, tìm được không d�
   const row = await source.rowOf(model, leaves, id);
   assert.deepEqual([row.ban_giao_name, row.owner_name, row.so_ngay, row.nam], [OTHER.full_name, ME.name, 2, 2027]);
   assert.equal(row.tom_tat, `${ME.name} nghỉ từ 11/01/2027, ${NEAR.full_name} duyệt`);
-  assert.deepEqual((await source.people(leaves, leaves.field("ban_giao"), "do thanh", null, 20)).map((person) => person.id), [OTHER.id]);
+  assert.deepEqual((await source.people(leaves, leaves.field("ban_giao"), "khanh linh", null, 20)).map((person) => person.id), [OTHER.id]);
   assert.ok(!(await source.people(leaves, leaves.field("nguoi_duyet"), "", null, 20)).some((person) => person.id === ME.id));
 });
 
@@ -112,8 +114,20 @@ test("nhập nhiều dòng một lần, một dòng sai thì không dòng nào �
 
 test("dữ liệu mẫu có người duyệt và file", () => {
   const { entities } = new Model(DESCRIBED.leave, { sub: ME.id, preferred_username: "x" });
-  const { don: leaves } = sampleTables(entities);
+  const { don: leaves } = sampleTables(entities, {}, Date.now(), CROWD);
 
   assert.ok(leaves.every((row) => CROWD.some((person) => person.id === row.nguoi_duyet)));
   assert.ok(leaves.some((row) => row.giay_to?.[0].name.includes(".")));
+});
+
+test("mỗi vai trò có từ ba người, đơn vị nào cũng có đủ các vai trò", () => {
+  for (const count of [1, 2, 3, 4, 5]) {
+    const roles = Array.from({ length: count }, (_, index) => `mau.vai-${index}`);
+    const cast = castOf(roles);
+    assert.ok(roles.every((role) => cast.filter((person) => person.roles.includes(role)).length >= 3));
+    const [first] = cast;
+    assert.deepEqual(new Set(cast.filter((person) => person.unit === first.unit).flatMap((person) => person.roles)), new Set(roles));
+  }
+  const many = Array.from({ length: 20 }, (_, index) => `mau.vai-${index}`);
+  assert.deepEqual(new Set(castOf(many).flatMap((person) => person.roles)), new Set(many));
 });

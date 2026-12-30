@@ -1,17 +1,25 @@
 {
   "title": "Đề nghị mua sắm",
-  "description": "Mỗi đề nghị có nhiều dòng hàng. Đơn giá lấy từ danh mục, thành tiền và tổng tiền tự tính.",
+  "description": "Mỗi đề nghị có nhiều dòng hàng, tổng tiền tự tính. Trên 5 triệu đồng thì cần thêm ba phiếu đồng ý của hội đồng mua sắm.",
   "manifest": {
     "name": "mua-sam",
     "title": "Đề nghị mua sắm",
     "roles": [
       {
-        "name": "mua-sam.quan-ly",
-        "description": "Quản lý"
-      },
-      {
         "name": "mua-sam.nhan-vien",
         "description": "Nhân viên"
+      },
+      {
+        "name": "mua-sam.truong-phong",
+        "description": "Trưởng phòng"
+      },
+      {
+        "name": "mua-sam.hoi-dong",
+        "description": "Hội đồng mua sắm"
+      },
+      {
+        "name": "mua-sam.mua-hang",
+        "description": "Bộ phận mua hàng"
       }
     ],
     "entities": [
@@ -42,49 +50,21 @@
             "type": "date"
           },
           {
-            "name": "trang_thai",
-            "title": "Trạng thái",
-            "type": "choice",
-            "required": true,
-            "default": "dang_soan",
-            "choices": [
-              {
-                "value": "dang_soan",
-                "title": "Đang soạn"
-              },
-              {
-                "value": "da_duyet",
-                "title": "Đã duyệt",
-                "color": "blue"
-              },
-              {
-                "value": "da_mua",
-                "title": "Đã mua",
-                "color": "green"
-              },
-              {
-                "value": "tu_choi",
-                "title": "Từ chối",
-                "color": "red"
-              }
-            ]
-          },
-          {
-            "name": "ly_do",
-            "title": "Lý do từ chối",
-            "type": "long_text",
-            "required": true,
-            "show_when": [
-              {
-                "field": "trang_thai",
-                "value": "tu_choi"
-              }
-            ]
-          },
-          {
             "name": "ghi_chu",
             "title": "Ghi chú",
             "type": "long_text"
+          },
+          {
+            "name": "ngay_mua",
+            "title": "Ngày mua",
+            "type": "date",
+            "required": true,
+            "show_when": [
+              {
+                "field": "state",
+                "value": "da_mua"
+              }
+            ]
           },
           {
             "name": "so_dong",
@@ -124,25 +104,351 @@
         "access": [
           {
             "roles": [
-              "mua-sam.quan-ly"
+              "mua-sam.nhan-vien",
+              "mua-sam.truong-phong"
             ],
             "allow": [
               "read",
               "create",
               "update",
               "delete"
-            ]
+            ],
+            "own": true
           },
           {
             "roles": [
-              "mua-sam.nhan-vien"
+              "mua-sam.truong-phong"
             ],
             "allow": [
-              "read",
-              "create",
-              "update"
+              "read"
             ],
-            "own": true
+            "unit": true
+          },
+          {
+            "roles": [
+              "mua-sam.hoi-dong",
+              "mua-sam.mua-hang"
+            ],
+            "allow": [
+              "read"
+            ]
+          }
+        ],
+        "workflow": {
+          "states": [
+            {
+              "name": "soan",
+              "title": "Đang soạn",
+              "editable": true
+            },
+            {
+              "name": "cho_cap_1",
+              "title": "Chờ trưởng phòng duyệt",
+              "color": "gold",
+              "handover": true,
+              "deadline": {
+                "after": 2,
+                "unit": "workdays",
+                "remind": 8
+              }
+            },
+            {
+              "name": "cho_cap_2",
+              "title": "Chờ hội đồng mua sắm duyệt",
+              "color": "gold",
+              "handover": true,
+              "deadline": {
+                "after": 3,
+                "unit": "workdays",
+                "remind": 8
+              }
+            },
+            {
+              "name": "da_duyet",
+              "title": "Đã duyệt",
+              "color": "blue"
+            },
+            {
+              "name": "da_mua",
+              "title": "Đã mua",
+              "color": "green"
+            },
+            {
+              "name": "tu_choi",
+              "title": "Từ chối",
+              "color": "red"
+            },
+            {
+              "name": "da_huy",
+              "title": "Đã hủy"
+            }
+          ],
+          "actions": [
+            {
+              "name": "gui",
+              "title": "Gửi duyệt",
+              "from": [
+                "soan"
+              ],
+              "to": "cho_cap_1",
+              "by": [
+                {
+                  "own": true
+                }
+              ],
+              "note": "none"
+            },
+            {
+              "name": "duyet",
+              "title": "Duyệt",
+              "from": [
+                "cho_cap_1"
+              ],
+              "to": "da_duyet",
+              "by": [
+                {
+                  "roles": [
+                    "mua-sam.truong-phong"
+                  ],
+                  "unit": true
+                }
+              ],
+              "when": [
+                {
+                  "field": "tong_tien",
+                  "op": "<=",
+                  "value": 5000000
+                }
+              ]
+            },
+            {
+              "name": "trinh",
+              "title": "Duyệt và trình cấp trên",
+              "from": [
+                "cho_cap_1"
+              ],
+              "to": "cho_cap_2",
+              "by": [
+                {
+                  "roles": [
+                    "mua-sam.truong-phong"
+                  ],
+                  "unit": true
+                }
+              ],
+              "when": [
+                {
+                  "field": "tong_tien",
+                  "op": ">",
+                  "value": 5000000
+                }
+              ]
+            },
+            {
+              "name": "dong_y_mua",
+              "title": "Đồng ý mua",
+              "from": [
+                "cho_cap_2"
+              ],
+              "to": "da_duyet",
+              "by": [
+                {
+                  "roles": [
+                    "mua-sam.hoi-dong"
+                  ]
+                }
+              ],
+              "votes": 3
+            },
+            {
+              "name": "bao_da_mua",
+              "title": "Báo đã mua",
+              "from": [
+                "da_duyet"
+              ],
+              "to": "da_mua",
+              "by": [
+                {
+                  "roles": [
+                    "mua-sam.mua-hang"
+                  ]
+                }
+              ],
+              "fields": [
+                "ngay_mua"
+              ]
+            },
+            {
+              "name": "tu_choi",
+              "title": "Từ chối",
+              "from": [
+                "cho_cap_1"
+              ],
+              "to": "tu_choi",
+              "by": [
+                {
+                  "roles": [
+                    "mua-sam.truong-phong"
+                  ],
+                  "unit": true
+                }
+              ],
+              "note": "required",
+              "style": "danger"
+            },
+            {
+              "name": "tu_choi_lan_2",
+              "title": "Từ chối",
+              "from": [
+                "cho_cap_2"
+              ],
+              "to": "tu_choi",
+              "by": [
+                {
+                  "roles": [
+                    "mua-sam.hoi-dong"
+                  ]
+                }
+              ],
+              "note": "required",
+              "style": "danger"
+            },
+            {
+              "name": "tra_lai",
+              "title": "Trả lại",
+              "from": [
+                "cho_cap_1"
+              ],
+              "to": "soan",
+              "by": [
+                {
+                  "roles": [
+                    "mua-sam.truong-phong"
+                  ],
+                  "unit": true
+                }
+              ],
+              "note": "required",
+              "side": true
+            },
+            {
+              "name": "tra_lai_lan_2",
+              "title": "Trả lại",
+              "from": [
+                "cho_cap_2"
+              ],
+              "to": "soan",
+              "by": [
+                {
+                  "roles": [
+                    "mua-sam.hoi-dong"
+                  ]
+                }
+              ],
+              "note": "required",
+              "side": true
+            },
+            {
+              "name": "thu_hoi",
+              "title": "Thu hồi",
+              "from": [
+                "cho_cap_1"
+              ],
+              "to": "soan",
+              "by": [
+                {
+                  "own": true
+                }
+              ],
+              "side": true,
+              "note": "none"
+            },
+            {
+              "name": "huy",
+              "title": "Hủy",
+              "from": [
+                "soan"
+              ],
+              "to": "da_huy",
+              "by": [
+                {
+                  "own": true
+                }
+              ],
+              "side": true,
+              "note": "none",
+              "style": "danger"
+            },
+            {
+              "name": "mo_lai",
+              "title": "Mở lại",
+              "from": [
+                "da_huy"
+              ],
+              "to": "soan",
+              "by": [
+                {
+                  "own": true
+                }
+              ],
+              "side": true,
+              "note": "none"
+            }
+          ]
+        },
+        "comments": true,
+        "automations": [
+          {
+            "name": "nhac_khi_sap_toi_ngay_can",
+            "title": "Nhắc khi sắp tới ngày cần hàng",
+            "on": {
+              "event": "day",
+              "field": "ngay_can",
+              "days": -3,
+              "at": "08:00"
+            },
+            "when": [
+              {
+                "field": "state",
+                "value": "da_duyet"
+              }
+            ],
+            "do": [
+              {
+                "kind": "notify",
+                "to": [
+                  {
+                    "roles": [
+                      "mua-sam.mua-hang"
+                    ]
+                  }
+                ],
+                "title": "{noi_dung} cần có trước ngày {ngay_can}",
+                "body": "Đề nghị {so} của {owner}, tổng tiền {tong_tien}."
+              }
+            ]
+          },
+          {
+            "name": "bao_nguoi_de_nghi_khi_da",
+            "title": "Báo người đề nghị khi đã mua",
+            "on": {
+              "event": "state",
+              "states": [
+                "da_mua"
+              ]
+            },
+            "do": [
+              {
+                "kind": "notify",
+                "to": [
+                  {
+                    "own": true
+                  }
+                ],
+                "title": "Đã mua {noi_dung}",
+                "body": "Mua ngày {ngay_mua}. Bạn liên hệ bộ phận mua hàng để nhận."
+              }
+            ]
           }
         ]
       },
@@ -223,7 +529,7 @@
         "access": [
           {
             "roles": [
-              "mua-sam.quan-ly"
+              "mua-sam.mua-hang"
             ],
             "allow": [
               "read",
@@ -234,7 +540,9 @@
           },
           {
             "roles": [
-              "mua-sam.nhan-vien"
+              "mua-sam.nhan-vien",
+              "mua-sam.truong-phong",
+              "mua-sam.hoi-dong"
             ],
             "allow": [
               "read"
@@ -275,24 +583,38 @@
     "de_nghi": [
       {
         "noi_dung": "Văn phòng phẩm quý I",
-        "don_vi": "Phòng Hành chính",
-        "trang_thai": "da_duyet"
+        "don_vi": "Phòng Kế toán",
+        "ngay_can": "2027-01-15",
+        "owner": "nguoi-1",
+        "state": "cho_cap_1"
       },
       {
         "noi_dung": "Máy tính cho nhân viên mới",
         "don_vi": "Phòng Kế toán",
-        "trang_thai": "dang_soan"
+        "ngay_can": "2027-02-01",
+        "owner": "nguoi-1",
+        "state": "cho_cap_2"
       },
       {
         "noi_dung": "Thay ghế phòng họp",
-        "don_vi": "Phòng Hành chính",
-        "trang_thai": "da_mua"
+        "don_vi": "Phòng Kế toán",
+        "ngay_can": "2027-01-10",
+        "ngay_mua": "2027-01-06",
+        "owner": "nguoi-5",
+        "state": "da_mua"
       },
       {
         "noi_dung": "Mua thêm máy tính dự phòng",
         "don_vi": "Phòng Kỹ thuật",
-        "trang_thai": "tu_choi",
-        "ly_do": "Đã đủ máy dự phòng trong năm nay."
+        "owner": "nguoi-6",
+        "state": "tu_choi"
+      },
+      {
+        "noi_dung": "Mực in cho phòng Kế toán",
+        "don_vi": "Phòng Kế toán",
+        "ngay_can": "2027-01-20",
+        "owner": "nguoi-1",
+        "state": "da_duyet"
       }
     ],
     "dong_hang": [
@@ -325,6 +647,11 @@
         "parent": 4,
         "mat_hang": 4,
         "so_luong": 1
+      },
+      {
+        "parent": 5,
+        "mat_hang": 2,
+        "so_luong": 3
       }
     ]
   }

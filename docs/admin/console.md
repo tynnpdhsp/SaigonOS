@@ -58,8 +58,19 @@ Trang Hệ thống có các thông tin sau:
 
 - Phiên bản SaigonOS và dung lượng ổ cứng còn trống.
 - Trạng thái của các service. Mỗi lần mở trang, service `core` gọi thử từng service. Để kiểm tra đầy đủ hơn, chạy lệnh `saigonos doctor` trên máy chủ.
+- [Lịch làm việc](#lịch-làm-việc) của đơn vị.
 - 20 bản sao lưu mới nhất trong thư mục `backups` của thư mục làm việc. Bản sao lưu được tạo bằng lệnh [`saigonos backup`](backup.md).
 - Đường dẫn tới Admin Console của Keycloak, Operaton Cockpit và Grafana, khi [giám sát](monitoring.md) được bật.
+
+### Lịch làm việc
+
+Hạn xử lý tính theo ngày làm việc của các [quy trình duyệt](../apps/entity-workflow.md#hạn-xử-lý) bỏ qua các ngày nghỉ nhập ở đây. Quản trị viên chọn các ngày nghỉ hằng tuần và thêm các ngày nghỉ trong năm. Khi mới cài đặt, lịch chưa có ngày nghỉ nào. Sửa lịch không làm đổi hạn của các dòng đang xử lý.
+
+## Tự động hóa của ứng dụng
+
+Trang của ứng dụng liệt kê các [việc tự động](../apps/automations.md) kèm lần chạy cuối và số lần bị lỗi. Nút Tắt dừng một việc mà không cần phát hành lại ứng dụng. Trang Nhật ký chạy ghi kết quả từng lần chạy trong 90 ngày gần nhất, lọc được theo kết quả. Lần bị lỗi có lý do và nút Chạy lại.
+
+![Nhật ký chạy của các việc tự động](../assets/console/console-runs.png)
 
 ## Service installer
 
