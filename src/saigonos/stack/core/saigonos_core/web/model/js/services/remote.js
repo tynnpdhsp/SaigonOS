@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { api, call, send } from "../../../shared/js/services/api.js";
+import { plain } from "../../../shared/js/utils/names.js";
 import { BASE } from "../../../shared/js/utils/site.js";
 import { STATE } from "../utils/flow.js";
 import { alias, isMany, kindOf, nameOf, WHOLE } from "../utils/model.js";
@@ -15,6 +16,20 @@ const FLOW = [STATE, "state_at", "due_at"];
 const SOONEST = "due_at.asc.nullslast,state_at.asc,id.asc";
 
 const isList = (field) => Boolean(field) && (kindOf(field) === "list" || isMany(field));
+const inList = (values) => values.map((value) => `"${String(value).replace(/["\\]/g, "\\$&")}"`).join(",");
+
+export function limitQuery(entity, [name, op, value]) {
+  if (op === "null" || op === "set") {
+    return [name, op === "null" ? "is.null" : "not.is.null"];
+  }
+  if (!isList(entity.field(name))) {
+    return [name, op === "in" ? `in.(${inList(value)})` : `${op === "neq" ? "isdistinct" : op}.${value}`];
+  }
+  if (op === "neq") {
+    return ["or", `(${name}.is.null,${name}.not.cs.{${value}})`];
+  }
+  return [name, op === "in" ? `ov.{${value.join(",")}}` : `cs.{${value}}`];
+}
 
 function linked(model, entity) {
   const found = entity.fields
@@ -38,15 +53,15 @@ function queryOf(model, entity) {
   return new URLSearchParams({ select: columns.join(",") });
 }
 
-function orderOf(model, entity, sort) {
-  const name = sort?.replace(/^-/, "");
-  const field = name && entity.field(name);
-  if (!field) {
-    return "id.desc";
-  }
-  const target = field.entity && model.entity(field.entity);
-  const column = target?.can("read") ? `${alias(field)}(${target.label})` : field.type === "person" ? nameOf(field) : name;
-  return `${column}.${sort.startsWith("-") ? "desc" : "asc"}.nullslast,id.desc`;
+export function orderOf(model, entity, sort) {
+  const parts = sort.map((item) => {
+    const name = item.replace(/^-/, "");
+    const field = entity.shown(name);
+    const target = field.entity && model.entity(field.entity);
+    const column = target?.can("read") ? `${alias(field)}(${target.label})` : field.type === "person" ? nameOf(field) : name;
+    return `${column}.${item.startsWith("-") ? "desc" : "asc"}.nullslast`;
+  });
+  return [...parts, "id.desc"].join(",");
 }
 
 export async function listRows(model, entity, { words, filters, sort, page, size, waiting, watched }, signal) {
@@ -56,7 +71,7 @@ export async function listRows(model, entity, { words, filters, sort, page, size
     query.set(STATE, `not.in.(${entity.flow.states.filter((state) => state.end).map((state) => state.name).join(",")})`);
   }
   words.forEach((word) => query.append("search_text", `ilike.${pattern(word)}`));
-  filters.forEach(([name, value]) => query.append(name, isList(entity.field(name)) ? `cs.{${value}}` : `eq.${value}`));
+  filters.forEach((filter) => query.append(...limitQuery(entity, filter)));
   query.set("order", waiting || watched ? SOONEST : orderOf(model, entity, sort));
   query.set("limit", String(size));
   query.set("offset", String((page - 1) * size));
@@ -64,6 +79,13 @@ export async function listRows(model, entity, { words, filters, sort, page, size
   const { reply, data } = await send(path, { headers: { Prefer: "count=exact" }, signal });
   return { rows: data, total: Number(reply.headers.get("Content-Range")?.split("/")[1] ?? data.length) };
 }
+
+export const figures = (entity, { words, filters, by, take }, signal) =>
+  api(`rpc/figures_${entity.name}`, {
+    method: "POST",
+    json: { ask: { words: words.map(plain), where: filters.map(([field, op, value]) => ({ field, op, value })), by, take } },
+    signal,
+  });
 
 export async function rowOf(model, entity, id, signal) {
   const query = queryOf(model, entity);

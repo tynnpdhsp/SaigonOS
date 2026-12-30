@@ -73,6 +73,7 @@ FLOW_DROPPED = "Bỏ quy trình của bảng {table}, trạng thái của các d
 LOOK_CHANGED = "Đổi cách hiển thị của bảng {table}."
 RULES_CHANGED = "Đổi quy tắc của bảng {table}."
 ACCESS_CHANGED = "Đổi quyền của bảng {table}."
+SCREENS_CHANGED = "Đổi các màn hình và mẫu in của bảng {table}."
 
 NEEDS_DEFAULT = (
     "Trường {field} là bắt buộc nhưng bảng {table} có {count} dòng chưa có giá trị. "
@@ -638,6 +639,9 @@ class Builder:
             self.lines.append(text.format(table=entity.title))
         if old.entity.access != entity.access:
             self.lines.append(ACCESS_CHANGED.format(table=entity.title))
+        screens = {"views", "tabs", "prints"}
+        if old.entity.model_dump(include=screens) != entity.model_dump(include=screens):
+            self.lines.append(SCREENS_CHANGED.format(table=entity.title))
         kept = list(hidden.values())
         dropped_flow = old.entity.workflow is not None or old.kept_states
         stored = Stored(entity=entity, hidden_fields=kept, computed=computed)

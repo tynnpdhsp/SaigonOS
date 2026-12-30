@@ -11,17 +11,21 @@ from saigonos_core.automations import AUTOMATIONS, Automation
 from saigonos_core.conditions import ME, NOW, OPERATORS, TODAY, Condition
 from saigonos_core.expressions import LONGEST as LONGEST_FORMULA
 from saigonos_core.patterns import (
+    NAME_RULE,
+    PATH_RULE,
+    ROLE_RULE,
     SQL_NAME_PATTERN,
     TEXT_PATTERN,
+    TITLE_RULE,
     Color,
     FieldName,
     RoleName,
+    Take,
     Title,
 )
-from saigonos_core.workflows import (
-    STATE,
-    Workflow,
-)
+from saigonos_core.screen_rules import SCREEN_LITERALS, SCREEN_RULES, TAKE_LITERAL
+from saigonos_core.screens import PRINTS, TABS, VIEWS, Print, Tab, View
+from saigonos_core.workflows import DUE_AT, STATE, STATE_AT, Workflow
 
 ENTITIES = 40
 FIELDS = 60
@@ -132,19 +136,6 @@ NEEDED = {
 LABELS = ("text", "code", "long_text")
 LARGEST_WHOLE = 2**63 - 1
 
-NAME_RULE = (
-    "Tên gồm chữ thường không dấu, chữ số và dấu gạch dưới, bắt đầu bằng chữ cái "
-    "hoặc dấu gạch dưới. Ví dụ: {example}."
-)
-PATH_RULE = (
-    "Tên trường gồm chữ thường không dấu, chữ số và dấu gạch dưới. Trường của dòng đang liên "
-    "kết viết theo dạng phong.suc_chua."
-)
-TITLE_RULE = (
-    "Giá trị không được để trống, không có khoảng trắng ở đầu hoặc cuối "
-    "và không chứa ký tự điều khiển."
-)
-ROLE_RULE = "Tên role có dạng <tên ứng dụng>.<vai trò>. Ví dụ: thiet-bi.quan-ly."
 ENTITY_RULES = {
     ("entities", "name"): NAME_RULE.format(example="thiet_bi"),
     ("entities", "title"): TITLE_RULE,
@@ -227,6 +218,7 @@ ENTITY_RULES = {
     ("entities", "workflow", "actions", "by", "roles"): ROLE_RULE,
     ("entities", "workflow", "actions", "when", "field"): PATH_RULE,
     ("entities", "workflow", "actions", "when", "other"): PATH_RULE,
+    **{("entities", *place): rule for place, rule in SCREEN_RULES.items()},
 }
 ENTITY_LITERALS = {
     ("entities", "fields", "type"): f"Kiểu của trường phải là {', '.join(TYPES)}.",
@@ -235,7 +227,7 @@ ENTITY_LITERALS = {
     ),
     ("entities", "access", "allow"): "Quyền phải là read, create, update hoặc delete.",
     ("entities", "fields", "format"): "Dạng của trường chữ phải là email, phone hoặc url.",
-    ("entities", "fields", "rollup", "take"): "Cách tính phải là count, sum, avg, min hoặc max.",
+    ("entities", "fields", "rollup", "take"): TAKE_LITERAL,
     ("entities", "rules", "kind"): "Loại quy tắc phải là check, unique hoặc no_overlap.",
     ("entities", "automations", "on", "event"): (
         "Lúc chạy phải là create, change, state, late, day hoặc schedule."
@@ -266,8 +258,11 @@ ENTITY_LITERALS = {
             ("rules", "check"),
             ("workflow", "actions", "when"),
             ("automations", "when"),
+            ("views", "where"),
+            ("prints", "when"),
         )
     },
+    **{("entities", *place): text for place, text in SCREEN_LITERALS.items()},
 }
 ENTITY_ERRORS = frozenset(
     {
@@ -305,6 +300,8 @@ ENTITY_ERRORS = frozenset(
         "workflow",
         "workflow_deadline",
         "workflow_doer",
+        "screen",
+        "screen_option",
     }
 )
 
@@ -327,7 +324,6 @@ FieldType = Literal[
     "rollup",
 ]
 TextFormat = Literal["email", "phone", "url"]
-Take = Literal["count", "sum", "avg", "min", "max"]
 RuleKind = Literal["check", "unique", "no_overlap"]
 Right = Literal["read", "create", "update", "delete"]
 Number = Annotated[float, Field(strict=True, allow_inf_nan=False)]
@@ -796,6 +792,28 @@ class Entity(BaseModel):
         ),
     )
 
+    views: list[View] = Field(
+        default_factory=list,
+        max_length=VIEWS,
+        description=(
+            "Các màn hình của thực thể: danh sách, bảng Kanban, lịch, lưới ảnh và báo cáo. Không "
+            "khai thì có một danh sách mọi dòng."
+        ),
+    )
+    tabs: list[Tab] = Field(
+        default_factory=list,
+        max_length=TABS,
+        description=(
+            "Các thẻ của trang chi tiết và thứ tự các phần. Phần không có trong thẻ nào thì không "
+            "hiện. Không khai thì mọi phần nằm trên một trang."
+        ),
+    )
+    prints: list[Print] = Field(
+        default_factory=list,
+        max_length=PRINTS,
+        description="Các mẫu in của mỗi dòng, in ra giấy A4 hoặc tải về file Word.",
+    )
+
     @property
     def label_field(self) -> str:
         named = [field for field in self.fields if field.format is None]
@@ -826,5 +844,22 @@ class Entity(BaseModel):
             return MAKER
         return self.field(name) or (self.state_field if name == STATE else None)
 
+    # Màn hình hiện, lọc và gom nhóm được theo cả các cột do lõi tạo
+    def shown(self, name: str) -> EntityField | None:
+        if self.workflow is None and name in (STATE_AT, DUE_AT):
+            return self.field(name)
+        return self.known(name) or MADE_COLUMNS.get(name)
+
 
 MAKER = EntityField.model_construct(name=OWNER, title="Người tạo", type="person")
+MADE_COLUMNS = {
+    name: EntityField.model_construct(name=name, title=title, type=kind)
+    for name, title, kind in (
+        ("id", "Số", "integer"),
+        (UNIT, "Đơn vị", "text"),
+        ("created_at", "Lúc tạo", "datetime"),
+        ("updated_at", "Lúc sửa", "datetime"),
+        (STATE_AT, "Lúc tới trạng thái", "datetime"),
+        (DUE_AT, "Hạn xử lý", "datetime"),
+    )
+}

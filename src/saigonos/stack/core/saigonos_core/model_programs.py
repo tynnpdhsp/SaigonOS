@@ -53,6 +53,7 @@ TAKES_OF = {
     "go": "(bigint, text)",
     "run": "(bigint, bigint)",
     "rows": "(date)",
+    "figures": "(jsonb)",
 }
 NOT_EDITOR = "Vai trò của bạn không được nhập hoặc sửa trường {field}."
 AFTER_START = "{end} phải sau {start}."
@@ -169,6 +170,7 @@ class Programs:
             "files": self.files(entity),
             "save": self.saving(entity),
             "seen": self.seen(entity),
+            "figures": self.figures(entity),
             "history": self.history(entity),
         }
         if entity.workflow is not None:
@@ -588,6 +590,10 @@ class Programs:
         row = f"SELECT FROM {self.table(entity)} AS target WHERE target.id = {{0}}.item"
         query = f"SELECT EXISTS ({row})"
         return self.asked("seen", entity.name, "item bigint", "boolean", query)
+
+    def figures(self, entity: Entity) -> Program:
+        query = f"SELECT core.figures({quote(self.table(entity))}, {{0}}.ask)"
+        return self.asked("figures", entity.name, "ask jsonb", "jsonb", query)
 
     def history(self, entity: Entity) -> Program | None:
         if entity.part_of is not None:

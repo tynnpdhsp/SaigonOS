@@ -320,7 +320,14 @@ def test_model_of_older_core_gets_programs_and_unit_of_each_owner_quietly():
     found = model_change("kho", old, ENTITIES.validate_python([GOODS]))
 
     assert found.lines == []
-    assert set(found.state[0].programs) == {"turn", "seen", "history", "rights", "owner_unit"}
+    assert set(found.state[0].programs) == {
+        "turn",
+        "seen",
+        "figures",
+        "history",
+        "rights",
+        "owner_unit",
+    }
     assert found.statements[2:6] == [
         'ALTER TABLE "hang" ADD COLUMN IF NOT EXISTS owner_unit text DEFAULT core.unit()',
         'ALTER TABLE "hang" DISABLE TRIGGER USER',

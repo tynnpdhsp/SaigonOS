@@ -30,6 +30,7 @@ from saigonos_core.expressions import (
     Operand,
     read_formula,
 )
+from saigonos_core.screens import Block, MenuItem, View
 from saigonos_core.workflows import STATE, Workflow
 
 KINDS = {
@@ -489,6 +490,12 @@ def described_automation(model: Model, entity: Entity, item: Automation) -> dict
     }
 
 
+def described_screen(item: View | Block) -> dict[str, Any]:
+    return item.model_dump(exclude_none=True, exclude={"where"}) | {
+        "where": conditions_of(item.where)
+    }
+
+
 def described_entity(model: Model, entity: Entity) -> dict[str, Any]:
     access = [
         {"roles": rule.roles, "allow": sorted(rule.rights), "own": rule.own}
@@ -513,6 +520,20 @@ def described_entity(model: Model, entity: Entity) -> dict[str, Any]:
         "workflow": entity.workflow and described_flow(entity.workflow),
         "comments": entity.comments,
         "tells": tells(entity),
+        "views": [described_screen(view) for view in entity.views],
+        "tabs": [tab.model_dump() for tab in entity.tabs],
+        "prints": [
+            item.model_dump(exclude_none=True, exclude={"when"})
+            | {"when": conditions_of(item.when)}
+            for item in entity.prints
+        ],
+    }
+
+
+def described_pages(home: list[Block], menu: list[MenuItem]) -> dict[str, Any]:
+    return {
+        "home": [described_screen(block) for block in home],
+        "menu": [item.model_dump(exclude_none=True) for item in menu],
     }
 
 

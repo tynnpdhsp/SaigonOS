@@ -8,9 +8,12 @@ export function readFrom(other) {
   source = other;
 }
 
-export function listRows(model, entity, { words = [], filters = [], sort = null, page = 1, size = PAGE_SIZE, waiting = false, watched = false }, signal) {
+export function listRows(model, entity, { words = [], filters = [], sort = [], page = 1, size = PAGE_SIZE, waiting = false, watched = false }, signal) {
   return source.listRows(model, entity, { words, filters, sort, page, size, waiting, watched }, signal);
 }
+
+// Mỗi dòng kết quả gồm giá trị của các nhóm rồi tới các số liệu
+export const figures = (entity, { words = [], filters = [], by = [], take = [{ take: "count" }] }, signal) => source.figures(entity, { words, filters, by, take }, signal);
 
 export const rowOf = (model, entity, id, signal) => source.rowOf(model, entity, id, signal);
 export const linesOf = (model, entity, id, signal) => source.linesOf(model, entity, id, signal);

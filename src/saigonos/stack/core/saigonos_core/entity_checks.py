@@ -6,8 +6,12 @@ from pydantic_core import InitErrorDetails, PydanticCustomError
 
 from saigonos_core.automation_checks import automations_flaws
 from saigonos_core.entities import LABELS, Entity
-from saigonos_core.modeling import model_flaws
+from saigonos_core.modeling import Flaw, model_flaws
+from saigonos_core.screen_checks import home_flaws, menu_flaws, screens_flaws
+from saigonos_core.screens import Block, MenuItem
 from saigonos_core.workflow_checks import workflow_flaws
+
+NO_ROLE = 'Role "{role}" chưa được khai báo trong roles của ứng dụng.'
 
 
 def problem(
@@ -52,7 +56,18 @@ def roles_in(entity: Entity) -> list[tuple[tuple[str | int, ...], str]]:
         for index, receiver in enumerate(doing.to)
         for position, role in enumerate(receiver.roles)
     ]
+    found += [
+        (("views", place, "roles", position), role)
+        for place, view in enumerate(entity.views)
+        for position, role in enumerate(view.roles)
+    ]
     return found
+
+
+def named(found: Iterable[Flaw]) -> list[InitErrorDetails]:
+    return [
+        problem(item.kind, "{problem}", item.path, None, problem=item.message) for item in found
+    ]
 
 
 def entity_errors(entities: list[Entity], roles: set[str] | None) -> list[InitErrorDetails]:
@@ -115,7 +130,7 @@ def entity_errors(entities: list[Entity], roles: set[str] | None) -> list[InitEr
         errors += [
             problem(
                 "entity_role",
-                'Role "{role}" chưa được khai báo trong roles của ứng dụng.',
+                NO_ROLE,
                 (index, *path),
                 role,
                 role=role,
@@ -125,11 +140,30 @@ def entity_errors(entities: list[Entity], roles: set[str] | None) -> list[InitEr
         ]
     if errors:
         return errors
-    return [
-        problem(flaw.kind, "{problem}", flaw.path, None, problem=flaw.message)
-        for flaw in [
+    return named(
+        [
             *model_flaws(entities),
             *workflow_flaws(entities),
             *automations_flaws(entities),
+            *screens_flaws(entities),
         ]
-    ]
+    )
+
+
+def role_flaws(items: list[Block], roles: set[str]) -> Iterable[Flaw]:
+    for index, item in enumerate(items):
+        for position, role in enumerate(item.roles):
+            if role not in roles:
+                yield Flaw("screen", (index, "roles", position), NO_ROLE.format(role=role))
+
+
+def home_errors(
+    blocks: list[Block], entities: list[Entity], roles: set[str]
+) -> list[InitErrorDetails]:
+    return named([*role_flaws(blocks, roles), *home_flaws(blocks, entities)])
+
+
+def menu_errors(
+    items: list[MenuItem], entities: list[Entity], home: bool
+) -> list[InitErrorDetails]:
+    return named(menu_flaws(items, entities, home))

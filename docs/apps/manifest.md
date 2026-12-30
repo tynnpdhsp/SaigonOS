@@ -31,6 +31,10 @@ Ví dụ bản khai báo của một ứng dụng đặt phòng máy có hai rol
 | `version` | Có | Phiên bản của ứng dụng theo [Semantic Versioning](https://semver.org/lang/vi/), ví dụ `1.2.0` |
 | `roles` | Có | Danh sách realm role của ứng dụng, có ít nhất một role. Mỗi role gồm tên `name` và mô tả `description` |
 | `entities` | Không | Mô hình dữ liệu của ứng dụng, tối đa 40 thực thể. Lõi sinh bảng, API và màn hình từ mô hình này, như ở trang [Sinh ứng dụng từ mô hình dữ liệu](entities.md) |
+| `home` | Không | Các khối của trang chủ, tối đa 20 khối, như ở trang [Màn hình, trang chủ và mẫu in](entity-screens.md#trang-chủ) |
+| `menu` | Không | Các mục của [menu](entity-screens.md#menu-màu-và-logo), tối đa 60 mục |
+| `color` | Không | [Màu chính](entity-screens.md#menu-màu-và-logo) của các màn hình sinh từ mô hình, mặc định là `green` |
+| `logo` | Không | File [logo](entity-screens.md#menu-màu-và-logo) hiện trên menu, tối đa 200 KB |
 | `database` | Không | Thư mục chứa file SQL, có ít nhất một file `.sql`, như ở trang [Dữ liệu và API](database.md) |
 | `processes` | Không | Thư mục chứa file BPMN, có ít nhất một file `.bpmn`, như ở trang [Quy trình](workflow.md) |
 | `ui` | Không | Thư mục chứa giao diện, có file `index.html`, như ở trang [Giao diện](ui.md) |

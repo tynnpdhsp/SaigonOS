@@ -28,6 +28,11 @@ LIST = "list"
 LINK = "link"
 FILE = "file"
 MOVING = ((DATE, TODAY), (DATETIME, NOW), (PERSON, ME), (PEOPLE, ME))
+PERIODS = (
+    TODAY,
+    *(f"{side}_{part}" for part in ("week", "month") for side in ("this", "last", "next")),
+    *(f"{side}_{part}" for part in ("quarter", "year") for side in ("this", "last")),
+)
 OPERATORS = ("=", "!=", "<", "<=", ">", ">=", "filled", "empty")
 ORDERED = (NUMBER, DATE, DATETIME, TIME)
 UNARY = ("filled", "empty")
@@ -85,8 +90,10 @@ class Condition(BaseModel):
         return self
 
 
-def value_problem(condition: Condition, subject: Subject) -> str | None:
+def value_problem(condition: Condition, subject: Subject, periods: bool) -> str | None:
     value, kind = condition.value, subject.kind
+    if periods and kind in (DATE, DATETIME) and (condition.op == "=" and value in PERIODS):
+        return None
     if kind == NUMBER:
         good = isinstance(value, int | float) and not isinstance(value, bool)
         return None if good else "một số"
@@ -112,7 +119,9 @@ def value_problem(condition: Condition, subject: Subject) -> str | None:
     return None
 
 
-def condition_problem(condition: Condition, subjects: Subjects) -> str | None:
+def condition_problem(
+    condition: Condition, subjects: Subjects, periods: bool = False
+) -> str | None:
     subject = subjects(condition.field)
     if subject is None:
         return f"Không có trường {condition.field} để xét điều kiện."
@@ -123,7 +132,7 @@ def condition_problem(condition: Condition, subjects: Subjects) -> str | None:
     if condition.other is None:
         if subject.kind in (LINK, FILE):
             return f"Trường {subject.title} chỉ xét được có giá trị hoặc để trống."
-        wanted = value_problem(condition, subject)
+        wanted = value_problem(condition, subject, periods)
         return wanted and f"Giá trị so sánh với trường {subject.title} phải là {wanted}."
     other = subjects(condition.other)
     if other is None:

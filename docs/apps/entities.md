@@ -60,6 +60,9 @@ Mỗi thực thể là một bảng trong schema của ứng dụng. Ví dụ sa
 | `workflow` | Không | [Quy trình duyệt](entity-workflow.md) của mỗi dòng: các trạng thái, các hành động và người được bấm |
 | `comments` | Không | Khi là `true`, trang chi tiết có phần [Trao đổi](entity-workflow.md#trao-đổi) |
 | `automations` | Không | Các [việc tự động](automations.md) chạy khi dữ liệu thay đổi hoặc tới giờ |
+| `views` | Không | Các [màn hình](entity-screens.md#màn-hình-của-thực-thể): danh sách, bảng Kanban, lịch, lưới ảnh, báo cáo |
+| `tabs` | Không | Các [thẻ của trang chi tiết](entity-screens.md#trang-chi-tiết) |
+| `prints` | Không | Các [mẫu in](entity-screens.md#mẫu-in) ra giấy A4 hoặc file Word |
 
 Một ứng dụng có tối đa 40 thực thể.
 

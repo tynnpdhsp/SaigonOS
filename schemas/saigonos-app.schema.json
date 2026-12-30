@@ -313,6 +313,198 @@
       "title": "Automation",
       "type": "object"
     },
+    "Block": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "description": "Loại khối: text là đoạn chữ, number là một số liệu, chart là biểu đồ, list là danh sách ngắn.",
+          "enum": [
+            "text",
+            "number",
+            "chart",
+            "list"
+          ],
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tên của khối. Ví dụ: Đơn chờ duyệt."
+        },
+        "text": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nội dung của khối text."
+        },
+        "roles": {
+          "description": "Các role thấy khối này. Bỏ trống thì ai xem được dữ liệu đều thấy.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "table": {
+          "anyOf": [
+            {
+              "maxLength": 28,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Thực thể có dữ liệu. Ví dụ: don_nghi."
+        },
+        "view": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Màn hình mở ra khi bấm vào khối. Khối list lấy cột, bộ lọc và cách sắp xếp của màn hình này."
+        },
+        "where": {
+          "description": "Chỉ tính các dòng đạt mọi điều kiện này, viết như where của views.",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "take": {
+          "default": "count",
+          "description": "Cách tính của number và chart, như ở views.",
+          "enum": [
+            "count",
+            "sum",
+            "avg",
+            "min",
+            "max"
+          ],
+          "type": "string"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trường số được tính. Cách count không cần trường này."
+        },
+        "by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với chart là trường của trục ngang."
+        },
+        "split": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với chart là trường chia mỗi cột hoặc đường thành nhiều màu."
+        },
+        "chart": {
+          "default": "bar",
+          "description": "Kiểu biểu đồ: bar là cột, line là đường, pie là tròn.",
+          "enum": [
+            "bar",
+            "line",
+            "pie"
+          ],
+          "type": "string"
+        },
+        "date": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với number là trường ngày để tính theo period. Mặc định là created_at."
+        },
+        "period": {
+          "anyOf": [
+            {
+              "enum": [
+                "today",
+                "this_week",
+                "this_month",
+                "this_quarter",
+                "this_year"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với number, chỉ tính trong khoảng này và so với khoảng liền trước: today, this_week, this_month, this_quarter hoặc this_year."
+        },
+        "rows": {
+          "default": 5,
+          "description": "Số dòng của khối list.",
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Block",
+      "type": "object"
+    },
     "Choice": {
       "additionalProperties": false,
       "properties": {
@@ -744,6 +936,30 @@
           "default": false,
           "description": "Trang của mỗi dòng có phần trao đổi. Ai xem được dòng thì viết được, nhắc tên người khác và đính kèm file.",
           "type": "boolean"
+        },
+        "views": {
+          "description": "Các màn hình của thực thể: danh sách, bảng Kanban, lịch, lưới ảnh và báo cáo. Không khai thì có một danh sách mọi dòng.",
+          "items": {
+            "$ref": "#/$defs/View"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "tabs": {
+          "description": "Các thẻ của trang chi tiết và thứ tự các phần. Phần không có trong thẻ nào thì không hiện. Không khai thì mọi phần nằm trên một trang.",
+          "items": {
+            "$ref": "#/$defs/Tab"
+          },
+          "maxItems": 6,
+          "type": "array"
+        },
+        "prints": {
+          "description": "Các mẫu in của mỗi dòng, in ra giấy A4 hoặc tải về file Word.",
+          "items": {
+            "$ref": "#/$defs/Print"
+          },
+          "maxItems": 10,
+          "type": "array"
         }
       },
       "required": [
@@ -1379,6 +1595,119 @@
       "title": "Match",
       "type": "object"
     },
+    "MenuItem": {
+      "additionalProperties": false,
+      "properties": {
+        "show": {
+          "anyOf": [
+            {
+              "enum": [
+                "home",
+                "waiting",
+                "watch"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trang có sẵn: home là trang chủ, waiting là Chờ tôi xử lý, watch là Theo dõi xử lý."
+        },
+        "table": {
+          "anyOf": [
+            {
+              "maxLength": 28,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Thực thể được mở. Ví dụ: don_nghi."
+        },
+        "view": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Màn hình của thực thể. Mặc định là màn hình đầu tiên."
+        },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Chữ trên menu. Mặc định là tên của trang, của màn hình hoặc thực thể."
+        },
+        "icon": {
+          "anyOf": [
+            {
+              "enum": [
+                "table",
+                "home",
+                "inbox",
+                "clock",
+                "calendar",
+                "file",
+                "folder",
+                "mail",
+                "users",
+                "building",
+                "box",
+                "cart",
+                "tool",
+                "money",
+                "chart",
+                "check",
+                "flag",
+                "car",
+                "book"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Biểu tượng: table, home, inbox, clock, calendar, file, folder, mail, users, building, box, cart, tool, money, chart, check, flag, car, book."
+        },
+        "group": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tên của một nhóm mới trên menu, bắt đầu từ mục này."
+        }
+      },
+      "title": "MenuItem",
+      "type": "object"
+    },
     "Moment": {
       "additionalProperties": false,
       "properties": {
@@ -1509,6 +1838,245 @@
         "columns"
       ],
       "title": "NotNullRule",
+      "type": "object"
+    },
+    "Print": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Tên của mẫu in. Ví dụ: phieu_xu_ly.",
+          "maxLength": 26,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        },
+        "title": {
+          "description": "Tên hiện trên nút In. Ví dụ: Phiếu xử lý.",
+          "maxLength": 100,
+          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+          "type": "string"
+        },
+        "paper": {
+          "default": "portrait",
+          "description": "Khổ A4: portrait là dọc, landscape là ngang.",
+          "enum": [
+            "portrait",
+            "landscape"
+          ],
+          "type": "string"
+        },
+        "when": {
+          "description": "Mẫu chỉ dùng được cho dòng đạt mọi điều kiện này.",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "blocks": {
+          "description": "Các khối của văn bản, theo thứ tự.",
+          "items": {
+            "$ref": "#/$defs/PrintBlock"
+          },
+          "maxItems": 40,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "blocks"
+      ],
+      "title": "Print",
+      "type": "object"
+    },
+    "PrintBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "description": "Loại khối: head là phần đầu gồm tên cơ quan, Quốc hiệu và Tiêu ngữ, title là tên văn bản, text là đoạn chữ, lines là bảng các dòng con, steps là bảng quá trình xử lý, signs là phần chữ ký.",
+          "enum": [
+            "head",
+            "title",
+            "text",
+            "lines",
+            "steps",
+            "signs"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Nội dung của title và text. Tên trường trong ngoặc nhọn được thay bằng giá trị của dòng, ví dụ {ly_do} hoặc {phong.ten}. Thêm :chu để viết số bằng chữ, ví dụ {tong_tien:chu}."
+        },
+        "sub": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trích yếu dưới tên văn bản."
+        },
+        "align": {
+          "anyOf": [
+            {
+              "enum": [
+                "left",
+                "center",
+                "right",
+                "justify"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Cách căn của text: left là trái, center là giữa, right là phải, justify là đều hai bên. Mặc định là justify."
+        },
+        "bold": {
+          "default": false,
+          "description": "Đoạn chữ in đậm.",
+          "type": "boolean"
+        },
+        "italic": {
+          "default": false,
+          "description": "Đoạn chữ in nghiêng.",
+          "type": "boolean"
+        },
+        "over": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tên cơ quan chủ quản ở phần đầu."
+        },
+        "agency": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tên cơ quan ở phần đầu. Bỏ trống thì phần đầu chỉ có Quốc hiệu."
+        },
+        "number": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Số văn bản ở phần đầu. Ví dụ: Số: {so}."
+        },
+        "place": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Địa danh ở phần đầu. Ví dụ: Hà Nội."
+        },
+        "date": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trường ngày của văn bản. Mặc định là ngày in."
+        },
+        "table": {
+          "anyOf": [
+            {
+              "maxLength": 28,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tên bảng con của lines. Ví dụ: dong_hang."
+        },
+        "columns": {
+          "description": "Các trường của bảng con được in. Mặc định là mọi trường.",
+          "items": {
+            "maxLength": 26,
+            "pattern": "^[a-z_][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "receivers": {
+          "description": "Các dòng ở mục Nơi nhận của signs.",
+          "items": {
+            "maxLength": 200,
+            "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+            "type": "string"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "signs": {
+          "description": "Những người ký, từ trái sang phải.",
+          "items": {
+            "$ref": "#/$defs/Sign"
+          },
+          "maxItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "PrintBlock",
       "type": "object"
     },
     "RangeRule": {
@@ -1762,6 +2330,85 @@
       "title": "ServiceCall",
       "type": "object"
     },
+    "Side": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "description": "Trường để gom nhóm. Ngoài các trường của thực thể còn có state, owner là người tạo, owner_unit là đơn vị của người tạo và created_at là lúc tạo. Ví dụ: loai.",
+          "maxLength": 26,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        },
+        "each": {
+          "anyOf": [
+            {
+              "enum": [
+                "day",
+                "week",
+                "month",
+                "quarter",
+                "year"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với ngày hoặc ngày giờ: day gom theo ngày, week theo tuần, month theo tháng, quarter theo quý, year theo năm. Mặc định là month."
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "title": "Side",
+      "type": "object"
+    },
+    "Sign": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "description": "Chức danh của người ký. Ví dụ: NGƯỜI ĐỀ NGHỊ.",
+          "maxLength": 200,
+          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Dòng chữ dưới chức danh. Ví dụ: (Ký, ghi rõ họ tên)."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Họ tên người ký. Ví dụ: {owner}."
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "Sign",
+      "type": "object"
+    },
     "Snapshot": {
       "additionalProperties": false,
       "properties": {
@@ -1809,6 +2456,27 @@
         "column"
       ],
       "title": "Snapshot",
+      "type": "object"
+    },
+    "Sort": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "description": "Trường để sắp xếp. Ví dụ: han_xu_ly.",
+          "maxLength": 26,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        },
+        "down": {
+          "default": false,
+          "description": "Xếp từ lớn tới nhỏ.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "title": "Sort",
       "type": "object"
     },
     "State": {
@@ -1878,6 +2546,39 @@
       "title": "State",
       "type": "object"
     },
+    "Tab": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "description": "Chữ trên thẻ. Ví dụ: Trao đổi.",
+          "maxLength": 100,
+          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+          "type": "string"
+        },
+        "parts": {
+          "description": "Các phần trong thẻ, theo thứ tự: fields là các trường, lines là các bảng con, links là dòng của thực thể khác trỏ tới dòng này, comments là trao đổi, steps là quá trình xử lý, history là lịch sử thay đổi.",
+          "items": {
+            "enum": [
+              "fields",
+              "lines",
+              "links",
+              "comments",
+              "steps",
+              "history"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "title",
+        "parts"
+      ],
+      "title": "Tab",
+      "type": "object"
+    },
     "UniqueRule": {
       "additionalProperties": false,
       "properties": {
@@ -1903,6 +2604,183 @@
         "columns"
       ],
       "title": "UniqueRule",
+      "type": "object"
+    },
+    "View": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Tên của màn hình, dùng trong đường dẫn. Ví dụ: cho_duyet.",
+          "maxLength": 26,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        },
+        "title": {
+          "description": "Tên hiện trên màn hình. Ví dụ: Đơn chờ duyệt.",
+          "maxLength": 100,
+          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+          "type": "string"
+        },
+        "kind": {
+          "default": "list",
+          "description": "Kiểu màn hình: list là danh sách, board là bảng Kanban, calendar là lịch, gallery là lưới ảnh, report là báo cáo tổng hợp hai chiều.",
+          "enum": [
+            "list",
+            "board",
+            "calendar",
+            "gallery",
+            "report"
+          ],
+          "type": "string"
+        },
+        "roles": {
+          "description": "Các role thấy màn hình này. Bỏ trống thì ai xem được thực thể đều thấy. Quyền xem dữ liệu vẫn theo access.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "columns": {
+          "description": "Các trường hiện kèm tên của mỗi dòng, theo thứ tự. Dùng được cả state, owner, owner_unit, created_at, updated_at và due_at. Mặc định là 5 trường đầu tiên.",
+          "items": {
+            "maxLength": 26,
+            "pattern": "^[a-z_][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "where": {
+          "description": "Chỉ hiện các dòng đạt mọi điều kiện này. Với ngày và ngày giờ, value nhận thêm các khoảng this_week, this_month, this_quarter, this_year, last_week, last_month, last_quarter, last_year, next_week và next_month.",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "sort": {
+          "description": "Cách sắp xếp. Mặc định là dòng mới nhất ở trên.",
+          "items": {
+            "$ref": "#/$defs/Sort"
+          },
+          "maxItems": 3,
+          "type": "array"
+        },
+        "by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với list là trường để gom nhóm, với board là trường tạo ra các cột, với calendar là trường quyết định màu, với report là các dòng của bảng tổng hợp."
+        },
+        "split": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với report là các cột của bảng tổng hợp."
+        },
+        "take": {
+          "default": "count",
+          "description": "Với report là cách tính: count là đếm dòng, sum là cộng, avg là trung bình, min là nhỏ nhất, max là lớn nhất.",
+          "enum": [
+            "count",
+            "sum",
+            "avg",
+            "min",
+            "max"
+          ],
+          "type": "string"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với report là trường số được tính. Cách count không cần trường này."
+        },
+        "totals": {
+          "description": "Với list là các trường số có dòng tổng ở cuối bảng và ở mỗi nhóm.",
+          "items": {
+            "maxLength": 26,
+            "pattern": "^[a-z_][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "edit": {
+          "default": false,
+          "description": "Với list, người có quyền sửa được sửa ngay trong bảng.",
+          "type": "boolean"
+        },
+        "date": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với calendar là trường ngày để xếp dòng vào lịch. Với report là trường ngày để lọc theo khoảng thời gian, mặc định là created_at."
+        },
+        "until": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với calendar là trường ngày kết thúc, cho dòng kéo dài nhiều ngày."
+        },
+        "image": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với gallery là trường file chứa ảnh hiện trên lưới."
+        }
+      },
+      "required": [
+        "name",
+        "title"
+      ],
+      "title": "View",
       "type": "object"
     },
     "Workflow": {
@@ -2041,6 +2919,49 @@
       },
       "maxItems": 40,
       "type": "array"
+    },
+    "home": {
+      "description": "Trang chủ của ứng dụng sinh từ entities, gồm các khối số liệu, biểu đồ, danh sách ngắn và đoạn chữ. Số liệu được tính theo quyền của người xem.",
+      "items": {
+        "$ref": "#/$defs/Block"
+      },
+      "maxItems": 20,
+      "type": "array"
+    },
+    "menu": {
+      "description": "Các mục của menu, theo thứ tự. Không khai thì menu gồm trang chủ và mọi thực thể.",
+      "items": {
+        "$ref": "#/$defs/MenuItem"
+      },
+      "maxItems": 60,
+      "type": "array"
+    },
+    "color": {
+      "default": "green",
+      "description": "Màu chính của ứng dụng sinh từ entities: green, teal, blue, brown, red, gray.",
+      "enum": [
+        "green",
+        "teal",
+        "blue",
+        "brown",
+        "red",
+        "gray"
+      ],
+      "type": "string"
+    },
+    "logo": {
+      "anyOf": [
+        {
+          "maxLength": 255,
+          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\\.(?:png|jpg|jpeg|webp|svg)$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "File logo hiện trên menu, tính từ thư mục ứng dụng, tối đa 200 KB. Ví dụ: logo.png."
     },
     "database": {
       "anyOf": [
