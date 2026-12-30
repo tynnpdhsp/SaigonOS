@@ -5,7 +5,7 @@ import { button, link } from "../../../shared/js/components/link.js";
 import { panel } from "../../../shared/js/components/panel.js";
 import { saveSheet } from "../../../shared/js/sheets/files.js";
 import { fromLocal } from "../../../shared/js/utils/format.js";
-import { inner } from "../../../shared/js/utils/names.js";
+import { inner, paired } from "../../../shared/js/utils/names.js";
 import { filterBar } from "../components/filterbar.js";
 import { control } from "../components/fields.js";
 import { grouped, totalOf } from "../services/figures.js";
@@ -13,7 +13,7 @@ import { filteredPath } from "../utils/asked.js";
 import { crossed, isAdded, keysAlong } from "../utils/cross.js";
 import { limitsOf } from "../utils/filters.js";
 import { limitsFor } from "../utils/groups.js";
-import { dayAt, dayNumber } from "../utils/moments.js";
+import { dayAt, dayNumber, today } from "../utils/moments.js";
 import { PERIODS } from "../utils/periods.js";
 import { valueText } from "../utils/values.js";
 
@@ -75,7 +75,7 @@ export async function reportScreen(context) {
   function choosePeriod(value) {
     const others = asked.limits.filter((limit) => limit !== during);
     if (value === CUSTOM.value) {
-      const month = new Date().toISOString().slice(0, 8);
+      const month = today().slice(0, 8);
       open({ limits: others, from: `${month}01`, to: null });
     } else {
       open({ limits: value ? [...others, [dated, "during", value]] : others, from: null, to: null });
@@ -111,11 +111,11 @@ export async function reportScreen(context) {
   }
 
   const headers = columns ? [...columns.map(({ title }) => h("th", { scope: "col", class: "figure" }, title)), h("th", { scope: "col", class: "figure" }, "Tổng")] : [h("th", { scope: "col", class: "figure" }, measure)];
-  const line = (row, index) => h("tr", {}, h("th", { scope: "row" }, row.title), columns ? columns.map((column, place) => cell(table.body[index][place], row.key, column.key)) : cell(table.body[index][0], row.key), columns ? cell(table.across[index], row.key) : null);
+  const line = (row, index) => h("tr", {}, h("th", { scope: "row" }, paired(row.title)), columns ? columns.map((column, place) => cell(table.body[index][place], row.key, column.key)) : cell(table.body[index][0], row.key), columns ? cell(table.across[index], row.key) : null);
   const end = h("tfoot", {}, h("tr", {}, h("th", { scope: "row" }, "Tổng"), columns ? columns.map((column, place) => cell(table.down[place], undefined, column.key)) : null, cell(table.whole)));
   const body =
     rows.length > 0
-      ? h("div", { class: "table-wrap" }, h("table", { class: "report" }, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, corner), headers)), h("tbody", {}, rows.map(line)), end))
+      ? h("div", { class: "table-wrap" }, h("table", { class: "report" }, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, paired(corner)), headers)), h("tbody", {}, rows.map(line)), end))
       : h("p", { class: "empty" }, "Không có dữ liệu trong khoảng này.");
   const heading = [measure, "theo", inner(corner), ...(columns ? ["và", inner(entity.shown(screen.split.field).title)] : [])].join(" ");
   return {

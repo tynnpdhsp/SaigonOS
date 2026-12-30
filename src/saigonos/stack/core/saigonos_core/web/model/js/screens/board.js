@@ -6,7 +6,7 @@ import { link } from "../../../shared/js/components/link.js";
 import { notice } from "../../../shared/js/components/notice.js";
 import { panel, tag } from "../../../shared/js/components/panel.js";
 import { explained } from "../../../shared/js/utils/errors.js";
-import { inner } from "../../../shared/js/utils/names.js";
+import { inner, paired } from "../../../shared/js/utils/names.js";
 import { actionDialog, saidAfter } from "../components/action.js";
 import { filterBar } from "../components/filterbar.js";
 import { columnsIn } from "../components/rowtable.js";
@@ -104,7 +104,7 @@ export async function boardScreen(context) {
         },
         ondragend: () => (held = null),
       },
-      h("div", { class: "board-name" }, link(entity.pathOf(row), titleOn(model, entity, screen, row))),
+      h("div", { class: "board-name" }, link(entity.pathOf(row), paired(titleOn(model, entity, screen, row)))),
       columns.map((item) => {
         const value = shown(model, item, row);
         return value === null ? null : h("div", { class: "board-line" }, h("span", { class: "muted" }, `${item.title}: `), value);

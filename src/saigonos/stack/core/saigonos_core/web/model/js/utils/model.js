@@ -87,8 +87,11 @@ class Entity {
 
   // Các màn hình mà người này thấy. Ứng dụng không khai thì có một danh sách mọi dòng
   get screens() {
-    const found = this.views.filter((view) => view.roles.length === 0 || view.roles.some((role) => this.person.roles.has(role)));
-    return found.length > 0 ? found : [{ ...WHOLE_LIST, title: this.title }];
+    if (!this.seen) {
+      const found = this.views.filter((view) => view.roles.length === 0 || view.roles.some((role) => this.person.roles.has(role)));
+      this.seen = found.length > 0 ? found : [{ ...WHOLE_LIST, title: this.title }];
+    }
+    return this.seen;
   }
 
   // Danh sách không có bộ lọc riêng, để mở đúng các dòng tạo ra một số liệu

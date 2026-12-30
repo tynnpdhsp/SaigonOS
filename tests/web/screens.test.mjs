@@ -7,6 +7,7 @@ import { DESCRIBED, WEB } from "./env.mjs";
 const { limitQuery, orderOf } = await import(`${WEB}model/js/services/remote.js`);
 const { memorySource } = await import(`${WEB}model/js/services/memory.js`);
 const { titleOn } = await import(`${WEB}model/js/utils/cells.js`);
+const { askedIn, pathFor } = await import(`${WEB}model/js/utils/asked.js`);
 const { pattern } = await import(`${WEB}model/js/utils/text.js`);
 const { Model } = await import(`${WEB}model/js/utils/model.js`);
 
@@ -45,6 +46,14 @@ test("filters become the queries that the database test sends", () => {
     const parts = [...words.map((word) => ["search_text", `ilike.${pattern(word)}`]), ...where.map((filter) => limitQuery(office.entity, filter))];
     assert.equal(parts.map((part) => part.join("=")).join("&"), query);
   }
+});
+
+test("a table without screens of its own opens its only list", () => {
+  const plain = office.model.entity("noi_gui");
+  const asked = askedIn(plain, new URLSearchParams());
+  assert.equal(plain.views.length, 0);
+  assert.equal(asked.screen, plain.screens[0]);
+  assert.equal(pathFor(plain, asked), plain.path());
 });
 
 test("rows are sorted by several fields", async () => {

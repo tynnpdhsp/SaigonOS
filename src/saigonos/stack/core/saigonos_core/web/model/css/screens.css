@@ -40,6 +40,12 @@
   width: 200px;
 }
 
+@media (min-width: 641px) and (max-width: 1400px) {
+  .toolbar input[type="search"] {
+    width: 150px;
+  }
+}
+
 .limits {
   display: flex;
   align-items: center;

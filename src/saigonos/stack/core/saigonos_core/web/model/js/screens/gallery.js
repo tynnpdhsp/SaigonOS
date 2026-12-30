@@ -2,7 +2,7 @@
 import { h } from "../../../shared/js/components/dom.js";
 import { button, link } from "../../../shared/js/components/link.js";
 import { panel } from "../../../shared/js/components/panel.js";
-import { inner } from "../../../shared/js/utils/names.js";
+import { inner, paired } from "../../../shared/js/utils/names.js";
 import { isImage, preview } from "../components/files.js";
 import { filterBar } from "../components/filterbar.js";
 import { listRows, PAGE_SIZE } from "../services/rows.js";
@@ -25,7 +25,7 @@ export async function galleryScreen(context) {
     return h(
       "li",
       { class: "gallery-item" },
-      link(entity.pathOf(row), [image ? preview(image, "gallery-image") : h("span", { class: "gallery-blank" }, NO_IMAGE), h("span", { class: "gallery-name" }, titleOn(model, entity, screen, row))], "gallery-link"),
+      link(entity.pathOf(row), [image ? preview(image, "gallery-image") : h("span", { class: "gallery-blank" }, NO_IMAGE), h("span", { class: "gallery-name" }, paired(titleOn(model, entity, screen, row)))], "gallery-link"),
       columns.map((field) => {
         const value = shown(model, field, row);
         return value === null ? null : h("div", { class: "gallery-line" }, value);

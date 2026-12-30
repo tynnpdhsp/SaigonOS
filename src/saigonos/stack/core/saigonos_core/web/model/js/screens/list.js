@@ -5,7 +5,7 @@ import { notice } from "../../../shared/js/components/notice.js";
 import { panel } from "../../../shared/js/components/panel.js";
 import { ApiError } from "../../../shared/js/services/api.js";
 import { saveSheet } from "../../../shared/js/sheets/files.js";
-import { inner } from "../../../shared/js/utils/names.js";
+import { inner, paired } from "../../../shared/js/utils/names.js";
 import { BASE } from "../../../shared/js/utils/site.js";
 import { bulkBar } from "../components/bulk.js";
 import { columnsDialog } from "../components/columnsdialog.js";
@@ -17,7 +17,7 @@ import { listRows, PAGE_SIZE } from "../services/rows.js";
 import { keepSettings } from "../services/settings.js";
 import { exportedRows, sheetRows } from "../services/sheets.js";
 import { inOrder, limitsFor, titleOf } from "../utils/groups.js";
-import { valueText } from "../utils/values.js";
+import { isNumeric, valueText } from "../utils/values.js";
 
 const PAST_THE_END = 416;
 const OPENED = 40;
@@ -60,7 +60,7 @@ async function groupsOf(context, sort, totals) {
 
 function sortHeader(field, sort, open) {
   if (UNSORTED.has(field.type) || field.many) {
-    return h("th", { scope: "col" }, field.title);
+    return h("th", { scope: "col" }, paired(field.title));
   }
   const place = sort.findIndex((item) => item.replace(/^-/, "") === field.name);
   const down = place >= 0 && sort[place].startsWith("-");
@@ -71,8 +71,8 @@ function sortHeader(field, sort, open) {
   const order = sort.length > 1 && place >= 0 ? h("sup", {}, String(place + 1)) : null;
   return h(
     "th",
-    { scope: "col", class: styleOf(field), "aria-sort": place === 0 ? (down ? "descending" : "ascending") : null },
-    h("button", { type: "button", class: "sort", title: "Giữ Shift để sắp xếp thêm theo cột này", onclick: press }, field.title, place >= 0 ? icon(down ? "down" : "up") : null, order),
+    { scope: "col", class: isNumeric(field) ? "number" : null, "aria-sort": place === 0 ? (down ? "descending" : "ascending") : null },
+    h("button", { type: "button", class: "sort", title: "Giữ Shift để sắp xếp thêm theo cột này", onclick: press }, paired(field.title), place >= 0 ? icon(down ? "down" : "up") : null, order),
   );
 }
 

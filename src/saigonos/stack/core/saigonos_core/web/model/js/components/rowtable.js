@@ -3,6 +3,7 @@ import { h } from "../../../shared/js/components/dom.js";
 import { link } from "../../../shared/js/components/link.js";
 import { table } from "../../../shared/js/components/table.js";
 import { moment } from "../../../shared/js/utils/format.js";
+import { paired } from "../../../shared/js/utils/names.js";
 import { dueText, isLate } from "../utils/due.js";
 import { WHOLE } from "../utils/model.js";
 import { isNumeric, shown } from "../utils/values.js";
@@ -33,7 +34,7 @@ function nameIn(entity, row) {
   return entity.whole ? entity.whole.nameOf(row[WHOLE] ?? { id: row.parent }) : entity.nameOf(row);
 }
 
-export const mainCell = (entity, row) => h("td", { class: "cell-main" }, link(entity.pathOf(row), nameIn(entity, row)));
+export const mainCell = (entity, row) => h("td", { class: "cell-main" }, link(entity.pathOf(row), paired(nameIn(entity, row))));
 
 export function plainCell(model, field, row) {
   const due = field.name === DUE ? row[DUE] : null;
@@ -41,7 +42,11 @@ export function plainCell(model, field, row) {
     return h("td", { class: isLate(due) ? "nowrap late" : "nowrap" }, moment(due), h("div", { class: "cell-sub" }, dueText(due)));
   }
   const value = shown(model, field, row);
-  return h("td", { class: styleOf(field) ?? (typeof value === "string" && value.length <= SHORT ? "nowrap" : null) }, value);
+  if (typeof value !== "string") {
+    return h("td", { class: styleOf(field) }, value);
+  }
+  const fits = value.length > SHORT ? null : value.includes(" ") ? "short" : "nowrap";
+  return h("td", { class: styleOf(field) ?? fits }, paired(value));
 }
 
 export function opensRow(entity, row, go) {

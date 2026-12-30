@@ -4,7 +4,7 @@ import { button, link } from "../../../shared/js/components/link.js";
 import { panel } from "../../../shared/js/components/panel.js";
 import { table } from "../../../shared/js/components/table.js";
 import { moment } from "../../../shared/js/utils/format.js";
-import { inner } from "../../../shared/js/utils/names.js";
+import { inner, paired, unbroken } from "../../../shared/js/utils/names.js";
 import { bulkBar } from "../components/bulk.js";
 import { stateTag } from "../components/flow.js";
 import { opensRow } from "../components/rowtable.js";
@@ -52,9 +52,9 @@ export async function waitingPage({ model, signal, go, query }) {
         "tr",
         { class: "row-link", onclick: opensRow(entity, row, go) },
         h("td", { class: "pick" }, boxes[index]),
-        h("td", { class: "cell-main" }, link(entity.path(row.id), entity.nameOf(row))),
+        h("td", { class: "cell-main" }, link(entity.path(row.id), paired(entity.nameOf(row)))),
         h("td", {}, stateTag(entity, row)),
-        h("td", {}, row.owner_name ?? "Không rõ"),
+        h("td", {}, unbroken(row.owner_name ?? "Không rõ")),
         h("td", { class: "nowrap" }, moment(row.state_at)),
         dueCell(row.due_at),
       ),
