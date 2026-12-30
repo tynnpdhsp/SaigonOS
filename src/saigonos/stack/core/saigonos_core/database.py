@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import asyncio
 import json
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
@@ -21,6 +22,8 @@ class Database:
     def __init__(self, max_size: int = POOL_SIZE) -> None:
         self.max_size = max_size
         self.pool: asyncpg.Pool
+        self.listener: asyncpg.Connection | None = None
+        self.opening = asyncio.Lock()
 
     async def open(self) -> None:
         self.pool = await asyncpg.create_pool(
@@ -33,16 +36,23 @@ class Database:
         )
 
     async def close(self) -> None:
+        if self.listener is not None:
+            self.listener.terminate()
         await self.pool.close()
 
+    # Mọi vòng lặp nghe chung một kết nối, vì role core_service có giới hạn số kết nối
     async def listen(self, channel: str, callback: Callable[[], None]) -> asyncpg.Connection:
-        connection = await asyncpg.connect(timeout=CONNECT_TIMEOUT, server_settings=SERVER_SETTINGS)
-        try:
-            await connection.add_listener(channel, lambda *_: callback())
-        except BaseException:
-            connection.terminate()
-            raise
-        return connection
+        async with self.opening:
+            if self.listener is None or self.listener.is_closed():
+                self.listener = await asyncpg.connect(
+                    timeout=CONNECT_TIMEOUT, server_settings=SERVER_SETTINGS
+                )
+            try:
+                await self.listener.add_listener(channel, lambda *_: callback())
+            except BaseException:
+                self.listener.terminate()
+                raise
+            return self.listener
 
     async def available(self) -> bool:
         try:
