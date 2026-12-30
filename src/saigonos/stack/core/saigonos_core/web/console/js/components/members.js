@@ -5,6 +5,7 @@ import { notice } from "../../../shared/js/components/notice.js";
 import { panel } from "../../../shared/js/components/panel.js";
 import { fullName } from "../../../shared/js/utils/format.js";
 import { changeRoles, holdersOf, roleOf, users } from "../services/keycloak.js";
+import { unitOf } from "../utils/people.js";
 
 const SHOWN = 30;
 const FOUND = 8;
@@ -50,7 +51,7 @@ function askPerson(role, holders, add) {
     return h(
       "li",
       {},
-      h("div", {}, h("div", { class: "cell-main" }, fullName(item)), h("div", { class: "cell-sub" }, [item.username, item.email].filter(Boolean).join(", "))),
+      h("div", {}, h("div", { class: "cell-main" }, fullName(item)), h("div", { class: "cell-sub" }, [item.username, unitOf(item), item.email].filter(Boolean).join(", "))),
       button(known ? "Đã có" : "Thêm", act, { kind: "secondary", disabled: known }),
     );
   }
