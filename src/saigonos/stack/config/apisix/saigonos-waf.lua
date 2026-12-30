@@ -3,7 +3,7 @@ local core = require("apisix.core")
 local ngx = ngx
 
 local LIMIT = 1048576
-local FORWARDED = "^/core/ext/"
+local UNREAD = "^/(?:core/ext/|console/api/drafts(?:/|$))"
 local DATA_API = "^/(?:api|apps/[^/]+/api)(?:/|$)"
 local BODY_CHECK = "X-SaigonOS-Waf-Body"
 local COLUMN_CHECK = "X-SaigonOS-Waf-Columns"
@@ -41,7 +41,7 @@ end
 
 function _M.rewrite(conf, ctx)
     ctx.saigonos_waf = true
-    skip(ctx, BODY_CHECK, FORWARDED)
+    skip(ctx, BODY_CHECK, UNREAD)
     skip(ctx, COLUMN_CHECK, DATA_API)
     local length = tonumber(ngx.var.http_content_length)
     if length and length > LIMIT then

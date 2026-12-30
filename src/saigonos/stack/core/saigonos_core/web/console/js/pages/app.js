@@ -6,11 +6,14 @@ import { notice } from "../../../shared/js/components/notice.js";
 import { facts, list, panel, tag } from "../../../shared/js/components/panel.js";
 import { row, table } from "../../../shared/js/components/table.js";
 import { api } from "../../../shared/js/services/api.js";
+import { membersPanel } from "../components/members.js";
+import { versionsPanel } from "../components/versions.js";
+import { exportApp, listVersions, startDraft } from "../services/drafts.js";
 import { request } from "../services/jobs.js";
 import { moment } from "../../../shared/js/utils/format.js";
 
 const REMOVAL =
-  "Giao diện, API và quy trình của ứng dụng ngừng hoạt động. Dữ liệu, file và role được giữ lại. Cài đặt lại ứng dụng thì dùng tiếp dữ liệu này.";
+  "Giao diện, API và quy trình của ứng dụng ngừng hoạt động. Dữ liệu, file và vai trò được giữ lại. Cài đặt lại ứng dụng thì dùng tiếp dữ liệu này.";
 
 function servicesTable(app) {
   const rows = app.services.map((service) =>
@@ -25,11 +28,14 @@ function servicesTable(app) {
 }
 
 export async function appPage({ params: [name], signal, go }) {
-  const app = (await api("apps", { signal })).find((item) => item.name === name);
+  const [apps, versions] = await Promise.all([api("apps", { signal }), listVersions(name, signal)]);
+  const app = apps.find((item) => item.name === name);
   if (!app) {
     throw new Error(`Không tìm thấy ứng dụng ${name}.`);
   }
   const problem = h("div");
+  const fail = (error) => problem.replaceChildren(notice("error", error.message));
+  const edit = async () => go(`ban-nhap/${await startDraft({ app: name })}`);
 
   async function remove() {
     const agreed = await confirm({
@@ -44,25 +50,26 @@ export async function appPage({ params: [name], signal, go }) {
     try {
       go(`yeu-cau/${await request({ action: "remove", app: name })}`);
     } catch (error) {
-      problem.replaceChildren(notice("error", error.message));
+      fail(error);
     }
   }
 
-  const roles = app.roles.map((role) => row(h("td", { class: "nowrap" }, role.name), role.description));
   return {
     title: app.title,
     text: app.name,
     back: ["ung-dung", "Ứng dụng"],
     tools: [
       app.ui ? outside(`/apps/${name}/`, "Mở ứng dụng", "button button-secondary") : null,
-      button(app.installed ? "Cập nhật" : "Cài đặt lại", () => go("cai-dat"), { kind: "secondary" }),
+      app.editable
+        ? [button("Xuất gói", () => exportApp(name).catch(fail), { kind: "secondary" }), button("Sửa", () => edit().catch(fail))]
+        : button(app.installed ? "Cập nhật" : "Cài đặt lại", () => go("cai-dat"), { kind: "secondary" }),
       app.installed ? button("Gỡ", remove, { kind: "danger-line" }) : null,
     ],
     content: [
       problem,
       app.installed
         ? null
-        : notice("warning", "Ứng dụng đã được gỡ. Dữ liệu, file và role của ứng dụng vẫn được giữ lại."),
+        : notice("warning", "Ứng dụng đã được gỡ. Dữ liệu, file và vai trò của ứng dụng vẫn được giữ lại."),
       panel(
         "Thông tin",
         facts([
@@ -74,8 +81,9 @@ export async function appPage({ params: [name], signal, go }) {
           ["Quy trình", list(app.processes, "Không có")],
         ]),
       ),
-      panel("Role", table([["Tên"], ["Mô tả"]], roles, "Ứng dụng không có role riêng."), { flush: true }),
+      membersPanel(app, signal),
       app.services.length > 0 ? panel("Service bên ngoài", servicesTable(app), { flush: true }) : null,
+      versionsPanel(app, versions, { go, fail }),
     ],
   };
 }

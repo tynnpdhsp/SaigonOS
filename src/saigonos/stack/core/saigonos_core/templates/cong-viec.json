@@ -1,0 +1,274 @@
+{
+  "title": "Dự án và công việc",
+  "description": "Mỗi dự án có danh sách công việc với trạng thái, mức ưu tiên và hạn hoàn thành.",
+  "manifest": {
+    "name": "cong-viec",
+    "title": "Dự án và công việc",
+    "roles": [
+      {
+        "name": "cong-viec.quan-ly",
+        "description": "Quản lý"
+      },
+      {
+        "name": "cong-viec.thanh-vien",
+        "description": "Thành viên"
+      }
+    ],
+    "entities": [
+      {
+        "name": "cong_viec",
+        "title": "Công việc",
+        "label": "ten",
+        "fields": [
+          {
+            "name": "ten",
+            "title": "Tên công việc",
+            "required": true
+          },
+          {
+            "name": "du_an",
+            "title": "Dự án",
+            "type": "reference",
+            "entity": "du_an",
+            "required": true
+          },
+          {
+            "name": "trang_thai",
+            "title": "Trạng thái",
+            "type": "choice",
+            "required": true,
+            "default": "chua_lam",
+            "choices": [
+              {
+                "value": "chua_lam",
+                "title": "Chưa làm"
+              },
+              {
+                "value": "dang_lam",
+                "title": "Đang làm",
+                "color": "blue"
+              },
+              {
+                "value": "cho_y_kien",
+                "title": "Chờ ý kiến",
+                "color": "gold"
+              },
+              {
+                "value": "xong",
+                "title": "Đã xong",
+                "color": "green"
+              }
+            ]
+          },
+          {
+            "name": "uu_tien",
+            "title": "Mức ưu tiên",
+            "type": "choice",
+            "required": true,
+            "default": "vua",
+            "choices": [
+              {
+                "value": "cao",
+                "title": "Cao",
+                "color": "red"
+              },
+              {
+                "value": "vua",
+                "title": "Vừa",
+                "color": "gold"
+              },
+              {
+                "value": "thap",
+                "title": "Thấp"
+              }
+            ]
+          },
+          {
+            "name": "han",
+            "title": "Hạn hoàn thành",
+            "type": "date"
+          },
+          {
+            "name": "mo_ta",
+            "title": "Mô tả",
+            "type": "long_text"
+          }
+        ],
+        "access": [
+          {
+            "roles": [
+              "cong-viec.quan-ly"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update",
+              "delete"
+            ]
+          },
+          {
+            "roles": [
+              "cong-viec.thanh-vien"
+            ],
+            "allow": [
+              "read",
+              "create"
+            ]
+          },
+          {
+            "roles": [
+              "cong-viec.thanh-vien"
+            ],
+            "allow": [
+              "update",
+              "delete"
+            ],
+            "own": true
+          }
+        ]
+      },
+      {
+        "name": "du_an",
+        "title": "Dự án",
+        "label": "ten",
+        "fields": [
+          {
+            "name": "ten",
+            "title": "Tên dự án",
+            "required": true,
+            "unique": true
+          },
+          {
+            "name": "bat_dau",
+            "title": "Ngày bắt đầu",
+            "type": "date"
+          },
+          {
+            "name": "ket_thuc",
+            "title": "Ngày kết thúc",
+            "type": "date"
+          },
+          {
+            "name": "dang_mo",
+            "title": "Đang thực hiện",
+            "type": "boolean",
+            "required": true,
+            "default": true
+          },
+          {
+            "name": "muc_tieu",
+            "title": "Mục tiêu",
+            "type": "long_text"
+          }
+        ],
+        "access": [
+          {
+            "roles": [
+              "cong-viec.quan-ly"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update",
+              "delete"
+            ]
+          },
+          {
+            "roles": [
+              "cong-viec.thanh-vien"
+            ],
+            "allow": [
+              "read"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "samples": {
+    "du_an": [
+      {
+        "ten": "Số hóa hồ sơ lưu trữ",
+        "bat_dau": "2026-10-01",
+        "ket_thuc": "2027-03-31",
+        "dang_mo": true,
+        "muc_tieu": "Chuyển hồ sơ giấy của các năm trước thành file có tìm kiếm."
+      },
+      {
+        "ten": "Đào tạo kỹ năng số",
+        "bat_dau": "2026-11-10",
+        "ket_thuc": "2027-01-20",
+        "dang_mo": true,
+        "muc_tieu": "Mỗi phòng có ít nhất hai người dùng thành thạo phần mềm mới."
+      },
+      {
+        "ten": "Sắp xếp lại kho vật tư",
+        "bat_dau": "2026-08-05",
+        "ket_thuc": "2026-11-30",
+        "dang_mo": false,
+        "muc_tieu": "Kiểm kê, dán mã và lập danh sách vật tư."
+      }
+    ],
+    "cong_viec": [
+      {
+        "ten": "Lập danh sách hồ sơ cần số hóa",
+        "du_an": 1,
+        "trang_thai": "xong",
+        "uu_tien": "cao",
+        "han": "2026-10-15"
+      },
+      {
+        "ten": "Quét hồ sơ năm 2024",
+        "du_an": 1,
+        "trang_thai": "dang_lam",
+        "uu_tien": "cao",
+        "han": "2027-01-15",
+        "mo_ta": "Ưu tiên hồ sơ nhân sự và tài chính."
+      },
+      {
+        "ten": "Đặt tên file theo quy tắc chung",
+        "du_an": 1,
+        "trang_thai": "dang_lam",
+        "uu_tien": "vua",
+        "han": "2027-01-20"
+      },
+      {
+        "ten": "Kiểm tra chất lượng bản quét",
+        "du_an": 1,
+        "trang_thai": "chua_lam",
+        "uu_tien": "vua",
+        "han": "2027-02-10",
+        "mo_ta": "Kiểm tra ngẫu nhiên một phần mười số trang."
+      },
+      {
+        "ten": "Soạn tài liệu buổi học đầu tiên",
+        "du_an": 2,
+        "trang_thai": "xong",
+        "uu_tien": "vua",
+        "han": "2026-11-20"
+      },
+      {
+        "ten": "Chốt lịch học với các phòng",
+        "du_an": 2,
+        "trang_thai": "cho_y_kien",
+        "uu_tien": "cao",
+        "han": "2027-01-05",
+        "mo_ta": "Phòng Kế toán xin dời sang tuần sau."
+      },
+      {
+        "ten": "Chuẩn bị phòng máy",
+        "du_an": 2,
+        "trang_thai": "chua_lam",
+        "uu_tien": "thap",
+        "han": "2027-01-08"
+      },
+      {
+        "ten": "Kiểm kê vật tư còn dùng được",
+        "du_an": 3,
+        "trang_thai": "xong",
+        "uu_tien": "vua",
+        "han": "2026-09-30"
+      }
+    ]
+  }
+}

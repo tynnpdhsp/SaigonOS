@@ -73,6 +73,19 @@ Service `installer` thực hiện các yêu cầu của [console quản trị](.
 - Hàm `plan_of` trong [`saigonos_core/plans.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/plans.py) lập kế hoạch mà không thay đổi gì. Khi bản khai báo có mục mới làm thay đổi hệ thống, thêm mục đó vào kế hoạch.
 - Service chạy bằng tài khoản sở hữu thư mục làm việc, lấy từ biến `SAIGONOS_OWNER` mà lệnh `saigonos init` ghi vào file `.env`.
 
+## Trang tạo ứng dụng
+
+API của [bản nháp](../admin/app-builder.md) nằm trong [`saigonos_core/drafts.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/drafts.py). Mẫu có sẵn là các file JSON trong thư mục [`saigonos_core/templates`](https://github.com/tynnpdhsp/SaigonOS/tree/main/src/saigonos/stack/core/saigonos_core/templates). Giao diện nằm trong [`web/console`](https://github.com/tynnpdhsp/SaigonOS/tree/main/src/saigonos/stack/core/saigonos_core/web/console). Khi sửa các phần này, cần tuân theo các quy tắc sau:
+
+- Trang soạn chỉ tạo ra bản khai báo `saigonos-app.json`. Tính năng mới được thêm vào model của bản khai báo trước, rồi mới thêm vào trang soạn. Không thêm cách cài đặt nào chỉ dùng được từ console.
+- Bản nháp được phát hành qua cùng hàng đợi `core.app_jobs` với gói tải lên, nên vẫn được quét mã độc, lập kế hoạch và kiểm tra access token.
+- Hàm `problems_of` kiểm tra bản nháp bằng chính model `Manifest`. Mỗi lỗi kèm đường dẫn tới chỗ sai. Hàm `placeOf` trong [`web/console/js/model/problems.js`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/web/console/js/model/problems.js) đổi đường dẫn này thành mục, bảng và trường.
+- Mỗi lần lưu gửi kèm số `revision` vừa nhận. Service `core` từ chối khi số này đã cũ, nên hai người cùng soạn không ghi đè nhau.
+- Tên kỹ thuật của bảng, trường và vai trò lấy từ tên tiếng Việt và đổi theo tên cho tới khi được phát hành. Sau đó tên được giữ nguyên, vì tên cột và role đã có dữ liệu. Tên của phần đã bỏ không được dùng lại cho phần mới.
+- Phần tính toán nằm trong `web/console/js/model` và không đụng tới DOM, để unit test trong [`tests/web`](https://github.com/tynnpdhsp/SaigonOS/tree/main/tests/web) chạy được bằng Node.js. Giao diện vẽ lại cả mục sau mỗi thay đổi, rồi hàm `morph` chỉ sửa phần DOM khác nhau để con trỏ không bị mất.
+- Trang xem thử `/console/xem-thu/` dùng cùng mã với màn hình của ứng dụng, chỉ thay nguồn dữ liệu bằng `memorySource`. Mỗi quy tắc mới của cơ sở dữ liệu cần có trong nguồn này, với cùng mã lỗi của PostgreSQL.
+- Bảng `core.app_versions` được ghi bởi trigger của `core.apps` khi bản khai báo thay đổi, nên có cả các bản cài đặt bằng lệnh.
+
 ## Mô hình dữ liệu
 
 Mục `entities` của bản khai báo được khai trong [`saigonos_core/entities.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/entities.py). Lệnh DDL được sinh trong [`saigonos_core/model_sql.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/model_sql.py). Khi sửa hai phần này, cần tuân theo các quy tắc sau:

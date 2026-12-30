@@ -121,10 +121,10 @@ def test_plan_lists_changes_of_model(folder):
 
     added = plan_of(new, folder, None)
 
-    assert (added.model, added.ui) == (["Thêm bảng loai_don (Loại đơn) có 2 trường."], True)
+    assert (added.model, added.ui) == (["Thêm bảng Loại đơn (loai_don) có 2 trường."], True)
     assert plan_of(new, folder, state(model=kept)).model == []
     assert plan_of(dropped, folder, state(model=kept)).model == [
-        "Ẩn trường ghi_chu của bảng loai_don khỏi API, dữ liệu được giữ lại."
+        "Bỏ trường Ghi chú (ghi_chu) khỏi bảng Loại đơn, dữ liệu đã nhập được giữ lại."
     ]
 
 
@@ -135,7 +135,7 @@ def test_plan_refuses_model_that_cannot_change(folder):
     plan = plan_of(manifest, folder, state(model=STORED.validate_python([{"entity": ENTITY}])))
 
     assert plan.problems == [
-        "Trường ghi_chu của bảng loai_don đang có kiểu text, không đổi được sang date. "
+        "Trường Ghi chú của bảng Loại đơn đang có kiểu text, không đổi được sang date. "
         "Hãy thêm một trường mới."
     ]
 
@@ -148,7 +148,7 @@ def test_steps_tell_what_installing_does(folder):
 
     assert steps == [
         "Đổi từ phiên bản 1.1.0 sang 1.2.0.",
-        "Thêm bảng loai_don (Loại đơn) có 2 trường.",
+        "Thêm bảng Loại đơn (loai_don) có 2 trường.",
         "Chạy file 0002_chi_muc.sql.",
         "Thêm role don-tu.nguoi-gui.",
     ]

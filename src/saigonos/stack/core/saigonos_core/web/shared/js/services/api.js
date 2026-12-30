@@ -35,7 +35,7 @@ function messageOf(status, text, data) {
   return `Máy chủ trả lời lỗi ${status}.`;
 }
 
-export async function send(path, { method = "GET", json, content, headers = {}, signal } = {}) {
+async function reply(path, { method = "GET", json, content, headers = {}, signal } = {}) {
   const sent = { ...headers, Authorization: `Bearer ${await accessToken()}` };
   let body;
   if (json !== undefined) {
@@ -45,24 +45,41 @@ export async function send(path, { method = "GET", json, content, headers = {}, 
     sent["Content-Type"] = "application/octet-stream";
     body = content;
   }
-  let reply;
+  let found;
   try {
-    reply = await fetch(path, { method, headers: sent, body, signal });
+    found = await fetch(path, { method, headers: sent, body, signal });
   } catch (error) {
     if (error.name === "AbortError") {
       throw error;
     }
     throw new ApiError(0, UNREACHABLE);
   }
-  if (reply.status === 401) {
+  if (found.status === 401) {
     await login();
   }
-  const text = await reply.text();
-  if (!reply.ok) {
+  if (!found.ok) {
+    const text = await found.text();
     const data = parsed(text);
-    throw new ApiError(reply.status, messageOf(reply.status, text, data), data);
+    throw new ApiError(found.status, messageOf(found.status, text, data), data);
   }
-  return { reply, data: text ? JSON.parse(text) : null };
+  return found;
+}
+
+export async function send(path, options) {
+  const found = await reply(path, options);
+  const text = await found.text();
+  return { reply: found, data: text ? JSON.parse(text) : null };
+}
+
+export async function download(path) {
+  const found = await reply(path);
+  const [, name] = /filename="([^"]+)"/.exec(found.headers.get("Content-Disposition") ?? "") ?? [];
+  const url = URL.createObjectURL(await found.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name ?? "";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export const call = async (path, options) => (await send(path, options)).data;

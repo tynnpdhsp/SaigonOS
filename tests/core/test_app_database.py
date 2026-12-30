@@ -280,7 +280,7 @@ def test_model_is_built_before_files_in_one_transaction_with_its_record(server, 
         *("begin", RUN, SECURE, RECORD, "commit") * 2,
         "close",
     ]
-    assert said[1:3] == ["Thêm bảng nhan (Nhãn) có 1 trường.", "Đã chạy file 0001_notes.sql."]
+    assert said[1:3] == ["Thêm bảng Nhãn (nhan) có 1 trường.", "Đã chạy file 0001_notes.sql."]
 
 
 def test_unchanged_model_never_opens_login(server, folder):
@@ -301,7 +301,7 @@ def test_model_that_cannot_change_stops_before_any_file_runs(server, folder):
     server.answers[MODEL] = json.dumps([{"entity": old}])
 
     assert failure_of(folder, MODELED) == (
-        "Trường ten của bảng nhan đang có kiểu integer, không đổi được sang text. "
+        "Trường Tên của bảng Nhãn đang có kiểu integer, không đổi được sang text. "
         "Hãy thêm một trường mới."
     )
     assert OPEN_LOGIN not in server.queries("postgres")

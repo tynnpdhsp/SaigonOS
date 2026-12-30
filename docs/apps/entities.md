@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Sinh ứng dụng từ mô hình dữ liệu
 
-Mục `entities` của bản khai báo mô tả dữ liệu của ứng dụng: các bảng, các trường và quyền của từng role. Khi cài đặt, lõi tạo bảng, chính sách Row-Level Security (RLS), API và audit log theo mô tả này. Khi ứng dụng không có thư mục `ui`, lõi phục vụ sẵn các màn hình danh sách, chi tiết, thêm, sửa và xóa. Do đó, một ứng dụng quản lý danh mục chỉ cần một file `saigonos-app.json`.
+Mục `entities` của bản khai báo mô tả dữ liệu của ứng dụng: các bảng, các trường và quyền của từng role. Khi cài đặt, lõi tạo bảng, chính sách Row-Level Security (RLS), API và audit log theo mô tả này. Khi ứng dụng không có thư mục `ui`, lõi phục vụ sẵn các màn hình danh sách, chi tiết, thêm, sửa và xóa. Do đó, một ứng dụng quản lý danh mục chỉ cần một file `saigonos-app.json`. File này được viết tay như ở trang này, hoặc do console soạn khi [tạo ứng dụng trên console](../admin/app-builder.md).
 
 Thư mục [`examples/thiet-bi`](https://github.com/tynnpdhsp/SaigonOS/tree/main/examples/thiet-bi) là một ứng dụng như vậy. Ứng dụng quản lý phòng, thiết bị và phiếu báo hỏng. Lệnh sau cài đặt ứng dụng, được chạy trong thư mục `SaigonOS` đã tạo bằng `git clone`:
 
@@ -152,8 +152,8 @@ Sửa `entities`, tăng `version` rồi cài đặt lại. Lõi so mô hình m�
 ```text
 Kế hoạch cài đặt:
 - Đổi từ phiên bản 0.1.0 sang 0.2.0.
-- Thêm trường so_luong (Số lượng) vào bảng thiet_bi.
-- Ẩn trường ghi_chu của bảng thiet_bi khỏi API, dữ liệu được giữ lại.
+- Thêm trường Số lượng (so_luong) vào bảng Thiết bị.
+- Bỏ trường Ghi chú (ghi_chu) khỏi bảng Thiết bị, dữ liệu đã nhập được giữ lại.
 ```
 
 | Thay đổi | Kết quả |

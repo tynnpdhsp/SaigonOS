@@ -91,7 +91,7 @@ def devices(stack, tmp_path_factory):
 
 def test_app_of_one_file_is_installed_and_second_time_changes_nothing(stack, devices):
     for line in (
-        "Thêm bảng thiet_bi (Thiết bị) có 8 trường.",
+        "Thêm bảng Thiết bị (thiet_bi) có 8 trường.",
         f"Đã tạo realm role {STAFF}.",
         "Đã cài đặt ứng dụng thiet-bi 0.1.0.",
     ):
@@ -201,8 +201,8 @@ def test_new_model_keeps_old_data(stack, devices):
     manifest.write_text(json.dumps(second), encoding="utf-8")
     path = f"thiet_bi?id=eq.{devices.printer}"
     changes = [
-        "Thêm trường so_luong (Số lượng) vào bảng thiet_bi.",
-        "Ẩn trường ghi_chu của bảng thiet_bi khỏi API, dữ liệu được giữ lại.",
+        "Thêm trường Số lượng (so_luong) vào bảng Thiết bị.",
+        "Bỏ trường Ghi chú (ghi_chu) khỏi bảng Thiết bị, dữ liệu đã nhập được giữ lại.",
     ]
 
     plan = install(stack, devices.folder, "--check")
@@ -266,7 +266,7 @@ def test_change_that_loses_data_stops_before_anything_happens(stack, devices):
     result = stack.saigonos("apply", str(devices.folder))
     manifest.write_text(kept, encoding="utf-8")
 
-    reason = "Trường ten của bảng thiet_bi đang có kiểu text, không đổi được sang integer."
+    reason = "Trường Tên thiết bị của bảng Thiết bị đang có kiểu text, không đổi được sang integer."
     assert (check.returncode, result.returncode) == (1, 1)
     assert reason in check.stdout
     assert reason in result.stdout

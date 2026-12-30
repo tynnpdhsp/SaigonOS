@@ -478,6 +478,87 @@ progress::-moz-progress-bar {
   text-align: justify;
 }
 
+.input {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 3px 11px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+textarea.input {
+  height: auto;
+  min-height: 120px;
+  padding: 6px 11px;
+  resize: vertical;
+}
+
+.input:hover {
+  border-color: var(--primary-hover);
+}
+
+.input::placeholder {
+  color: var(--faint);
+}
+
+.input:disabled {
+  background: var(--head);
+  cursor: not-allowed;
+}
+
+.input[aria-invalid] {
+  border-color: var(--danger);
+}
+
+.toolbar select.input {
+  width: auto;
+  max-width: 260px;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 20px 32px;
+}
+
+.field {
+  min-width: 0;
+}
+
+.field-wide {
+  grid-column: 1 / -1;
+}
+
+.field-label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+
+.needed,
+.field-problem {
+  color: var(--danger);
+}
+
+.field-hint,
+.field-problem,
+.field-note {
+  margin: 6px 0 0;
+  font-size: 14px;
+}
+
+.field-hint,
+.field-note {
+  color: var(--muted);
+}
+
+.field-note {
+  margin-top: 20px;
+}
+
 @media (max-width: 640px) {
   .toolbar,
   .toolbar input {
@@ -485,7 +566,16 @@ progress::-moz-progress-bar {
   }
 
   .toolbar {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+  }
+
+  .toolbar select.input {
+    width: 100%;
+    max-width: none;
+  }
+
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   td:not([class]) {

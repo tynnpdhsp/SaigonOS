@@ -497,7 +497,7 @@ class Stack:
             else:
                 form = {"otp": totp(otp, step)}
             reply = visit("POST", form_action(reply), form)
-        assert reply.status in REDIRECTS, reply.body
+        assert reply.status in REDIRECTS, reply.body.decode()
         time.sleep(wait)
         exchange = {
             "grant_type": "authorization_code",

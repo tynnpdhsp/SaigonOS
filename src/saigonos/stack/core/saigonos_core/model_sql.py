@@ -29,21 +29,26 @@ TYPE_FIXED = (
     "Hãy thêm một trường mới."
 )
 TARGET_FIXED = (
-    "Trường {field} của bảng {table} đang trỏ tới {old}, không đổi được sang {new}. "
+    "Trường {field} của bảng {table} đang trỏ tới bảng {old}, không đổi được sang {new}. "
     "Hãy thêm một trường mới."
 )
 NEEDS_DEFAULT = (
     "Trường {field} là bắt buộc nhưng bảng {table} đã có từ trước. "
-    "Hãy khai default cho trường này để các dòng cũ có giá trị."
+    "Hãy đặt giá trị mặc định cho trường này để các dòng cũ có giá trị."
 )
-TABLE_ADDED = "Thêm bảng {table} ({title}) có {count} trường."
-TABLE_HIDDEN = "Ẩn bảng {table} khỏi API, dữ liệu được giữ lại."
-TABLE_SHOWN = "Hiện lại bảng {table} cùng dữ liệu cũ."
-FIELD_ADDED = "Thêm trường {field} ({title}) vào bảng {table}."
-FIELD_HIDDEN = "Ẩn trường {field} của bảng {table} khỏi API, dữ liệu được giữ lại."
-FIELD_SHOWN = "Hiện lại trường {field} của bảng {table} cùng dữ liệu cũ."
+TABLE_ADDED = "Thêm bảng {table} có {count} trường."
+TABLE_HIDDEN = "Bỏ bảng {table}, dữ liệu đã nhập được giữ lại."
+TABLE_SHOWN = "Dùng lại bảng {table} cùng dữ liệu cũ."
+FIELD_ADDED = "Thêm trường {field} vào bảng {table}."
+FIELD_HIDDEN = "Bỏ trường {field} khỏi bảng {table}, dữ liệu đã nhập được giữ lại."
+FIELD_SHOWN = "Dùng lại trường {field} của bảng {table} cùng dữ liệu cũ."
 FIELD_CHANGED = "Đổi quy tắc của trường {field} trong bảng {table}."
+TEXT_CHANGED = "Đổi chữ hiển thị của bảng {table}."
 ACCESS_CHANGED = "Đổi quyền của bảng {table}."
+
+
+def called(item: Entity | EntityField) -> str:
+    return f"{item.title} ({item.name})"
 
 
 class Stored(BaseModel):
@@ -193,9 +198,7 @@ class Builder:
         for field in entity.fields:
             self.link(entity, field)
         self.grant(entity, [])
-        self.lines.append(
-            TABLE_ADDED.format(table=entity.name, title=entity.title, count=len(entity.fields))
-        )
+        self.lines.append(TABLE_ADDED.format(table=called(entity), count=len(entity.fields)))
         return Stored(entity=entity)
 
     def link(self, entity: Entity, field: EntityField) -> None:
@@ -241,7 +244,7 @@ class Builder:
 
     def add(self, entity: Entity, field: EntityField) -> None:
         if field.required and field.default is None:
-            self.problems.append(NEEDS_DEFAULT.format(field=field.name, table=entity.name))
+            self.problems.append(NEEDS_DEFAULT.format(field=field.title, table=entity.title))
             return
         table = quoted(entity.name)
         self.columns.append(f"ALTER TABLE {table} ADD COLUMN {column_of(field)}")
@@ -252,12 +255,10 @@ class Builder:
         if field.unique:
             self.columns.append(unique_index(entity, field))
         self.link(entity, field)
-        self.lines.append(
-            FIELD_ADDED.format(field=field.name, title=field.title, table=entity.name)
-        )
+        self.lines.append(FIELD_ADDED.format(field=called(field), table=entity.title))
 
     def alter(self, entity: Entity, old: EntityField, new: EntityField) -> bool:
-        names = {"field": new.name, "table": entity.name}
+        names = {"field": new.title, "table": entity.title}
         if old.type != new.type and (old.type, new.type) not in WIDER:
             self.problems.append(TYPE_FIXED.format(old=old.type, new=new.type, **names))
             return False
@@ -305,15 +306,19 @@ class Builder:
 
     def change(self, old: Stored, entity: Entity) -> Stored:
         if old.hidden:
-            self.lines.append(TABLE_SHOWN.format(table=entity.name))
+            self.lines.append(TABLE_SHOWN.format(table=called(entity)))
         fields = {field.name: field for field in old.entity.fields}
         hidden = {field.name: field for field in old.hidden_fields}
         moved = False
+        reworded = (old.entity.title, old.entity.label) != (entity.title, entity.label)
         for field in entity.fields:
-            names = {"field": field.name, "table": entity.name}
+            names = {"field": called(field), "table": entity.title}
             if field.name in fields:
-                if self.alter(entity, fields.pop(field.name), field):
+                before = fields.pop(field.name)
+                if self.alter(entity, before, field):
                     self.lines.append(FIELD_CHANGED.format(**names))
+                else:
+                    reworded = reworded or before != field
                 continue
             moved = True
             if field.name in hidden:
@@ -328,15 +333,17 @@ class Builder:
             if field.required:
                 column = f"ALTER COLUMN {quoted(field.name)} DROP NOT NULL"
                 self.columns.append(f"ALTER TABLE {quoted(entity.name)} {column}")
-            self.lines.append(FIELD_HIDDEN.format(field=field.name, table=entity.name))
+            self.lines.append(FIELD_HIDDEN.format(field=called(field), table=entity.title))
         if search_column(old.entity) != search_column(entity):
             moved = True
             self.columns += [
                 f"ALTER TABLE {quoted(entity.name)} DROP COLUMN {SEARCH_FIELD}",
                 f"ALTER TABLE {quoted(entity.name)} ADD COLUMN {search_column(entity)}",
             ]
+        if reworded and not self.problems:
+            self.lines.append(TEXT_CHANGED.format(table=entity.title))
         if old.entity.access != entity.access:
-            self.lines.append(ACCESS_CHANGED.format(table=entity.name))
+            self.lines.append(ACCESS_CHANGED.format(table=entity.title))
         if old.hidden or moved or old.entity.access != entity.access:
             self.grant(entity, list(hidden.values()))
         return Stored(entity=entity, hidden_fields=list(hidden.values()))
@@ -345,7 +352,7 @@ class Builder:
         if old.hidden:
             return old
         self.revoke(old.entity)
-        self.lines.append(TABLE_HIDDEN.format(table=old.entity.name))
+        self.lines.append(TABLE_HIDDEN.format(table=called(old.entity)))
         return old.model_copy(update={"hidden": True})
 
 

@@ -58,6 +58,7 @@ class FakeDatabase:
         self.jobs = {}
         self.tokens = {}
         self.packages = {}
+        self.signed = []
         self.state = None
         self.listener = None
         self.closed = 0
@@ -83,6 +84,7 @@ class FakeDatabase:
             "app": app,
             "package_id": package_id,
             "requested_by": sub,
+            "requested_name": "Lê Gia Bảo",
             "created_at": datetime.now(UTC) - timedelta(seconds=age),
             "status": "waiting",
             "lines": [],
@@ -110,6 +112,8 @@ class FakeDatabase:
             job["plan"] = plan and json.loads(plan)
         elif query == installer.DROP:
             del self.packages[values[0]]
+        elif query == installer.SIGN:
+            self.signed.append(values[:2])
         elif query == installer.SEEN:
             self.state = values
         else:
@@ -121,7 +125,8 @@ class FakeDatabase:
         if not waiting:
             return None
         waiting[0]["status"] = "running"
-        kept = ("id", "action", "app", "package_id", "requested_by", "created_at")
+        kept = ("id", "action", "app", "package_id", "requested_by", "requested_name")
+        kept += ("created_at",)
         return {name: waiting[0][name] for name in kept} | {"token": self.tokens[waiting[0]["id"]]}
 
     async def fetchval(self, query, package_id, *part):
@@ -269,6 +274,7 @@ def test_install_copies_app_then_drops_package(realm, worker, database, calls, f
         ("don-tu", [f"don-tu/{MANIFEST}", "don-tu/ui", "don-tu/ui/index.html"])
     ]
     assert database.packages == {}
+    assert database.signed == [("don-tu", "Lê Gia Bảo")]
     assert (folder / "don-tu" / "ui" / "index.html").is_file()
     assert not (folder / ".don-tu.old").exists()
 

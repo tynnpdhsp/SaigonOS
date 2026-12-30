@@ -5,6 +5,7 @@ import re
 import secrets
 import tarfile
 import time
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ NEEDS_OTP = "Trang quản trị cần đăng nhập bằng mật khẩu và mã 
 REFUSED = "Không xác nhận được yêu cầu này do quản trị viên đã đăng nhập bằng OTP gửi."
 USERS = "/auth/admin/realms/saigonos/users"
 FRESH = 40
+ODD = "Chọn; DROP TABLE phong -- <script>"
 
 
 class Console:
@@ -82,6 +84,21 @@ class Console:
             time.sleep(0.5)
         return job
 
+    def draft(self, **wanted):
+        return self.json("GET", f"drafts/{self.json('POST', 'drafts', wanted)['id']}")
+
+    def publish(self, draft):
+        body = {"revision": draft["revision"], "manifest": draft["manifest"]}
+        saved = self.json("PUT", f"drafts/{draft['id']}", body)
+        assert saved["problems"] == []
+        package = self.json("POST", f"drafts/{draft['id']}/package")["id"]
+        plan = self.run(action="check", package_id=package)["plan"]
+        assert plan["problems"] == []
+        job = self.run(action="install", package_id=package)
+        assert job["status"] == "done", job["lines"]
+        assert self.call("DELETE", f"drafts/{draft['id']}").status == 204
+        return plan
+
     def app(self, name):
         return next((app for app in self.json("GET", "apps") if app["name"] == name), None)
 
@@ -118,7 +135,7 @@ def test_only_admin_can_log_in_to_console(stack):
     with pytest.raises(AssertionError) as error:
         stack.browser_login(CLIENT, f"{stack.url}/console/", user)
 
-    assert repr(DENIED.encode())[2:-1] in str(error.value)
+    assert DENIED in str(error.value)
 
 
 def test_gateway_and_core_refuse_calls_without_admin_and_otp(stack, console):
@@ -211,6 +228,72 @@ def test_package_with_problems_changes_nothing(stack, console, tmp_path):
     assert any("version" in problem for problem in plan["problems"])
     assert install.status == 409
     assert console.app("hong") is None
+
+
+def app_rows(stack, user, method, path, body=None):
+    url = f"{stack.url}/apps/thiet-bi-moi/api/{path}"
+    token = stack.app_token(user, "thiet-bi-moi")
+    keep = {"Prefer": "return=representation"}
+    return stack.call(method, url, token=token, body=body, headers=keep)
+
+
+def test_app_is_built_from_template_changed_and_reopened(stack, console):
+    draft = console.draft(template="thiet-bi", title="Thiết bị mới")
+    rooms = draft["manifest"]["entities"][1]
+    rooms["fields"][1]["hint"] = ODD
+    first = console.publish(draft)
+    user = stack.new_user(role="thiet-bi-moi.quan-ly")
+    wait_for(lambda: app_rows(stack, user, "GET", "phong").status == 200, "Chưa có API")
+    added = app_rows(stack, user, "POST", "phong", {"ma": "P1", "ten": "Phòng Đào tạo"})
+
+    again = console.draft(app="thiet-bi-moi")
+    again["manifest"]["entities"][1]["fields"][2] = {
+        **{"name": "suc_chua", "title": "Sức chứa", "type": "integer"},
+        **{"required": True, "default": 20},
+    }
+    second = console.publish(again)
+    [row] = json.loads(app_rows(stack, user, "GET", "phong?select=ma,suc_chua").body)
+    versions = console.json("GET", "apps/thiet-bi-moi/versions")
+    old = console.draft(app="thiet-bi-moi", version=versions[1]["id"])
+
+    assert (first["version"], first["model"][0]) == (
+        "1.0.0",
+        "Thêm bảng Thiết bị (thiet_bi) có 8 trường.",
+    )
+    assert added.status == 201
+    assert (second["installed"], second["version"]) == ("1.0.0", "1.1.0")
+    assert second["model"] == [
+        "Thêm trường Sức chứa (suc_chua) vào bảng Phòng.",
+        "Bỏ trường Tầng (tang) khỏi bảng Phòng, dữ liệu đã nhập được giữ lại.",
+    ]
+    assert row == {"ma": "P1", "suc_chua": 20}
+    assert [version["version"] for version in versions] == ["1.1.0", "1.0.0"]
+    assert {version["installed_name"] for version in versions} != {None}
+    assert old["manifest"]["entities"][1]["fields"][1]["hint"] == ODD
+    assert [field["name"] for field in old["published"]["hidden"]["fields"]["phong"]] == ["tang"]
+    assert console.call("DELETE", f"drafts/{old['id']}").status == 204
+
+
+def test_package_of_built_app_installs_with_command(stack, console, tmp_path):
+    package = console.call("GET", "apps/thiet-bi-moi/package")
+    with zipfile.ZipFile(io.BytesIO(package.body)) as archive:
+        (tmp_path / "saigonos-app.json").write_bytes(archive.read("saigonos-app.json"))
+
+    applied = stack.saigonos("apply", str(tmp_path))
+
+    assert applied.returncode == 0, applied.stdout + applied.stderr
+    assert applied.stdout.endswith("Không có gì thay đổi.\n")
+    assert console.app("thiet-bi-moi")["editable"] is True
+
+
+def test_drafts_stay_out_of_reach_of_others(stack, console):
+    url = f"{stack.url}/console/api/drafts"
+
+    assert stack.call("GET", url, token=console.without_otp).status == 403
+    assert stack.call("POST", url, token=stack.token(stack.new_user()), body={}).status == 403
+    for table in ("app_drafts", "app_versions"):
+        query = f"SELECT has_table_privilege('authenticated', 'core.{table}', 'SELECT')"
+        assert stack.sql(query) == [["f"]]
 
 
 def test_job_written_without_token_of_admin_is_refused(stack, console):

@@ -1,0 +1,397 @@
+{
+  "title": "Quản lý thiết bị",
+  "description": "Danh sách phòng, thiết bị và phiếu báo hỏng. Quản lý xem mọi phiếu, nhân viên gửi và xem phiếu của mình.",
+  "manifest": {
+    "name": "thiet-bi",
+    "title": "Quản lý thiết bị",
+    "roles": [
+      {
+        "name": "thiet-bi.quan-ly",
+        "description": "Quản lý thiết bị"
+      },
+      {
+        "name": "thiet-bi.nhan-vien",
+        "description": "Nhân viên"
+      }
+    ],
+    "entities": [
+      {
+        "name": "thiet_bi",
+        "title": "Thiết bị",
+        "label": "ten",
+        "fields": [
+          {
+            "name": "ma",
+            "title": "Mã",
+            "required": true,
+            "unique": true,
+            "max_length": 20,
+            "hint": "Mã dán trên thiết bị, ví dụ TB-001."
+          },
+          {
+            "name": "ten",
+            "title": "Tên thiết bị",
+            "required": true
+          },
+          {
+            "name": "loai",
+            "title": "Loại",
+            "type": "choice",
+            "required": true,
+            "choices": [
+              {
+                "value": "may_tinh",
+                "title": "Máy tính"
+              },
+              {
+                "value": "may_in",
+                "title": "Máy in"
+              },
+              {
+                "value": "may_chieu",
+                "title": "Máy chiếu"
+              },
+              {
+                "value": "khac",
+                "title": "Khác"
+              }
+            ]
+          },
+          {
+            "name": "phong",
+            "title": "Phòng",
+            "type": "reference",
+            "entity": "phong"
+          },
+          {
+            "name": "tinh_trang",
+            "title": "Tình trạng",
+            "type": "choice",
+            "required": true,
+            "default": "tot",
+            "choices": [
+              {
+                "value": "tot",
+                "title": "Tốt",
+                "color": "green"
+              },
+              {
+                "value": "hong",
+                "title": "Hỏng",
+                "color": "red"
+              },
+              {
+                "value": "thanh_ly",
+                "title": "Đã thanh lý"
+              }
+            ]
+          },
+          {
+            "name": "ngay_mua",
+            "title": "Ngày mua",
+            "type": "date"
+          },
+          {
+            "name": "gia",
+            "title": "Giá mua (đồng)",
+            "type": "number",
+            "min": 0
+          },
+          {
+            "name": "ghi_chu",
+            "title": "Ghi chú",
+            "type": "long_text"
+          }
+        ],
+        "access": [
+          {
+            "roles": [
+              "thiet-bi.quan-ly"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update",
+              "delete"
+            ]
+          },
+          {
+            "roles": [
+              "thiet-bi.nhan-vien"
+            ],
+            "allow": [
+              "read"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "phong",
+        "title": "Phòng",
+        "label": "ten",
+        "fields": [
+          {
+            "name": "ma",
+            "title": "Mã phòng",
+            "required": true,
+            "unique": true,
+            "max_length": 20
+          },
+          {
+            "name": "ten",
+            "title": "Tên phòng",
+            "required": true
+          },
+          {
+            "name": "tang",
+            "title": "Tầng",
+            "type": "integer",
+            "min": 0,
+            "max": 100
+          }
+        ],
+        "access": [
+          {
+            "roles": [
+              "thiet-bi.quan-ly"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update",
+              "delete"
+            ]
+          },
+          {
+            "roles": [
+              "thiet-bi.nhan-vien"
+            ],
+            "allow": [
+              "read"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "bao_hong",
+        "title": "Phiếu báo hỏng",
+        "label": "tom_tat",
+        "fields": [
+          {
+            "name": "tom_tat",
+            "title": "Tóm tắt",
+            "required": true
+          },
+          {
+            "name": "thiet_bi",
+            "title": "Thiết bị",
+            "type": "reference",
+            "entity": "thiet_bi",
+            "required": true
+          },
+          {
+            "name": "phat_hien_luc",
+            "title": "Phát hiện lúc",
+            "type": "datetime",
+            "required": true
+          },
+          {
+            "name": "mo_ta",
+            "title": "Mô tả",
+            "type": "long_text"
+          },
+          {
+            "name": "da_xu_ly",
+            "title": "Đã xử lý",
+            "type": "boolean",
+            "required": true,
+            "default": false
+          }
+        ],
+        "access": [
+          {
+            "roles": [
+              "thiet-bi.quan-ly"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update",
+              "delete"
+            ]
+          },
+          {
+            "roles": [
+              "thiet-bi.nhan-vien"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update"
+            ],
+            "own": true
+          }
+        ]
+      }
+    ]
+  },
+  "samples": {
+    "phong": [
+      {
+        "ma": "P101",
+        "ten": "Phòng Hành chính",
+        "tang": 1
+      },
+      {
+        "ma": "P102",
+        "ten": "Phòng Kế toán",
+        "tang": 1
+      },
+      {
+        "ma": "P201",
+        "ten": "Phòng Đào tạo",
+        "tang": 2
+      },
+      {
+        "ma": "P202",
+        "ten": "Phòng họp lớn",
+        "tang": 2
+      },
+      {
+        "ma": "P203",
+        "ten": "Phòng họp nhỏ",
+        "tang": 2
+      },
+      {
+        "ma": "K01",
+        "ten": "Kho thiết bị",
+        "tang": 0
+      }
+    ],
+    "thiet_bi": [
+      {
+        "ma": "TB-001",
+        "ten": "Máy in HP LaserJet Pro",
+        "loai": "may_in",
+        "phong": 1,
+        "tinh_trang": "tot",
+        "ngay_mua": "2024-03-12",
+        "gia": 5400000
+      },
+      {
+        "ma": "TB-002",
+        "ten": "Máy tính để bàn Dell OptiPlex",
+        "loai": "may_tinh",
+        "phong": 2,
+        "tinh_trang": "tot",
+        "ngay_mua": "2023-08-21",
+        "gia": 14500000
+      },
+      {
+        "ma": "TB-003",
+        "ten": "Máy chiếu Epson EB-X51",
+        "loai": "may_chieu",
+        "phong": 4,
+        "tinh_trang": "tot",
+        "ngay_mua": "2022-11-05",
+        "gia": 11900000,
+        "ghi_chu": "Bóng đèn thay tháng 6/2025."
+      },
+      {
+        "ma": "TB-004",
+        "ten": "Máy tính xách tay ThinkPad E14",
+        "loai": "may_tinh",
+        "phong": 3,
+        "tinh_trang": "tot",
+        "ngay_mua": "2024-09-25",
+        "gia": 18900000
+      },
+      {
+        "ma": "TB-005",
+        "ten": "Ổn áp Lioa 5 kVA",
+        "loai": "khac",
+        "phong": 1,
+        "tinh_trang": "hong",
+        "ngay_mua": "2019-10-11",
+        "gia": 3200000,
+        "ghi_chu": "Kêu to khi tải nặng, đang chờ sửa."
+      },
+      {
+        "ma": "TB-006",
+        "ten": "Màn hình ViewSonic 24 inch",
+        "loai": "khac",
+        "phong": 2,
+        "tinh_trang": "tot",
+        "ngay_mua": "2024-10-18",
+        "gia": 3100000
+      },
+      {
+        "ma": "TB-007",
+        "ten": "Âm ly phòng họp",
+        "loai": "khac",
+        "phong": 5,
+        "tinh_trang": "tot",
+        "ngay_mua": "2021-06-25",
+        "gia": 7600000
+      },
+      {
+        "ma": "TB-008",
+        "ten": "Máy in kim Epson LQ-310",
+        "loai": "may_in",
+        "phong": 6,
+        "tinh_trang": "thanh_ly",
+        "ngay_mua": "2015-04-02",
+        "gia": 4900000,
+        "ghi_chu": "Hết hạn sử dụng, chờ thanh lý."
+      },
+      {
+        "ma": "TB-009",
+        "ten": "Đầu đọc mã vạch",
+        "loai": "khac",
+        "phong": 6,
+        "tinh_trang": "tot",
+        "ngay_mua": "2024-12-03",
+        "gia": 950000
+      },
+      {
+        "ma": "TB-010",
+        "ten": "Máy chiếu Panasonic PT-LB305",
+        "loai": "may_chieu",
+        "phong": 5,
+        "tinh_trang": "hong",
+        "ngay_mua": "2020-02-14",
+        "gia": 10200000,
+        "ghi_chu": "Hình bị ám vàng."
+      }
+    ],
+    "bao_hong": [
+      {
+        "tom_tat": "Ổn áp kêu to khi bật nhiều máy",
+        "thiet_bi": 5,
+        "phat_hien_luc": "2026-12-21T08:30:00+07:00",
+        "mo_ta": "Kêu rõ nhất vào đầu giờ sáng.",
+        "da_xu_ly": false
+      },
+      {
+        "tom_tat": "Máy chiếu phòng họp nhỏ ám vàng",
+        "thiet_bi": 10,
+        "phat_hien_luc": "2026-12-18T14:00:00+07:00",
+        "mo_ta": "Chữ đỏ và cam khó đọc.",
+        "da_xu_ly": false
+      },
+      {
+        "tom_tat": "Máy in bị kẹt giấy liên tục",
+        "thiet_bi": 1,
+        "phat_hien_luc": "2026-12-10T10:15:00+07:00",
+        "mo_ta": "Kẹt ở khay thứ hai.",
+        "da_xu_ly": true
+      },
+      {
+        "tom_tat": "Màn hình có vệt sọc dọc",
+        "thiet_bi": 6,
+        "phat_hien_luc": "2026-11-27T09:00:00+07:00",
+        "da_xu_ly": true
+      }
+    ]
+  }
+}

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-.PHONY: check lint format test opa-test integration lock dependencies schema dist clean
+.PHONY: check lint format test web-test opa-test integration lock dependencies schema dist clean
 
 VERSION ?= $(shell python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
 UV_COMPILE = uv pip compile --quiet --custom-compile-command "make lock"
@@ -9,7 +9,7 @@ SPDX_TAG = SPDX-License-Identifier
 OPA_IMAGE = $(shell sed -n 's|^ *image: \(openpolicyagent/opa:[^ ]*\)$$|\1|p' src/saigonos/stack/compose.yaml | head -n 1)
 OPA = docker run --rm --user "$$(id -u):$$(id -g)" --volume "$(CURDIR)/src/saigonos/stack/config/opa:/policies:ro" --volume "$(CURDIR)/tests/opa:/tests:ro" $(OPA_IMAGE)
 
-check: lint test opa-test
+check: lint test web-test opa-test
 
 lint:
 	reuse lint
@@ -23,6 +23,9 @@ format:
 
 test:
 	pytest --cov
+
+web-test:
+	node --test "tests/web/*.test.mjs"
 
 opa-test:
 	$(OPA) fmt --list --fail /policies /tests

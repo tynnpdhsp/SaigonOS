@@ -26,6 +26,10 @@ export function roleOf(name) {
   return call(`${REALM}/roles/${encodeURIComponent(name)}`);
 }
 
+export function holdersOf(role, max, signal) {
+  return call(`${REALM}/roles/${encodeURIComponent(role)}/users?${new URLSearchParams({ first: 0, max, briefRepresentation: "true" })}`, { signal });
+}
+
 const brief = ({ id, name }) => ({ id, name });
 
 export async function changeRoles(id, added, removed) {

@@ -160,7 +160,7 @@ saigonos apply --check examples/phong-may
 saigonos apply examples/phong-may
 ```
 
-Kết quả của hai lệnh được trình bày ở trang [Bản khai báo và cài đặt ứng dụng](apps/manifest.md#cài-đặt-ứng-dụng). Để cài đặt mà không dùng dòng lệnh, nén thư mục `phong-may` thành file `.zip` rồi tải lên [console quản trị](admin/console.md#cài-đặt-và-cập-nhật-ứng-dụng). Cũng có thể cài đặt bằng Docker Compose:
+Kết quả của hai lệnh được trình bày ở trang [Bản khai báo và cài đặt ứng dụng](apps/manifest.md#cài-đặt-ứng-dụng). Để cài đặt mà không dùng dòng lệnh, nén thư mục `phong-may` thành file `.zip` rồi tải lên [console quản trị](admin/console.md#cài-đặt-và-cập-nhật-ứng-dụng-từ-gói). Cũng có thể cài đặt bằng Docker Compose:
 
 ```bash
 cp -r examples/phong-may ~/saigonos/apps/

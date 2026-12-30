@@ -11,6 +11,7 @@ Repo SaigonOS gồm lõi và hai ứng dụng mẫu: đặt phòng máy của m�
 ## Quản trị
 
 - [Console quản trị](admin/console.md)
+- [Tạo ứng dụng trên console](admin/app-builder.md)
 - [Cấu hình](admin/configuration.md)
 - [Triển khai lên máy chủ](admin/deploy.md)
 - [Luật truy cập](admin/access-rules.md)

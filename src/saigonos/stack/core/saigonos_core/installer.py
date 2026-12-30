@@ -43,8 +43,8 @@ WITH taken AS (
     WHERE id = (SELECT id FROM core.app_jobs WHERE status = 'waiting' ORDER BY id LIMIT 1)
     RETURNING *
 )
-SELECT taken.id, taken.action, taken.app, taken.package_id, taken.requested_by, taken.created_at,
-    tokens.token
+SELECT taken.id, taken.action, taken.app, taken.package_id, taken.requested_by,
+    taken.requested_name, taken.created_at, tokens.token
 FROM taken LEFT JOIN core.app_job_tokens AS tokens ON tokens.job_id = taken.id
 """
 FORGET = "DELETE FROM core.app_job_tokens WHERE job_id = $1"
@@ -53,6 +53,10 @@ FINISH = """
 UPDATE core.app_jobs
 SET status = $2, app = coalesce($3, app), plan = $4::jsonb, finished_at = now()
 WHERE id = $1
+"""
+SIGN = """
+UPDATE core.app_versions SET installed_name = $2
+WHERE app = $1 AND installed_at >= $3 AND installed_name IS NULL
 """
 SIZE = "SELECT size FROM core.app_packages WHERE id = $1"
 PARTS = "SELECT part FROM core.app_package_parts WHERE package_id = $1 ORDER BY part"
@@ -89,6 +93,7 @@ class Job(NamedTuple):
     app: str | None
     package_id: UUID | None
     requested_by: str
+    requested_name: str | None
     created_at: datetime
     token: str | None
 
@@ -181,7 +186,8 @@ class Installer:
         plan = None if result.plan is None else result.plan.model_dump_json()
         status = "done" if result.ok else "failed"
         await connection.execute(FINISH, job.id, status, result.app, plan)
-        if job.package_id is not None and (job.action == "install" and result.ok):
+        if job.action == "install" and result.ok:
+            await connection.execute(SIGN, result.app, job.requested_name, job.created_at)
             await connection.execute(DROP, job.package_id)
         logger.info("Xong yêu cầu %s: %s", job.id, status)
 

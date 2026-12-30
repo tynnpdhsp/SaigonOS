@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from saigonos_core import (
     __version__,
     console,
+    drafts,
     external,
     files,
     notifications,
@@ -355,5 +356,6 @@ def create_app(
     app.include_router(telegram_links.router)
     app.include_router(ui.router)
     app.include_router(console.router)
+    app.include_router(drafts.router)
     app.include_router(console.pages)
     return app
