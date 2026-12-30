@@ -1,29 +1,40 @@
 # SPDX-License-Identifier: Apache-2.0
-import unicodedata
-from decimal import Decimal
-from typing import NamedTuple
+import hashlib
+from collections.abc import Iterator
+from itertools import groupby
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, TypeAdapter
 
-from saigonos_core.entities import SEARCH_FIELD, SYSTEM_FIELDS, Entity, EntityField
+from saigonos_core.entities import (
+    OPTIONS,
+    PARENT,
+    POSITION,
+    SEARCH_FIELD,
+    SYSTEM_FIELDS,
+    Choice,
+    Entity,
+    EntityField,
+    EntityRule,
+)
+from saigonos_core.expressions import ZONE, quote
+from saigonos_core.model_columns import (
+    CLOCK,
+    column_of,
+    column_type,
+    literal,
+    quoted,
+    rule_of,
+    rules_of,
+    search_column,
+    unique_index,
+)
+from saigonos_core.model_programs import RECALCULATING, Program, Programs, removal
+from saigonos_core.modeling import Key, Model
 
-COLUMN_TYPES = {
-    "text": "text",
-    "long_text": "text",
-    "integer": "bigint",
-    "number": "numeric",
-    "boolean": "boolean",
-    "date": "date",
-    "datetime": "timestamptz",
-    "choice": "text",
-    "reference": "bigint",
-}
 WIDER = {("text", "long_text"), ("integer", "number")}
-VIETNAMESE = 'COLLATE "vi-x-icu"'
-BYTES = 'COLLATE "C"'
 RIGHTS = ("read", "create", "update", "delete")
-ACCENTED = "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ"
-PLAIN = "".join(unicodedata.normalize("NFD", letter)[0] for letter in ACCENTED).replace("đ", "d")
+DERIVED = ("formula", "rollup")
 TYPE_FIXED = (
     "Trường {field} của bảng {table} đang có kiểu {old}, không đổi được sang {new}. "
     "Hãy thêm một trường mới."
@@ -32,32 +43,63 @@ TARGET_FIXED = (
     "Trường {field} của bảng {table} đang trỏ tới bảng {old}, không đổi được sang {new}. "
     "Hãy thêm một trường mới."
 )
-NEEDS_DEFAULT = (
-    "Trường {field} là bắt buộc nhưng bảng {table} đã có từ trước. "
-    "Hãy đặt giá trị mặc định cho trường này để các dòng cũ có giá trị."
-)
+PART_FIXED = "Bảng {table} đã được cài đặt nên không đổi được bảng cha. Hãy thêm một bảng mới."
 TABLE_ADDED = "Thêm bảng {table} có {count} trường."
+PART_ADDED = "Thêm bảng con {table} của bảng {parent}, có {count} trường."
 TABLE_HIDDEN = "Bỏ bảng {table}, dữ liệu đã nhập được giữ lại."
 TABLE_SHOWN = "Dùng lại bảng {table} cùng dữ liệu cũ."
 FIELD_ADDED = "Thêm trường {field} vào bảng {table}."
 FIELD_HIDDEN = "Bỏ trường {field} khỏi bảng {table}, dữ liệu đã nhập được giữ lại."
+FIELD_DROPPED = "Bỏ trường {field} khỏi bảng {table}."
 FIELD_SHOWN = "Dùng lại trường {field} của bảng {table} cùng dữ liệu cũ."
 FIELD_CHANGED = "Đổi quy tắc của trường {field} trong bảng {table}."
-TEXT_CHANGED = "Đổi chữ hiển thị của bảng {table}."
+FORMULA_CHANGED = "Đổi cách tính trường {field} của bảng {table}."
+LOOK_CHANGED = "Đổi cách hiển thị của bảng {table}."
+RULES_CHANGED = "Đổi quy tắc của bảng {table}."
 ACCESS_CHANGED = "Đổi quyền của bảng {table}."
 
-
-def called(item: Entity | EntityField) -> str:
-    return f"{item.title} ({item.name})"
+NEEDS_DEFAULT = (
+    "Trường {field} là bắt buộc nhưng bảng {table} có {count} dòng chưa có giá trị. "
+    "Hãy đặt giá trị mặc định cho trường này."
+)
+NEEDS_VALUES = (
+    "Trường {field} là bắt buộc nhưng bảng {table} có {count} dòng chưa có giá trị. "
+    "Hãy bỏ bắt buộc, cài đặt, điền đủ các dòng này rồi mới đặt bắt buộc."
+)
+RULE_BROKEN = (
+    "Trường {field} của bảng {table} có {count} dòng không đạt quy tắc mới. "
+    "Hãy sửa các dòng này trước."
+)
+CHOICE_IN_USE = (
+    "Trường {field} của bảng {table} có {count} dòng đang chọn giá trị đã bỏ. "
+    "Hãy chọn giá trị thay thế."
+)
+REPEATED = (
+    "Trường {field} của bảng {table} có {count} dòng trùng giá trị với nhau. "
+    "Hãy sửa các dòng này trước."
+)
+ROWS_BROKEN = (
+    "Bảng {table} có {count} dòng không đạt quy tắc sau. Hãy sửa các dòng này trước. {message}"
+)
+ROWS_KEPT = "Bảng {table} có {count} dòng cũ không đạt quy tắc sau và được giữ nguyên. {message}"
+CHOICE_MOVED = "Chuyển {count} dòng của bảng {table} sang lựa chọn {choice} ở trường {field}."
+FILLED = "Điền giá trị mặc định vào trường {field} cho {count} dòng của bảng {table}."
+RECALCULATED = "Tính lại trường {field} cho {count} dòng của bảng {table}."
+NUMBERED = "Cấp mã ở trường {field} cho {count} dòng của bảng {table}."
 
 
 class Stored(BaseModel):
     entity: Entity
     hidden: bool = False
     hidden_fields: list[EntityField] = []
+    programs: dict[str, str] = {}
+    computed: dict[str, str] = {}
 
 
-STORED = TypeAdapter(list[Stored])
+class Count(NamedTuple):
+    query: str
+    text: str
+    kind: Literal["line", "warning", "problem"] = "line"
 
 
 class Change(NamedTuple):
@@ -65,114 +107,62 @@ class Change(NamedTuple):
     statements: list[str]
     lines: list[str]
     problems: list[str]
+    counts: list[Count]
 
 
-def quoted(name: str) -> str:
-    return f'"{name}"'
+STORED = TypeAdapter(list[Stored])
 
 
-def text(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
+def called(item: Entity | EntityField) -> str:
+    return f"{item.title} ({item.name})"
 
 
-def decimal(value: int | float) -> str:
-    return format(Decimal(str(value)).normalize(), "f")
+def mark(*parts: str) -> str:
+    return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
 
 
-def literal(field: EntityField) -> str | None:
-    value = field.default
-    if value is None:
-        return None
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, int | float):
-        return str(int(value)) if field.type == "integer" else decimal(value)
-    return f"{text(str(value))}::{COLUMN_TYPES[field.type]}"
-
-
-def named(entity: Entity, field: EntityField, kind: str) -> str:
-    return quoted(f"{entity.name}_{field.name}_{kind}")
-
-
-def rules_of(field: EntityField) -> dict[str, str]:
-    column = quoted(field.name)
-    rules = {}
-    if field.type == "text":
-        rules["text"] = (
-            f"CHECK ({column} = btrim({column}) AND {column} <> '' "
-            f"AND length({column}) <= {field.longest})"
-        )
-    elif field.type == "long_text":
-        rules["text"] = f"CHECK (btrim({column}) <> '' AND length({column}) <= {field.longest})"
-    elif field.type == "choice":
-        values = ", ".join(text(choice.value) for choice in field.choices or [])
-        rules["choice"] = f"CHECK ({column} IN ({values}))"
-    bounds = [
-        f"{column} {sign} {decimal(bound)}"
-        for sign, bound in ((">=", field.min), ("<=", field.max))
-        if bound is not None
-    ]
-    if bounds:
-        rules["range"] = f"CHECK ({' AND '.join(bounds)})"
-    return rules
-
-
-def unique_index(entity: Entity, field: EntityField) -> str:
-    column = quoted(field.name)
-    if COLUMN_TYPES[field.type] == "text":
-        column += f" {BYTES}"
-    return (
-        f"CREATE UNIQUE INDEX {named(entity, field, 'unique')} ON {quoted(entity.name)} ({column})"
-    )
-
-
-def column_of(field: EntityField) -> str:
-    parts = [quoted(field.name), COLUMN_TYPES[field.type]]
-    if field.type == "text":
-        parts.append(VIETNAMESE)
-    if field.required:
-        parts.append("NOT NULL")
-    default = literal(field)
-    if default:
-        parts.append(f"DEFAULT {default}")
-    return " ".join(parts)
-
-
-def search_column(entity: Entity) -> str:
-    texts = [quoted(field.name) for field in entity.fields if field.type == "text"]
-    folded = "''::text"
-    if texts:
-        joined = " || ' ' || ".join(f"coalesce({name}, '')" for name in texts)
-        folded = f"translate(lower(normalize({joined}, NFC)), {text(ACCENTED)}, {text(PLAIN)})"
-    return f"{SEARCH_FIELD} text GENERATED ALWAYS AS ({folded}) VIRTUAL"
-
-
-def condition(entity: Entity, right: str) -> str | None:
+def condition(entity: Entity, right: str, row: str = "") -> str | None:
     found = []
     for rule in entity.access:
         if right not in rule.rights:
             continue
-        roles = " OR ".join(f"(SELECT core.has_role({text(role)}))" for role in rule.roles)
+        roles = " OR ".join(f"(SELECT core.has_role({quote(role)}))" for role in rule.roles)
         if len(rule.roles) > 1:
             roles = f"({roles})"
-        found.append(f"({roles} AND owner = (SELECT core.uid()))" if rule.own else roles)
+        found.append(f"({roles} AND {row}owner = (SELECT core.uid()))" if rule.own else roles)
     return " OR ".join(found) or None
 
 
+def revoked(table: str, user: str) -> list[str]:
+    dropped = [f"DROP POLICY IF EXISTS model_{right} ON {quoted(table)}" for right in RIGHTS]
+    return [*dropped, f"REVOKE ALL ON {quoted(table)} FROM {user}"]
+
+
 class Builder:
-    def __init__(self, user: str) -> None:
-        self.user = quoted(user)
+    def __init__(self, schema: str, entities: list[Entity]) -> None:
+        self.model = Model(entities)
+        self.programs = Programs(schema, self.model)
+        self.user = quoted(f"{schema}_user")
+        self.dropped: list[str] = []
         self.tables: list[str] = []
         self.columns: list[str] = []
         self.links: list[str] = []
-        self.rights: list[str] = []
+        self.made: list[str] = []
+        self.late: list[str] = []
         self.lines: list[str] = []
         self.problems: list[str] = []
+        self.counts: list[Count] = []
+        self.known: set[str] = set()
+        self.added: set[Key] = set()
+        self.moved: set[Key] = set()
+        self.fresh_rules: list[tuple[Entity, EntityRule]] = []
 
     def create(self, entity: Entity) -> Stored:
         table = quoted(entity.name)
         parts = ["id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY"]
-        parts += [column_of(field) for field in entity.fields]
+        if entity.part_of is not None:
+            parts += [f"{PARENT} bigint NOT NULL", f"{POSITION} integer NOT NULL DEFAULT 0"]
+        parts += [column_of(self.model, entity, field) for field in entity.fields]
         parts += [
             "owner text DEFAULT core.uid()",
             "owner_name text DEFAULT core.full_name()",
@@ -181,7 +171,7 @@ class Builder:
             search_column(entity),
         ]
         parts += [
-            f"CONSTRAINT {named(entity, field, kind)} {rule}"
+            f"CONSTRAINT {rule_of(entity, field, kind)} CHECK ({rule})"
             for field in entity.fields
             for kind, rule in rules_of(field).items()
         ]
@@ -194,31 +184,89 @@ class Builder:
             f"CREATE TRIGGER touch BEFORE UPDATE ON {table} "
             "FOR EACH ROW EXECUTE FUNCTION core.touch_row()",
         ]
-        self.tables += [unique_index(entity, field) for field in entity.fields if field.unique]
+        self.tables += [
+            unique_index(entity, field)
+            for field in entity.fields
+            if field.unique or field.type == "code"
+        ]
+        if entity.part_of is not None:
+            self.links += [
+                f"ALTER TABLE {table} ADD CONSTRAINT {quoted(f'{entity.name}_{PARENT}_ref')} "
+                f"FOREIGN KEY ({PARENT}) REFERENCES {quoted(entity.part_of)} (id) "
+                "ON DELETE CASCADE",
+                f"CREATE INDEX {quoted(f'{entity.name}_{PARENT}_idx')} ON {table} "
+                f"({PARENT}, {POSITION})",
+            ]
         for field in entity.fields:
             self.link(entity, field)
-        self.grant(entity, [])
-        self.lines.append(TABLE_ADDED.format(table=called(entity), count=len(entity.fields)))
-        return Stored(entity=entity)
+        text, parent = TABLE_ADDED, self.model.entities.get(entity.part_of or "")
+        if parent is not None:
+            text = PART_ADDED.replace("{parent}", parent.title)
+        self.lines.append(text.format(table=called(entity), count=len(entity.fields)))
+        computed = {field.name: self.made_of(entity, field) for field in self.computed(entity)}
+        return Stored(entity=entity, programs=self.renew(entity, {}, []), computed=computed)
+
+    def computed(self, entity: Entity) -> Iterator[EntityField]:
+        return (field for field in entity.fields if field.computed)
+
+    def made_of(self, entity: Entity, field: EntityField) -> str:
+        kind = column_type(self.model, entity, field)
+        if field.type == "formula":
+            source = self.programs.formula(entity, field)
+        else:
+            source = self.programs.refreshed(entity, [field]) if field.rollup else field.type
+        return f"{kind}:{mark(source)}"
 
     def link(self, entity: Entity, field: EntityField) -> None:
         if field.entity is None:
             return
         table, column = quoted(entity.name), quoted(field.name)
         self.links += [
-            f"ALTER TABLE {table} ADD CONSTRAINT {named(entity, field, 'ref')} "
+            f"ALTER TABLE {table} ADD CONSTRAINT {rule_of(entity, field, 'ref')} "
             f"FOREIGN KEY ({column}) REFERENCES {quoted(field.entity)} (id)",
-            f"CREATE INDEX {named(entity, field, 'idx')} ON {table} ({column})",
+            f"CREATE INDEX {rule_of(entity, field, 'idx')} ON {table} ({column})",
         ]
 
-    def grant(self, entity: Entity, hidden: list[EntityField]) -> None:
+    def renew(
+        self, entity: Entity, old: dict[str, str], hidden: list[EntityField]
+    ) -> dict[str, str]:
+        wanted = self.programs.of(entity)
+        wanted["rights"] = Program(tuple(self.rights(entity, hidden)), late=True)
+        marks = {name: mark(*program.create) for name, program in wanted.items()}
+        for name in old:
+            if name != "rights" and marks.get(name) != old[name]:
+                self.dropped += removal(entity.name, name)
+        for name, program in wanted.items():
+            if old.get(name) != marks[name]:
+                (self.late if program.late else self.made).extend(program.create)
+        return marks
+
+    def allowed(self, entity: Entity) -> dict[str, str | None]:
+        if entity.part_of is None:
+            return {right: condition(entity, right) for right in RIGHTS}
+        parent = self.model.entities[entity.part_of]
+        row = f"whole.id = {quoted(entity.name)}.{PARENT}"
+        seen = f"EXISTS (SELECT FROM {quoted(parent.name)} AS whole WHERE {row}"
+        creating, updating = (condition(parent, right, "whole.") for right in ("create", "update"))
+        changing = [f"({updating})"] if updating else []
+        if creating and creating != updating:
+            changing.append(f"(({creating}) AND whole.created_at = now())")
+        writing = f"{seen} AND ({' OR '.join(changing)}))" if changing else None
+        reading = f"{seen})" if condition(parent, "read") else None
+        return {"read": reading, "create": writing, "update": writing, "delete": writing}
+
+    def rights(self, entity: Entity, hidden: list[EntityField]) -> list[str]:
         table = quoted(entity.name)
-        fields = ", ".join(quoted(field.name) for field in entity.fields)
-        shown = f" ({', '.join(SYSTEM_FIELDS)}, {fields})" if hidden else ""
+        own = [PARENT, POSITION] if entity.part_of is not None else []
+        given = ", ".join(quoted(field.name) for field in entity.fields if not field.computed)
+        inserted = ", ".join([*own, given])
+        updated = ", ".join([*own[1:], given])
+        columns = [name for name in SYSTEM_FIELDS if name not in (PARENT, POSITION)] + own
+        columns += [quoted(field.name) for field in entity.fields]
         granted = {
-            "read": f"SELECT{shown}",
-            "create": f"INSERT ({fields})",
-            "update": f"UPDATE ({fields})",
+            "read": f"SELECT ({', '.join(columns)})" if hidden else "SELECT",
+            "create": f"INSERT ({inserted})",
+            "update": f"UPDATE ({updated})",
             "delete": "DELETE",
         }
         clauses = {
@@ -227,142 +275,307 @@ class Builder:
             "update": "FOR UPDATE USING ({0}) WITH CHECK ({0})",
             "delete": "FOR DELETE USING ({0})",
         }
-        self.revoke(entity)
-        for right in RIGHTS:
-            allowed = condition(entity, right)
-            if allowed is None:
-                continue
-            self.rights += [
-                f"CREATE POLICY model_{right} ON {table} {clauses[right].format(allowed)}",
-                f"GRANT {granted[right]} ON {table} TO {self.user}",
-            ]
+        statements = revoked(entity.name, self.user)
+        for right, allowed in self.allowed(entity).items():
+            if allowed is not None and granted[right] not in ("INSERT ()", "UPDATE ()"):
+                statements += [
+                    f"CREATE POLICY model_{right} ON {table} {clauses[right].format(allowed)}",
+                    f"GRANT {granted[right]} ON {table} TO {self.user}",
+                ]
+        return statements
 
-    def revoke(self, entity: Entity) -> None:
-        table = quoted(entity.name)
-        self.rights += [f"DROP POLICY IF EXISTS model_{right} ON {table}" for right in RIGHTS]
-        self.rights.append(f"REVOKE ALL ON {table} FROM {self.user}")
+    def count(
+        self,
+        entity: Entity,
+        where: str,
+        text: str,
+        kind: Literal["line", "warning", "problem"] = "line",
+    ) -> None:
+        source = f"{self.programs.table(entity)} AS item"
+        if ZONE in where:
+            source += f' CROSS JOIN (SELECT {CLOCK} AS {ZONE}) AS "Clock"'
+        self.counts.append(Count(f"SELECT count(*) FROM {source} WHERE {where}", text, kind))
 
     def add(self, entity: Entity, field: EntityField) -> None:
-        if field.required and field.default is None:
-            self.problems.append(NEEDS_DEFAULT.format(field=field.title, table=entity.title))
-            return
+        names = {"field": field.title, "table": entity.title, "count": "{count}"}
         table = quoted(entity.name)
-        self.columns.append(f"ALTER TABLE {table} ADD COLUMN {column_of(field)}")
+        self.added.add((entity.name, field.name))
+        self.columns.append(
+            f"ALTER TABLE {table} ADD COLUMN {column_of(self.model, entity, field)}"
+        )
         self.columns += [
-            f"ALTER TABLE {table} ADD CONSTRAINT {named(entity, field, kind)} {rule}"
+            f"ALTER TABLE {table} ADD CONSTRAINT {rule_of(entity, field, kind)} CHECK ({rule})"
             for kind, rule in rules_of(field).items()
         ]
-        if field.unique:
+        if field.unique or field.type == "code":
             self.columns.append(unique_index(entity, field))
+        if field.needed and field.default is None:
+            text = NEEDS_DEFAULT if field.type in OPTIONS["default"] else NEEDS_VALUES
+            self.count(entity, "true", text.format(**names), "problem")
         self.link(entity, field)
         self.lines.append(FIELD_ADDED.format(field=called(field), table=entity.title))
 
+    def replaced(self, entity: Entity, field: EntityField, names: dict[str, str]) -> list[str]:
+        table, column = quoted(entity.name), quoted(field.name)
+        statements = []
+        for choice in field.choices or []:
+            gone = ", ".join(quote(value) for value in choice.replaces)
+            if not gone:
+                continue
+            if field.type == "choice":
+                value, where = quote(choice.value), f"{column} IN ({gone})"
+            else:
+                changed = f"CASE WHEN value IN ({gone}) THEN {quote(choice.value)} ELSE value END"
+                value = (
+                    f"ARRAY(SELECT DISTINCT {changed} FROM unnest({column}) AS value ORDER BY 1)"
+                )
+                where = f"{column} && ARRAY[{gone}]"
+            statements.append(f"UPDATE {table} SET {column} = {value} WHERE {where}")
+            self.moved.add((entity.name, field.name))
+            self.count(entity, where, CHOICE_MOVED.format(choice=choice.title, **names))
+        return statements
+
     def alter(self, entity: Entity, old: EntityField, new: EntityField) -> bool:
-        names = {"field": new.title, "table": entity.title}
+        names = {"field": new.title, "table": entity.title, "count": "{count}"}
         if old.type != new.type and (old.type, new.type) not in WIDER:
             self.problems.append(TYPE_FIXED.format(old=old.type, new=new.type, **names))
             return False
         if old.entity != new.entity:
             self.problems.append(TARGET_FIXED.format(old=old.entity, new=new.entity, **names))
             return False
+        if new.computed:
+            return False
         prefix = f"ALTER TABLE {quoted(entity.name)}"
-        column = f"{prefix} ALTER COLUMN {quoted(new.name)}"
+        cell = quoted(new.name)
+        column = f"{prefix} ALTER COLUMN {cell}"
         before, after = rules_of(old), rules_of(new)
         changed = [kind for kind in {**before, **after} if before.get(kind) != after.get(kind)]
         statements = [
-            f"{prefix} DROP CONSTRAINT {named(entity, old, kind)}"
+            f"{prefix} DROP CONSTRAINT {rule_of(entity, old, kind)}"
             for kind in changed
             if kind in before
         ]
-        if COLUMN_TYPES[old.type] != COLUMN_TYPES[new.type]:
-            statements.append(f"{column} TYPE {COLUMN_TYPES[new.type]}")
+        kinds = [column_type(self.model, entity, field) for field in (old, new)]
+        if kinds[0] != kinds[1]:
+            statements.append(f"{column} TYPE {kinds[1]}")
         default = literal(new)
         if default != literal(old):
             statements.append(
                 f"{column} SET DEFAULT {default}" if default else f"{column} DROP DEFAULT"
             )
-        if new.required and not old.required:
-            if default is None:
-                self.problems.append(NEEDS_DEFAULT.format(**names))
-                return False
-            statements += [
-                f"UPDATE {quoted(entity.name)} SET {quoted(new.name)} = {default} "
-                f"WHERE {quoted(new.name)} IS NULL",
-                f"{column} SET NOT NULL",
-            ]
-        if old.required and not new.required:
+        if "choice" in changed:
+            statements += self.replaced(entity, new, names)
+        if new.needed and not old.needed:
+            if default is not None:
+                statements.append(
+                    f"UPDATE {quoted(entity.name)} SET {cell} = {default} WHERE {cell} IS NULL"
+                )
+                self.moved.add((entity.name, new.name))
+            statements.append(f"{column} SET NOT NULL")
+            text = NEEDS_DEFAULT if new.type in OPTIONS["default"] else NEEDS_VALUES
+            missing = (FILLED, "line") if default is not None else (text, "problem")
+            self.count(entity, f"{cell} IS NULL", missing[0].format(**names), missing[1])
+        if old.needed and not new.needed:
             statements.append(f"{column} DROP NOT NULL")
-        statements += [
-            f"{prefix} ADD CONSTRAINT {named(entity, new, kind)} {after[kind]}"
-            for kind in changed
-            if kind in after
-        ]
+        for kind in changed:
+            if kind in after:
+                name = rule_of(entity, new, kind)
+                statements.append(f"{prefix} ADD CONSTRAINT {name} CHECK ({after[kind]})")
+                rule, text = after[kind], RULE_BROKEN
+                if kind == "choice":
+                    gone = [value for choice in new.choices or [] for value in choice.replaces]
+                    fields = [*(new.choices or []), *(Choice(value=v, title=v) for v in gone)]
+                    rule = rules_of(new.model_copy(update={"choices": fields}))[kind]
+                    text = CHOICE_IN_USE
+                self.count(entity, f"NOT ({rule})", text.format(**names), "problem")
         if old.unique and not new.unique:
-            statements.append(f"DROP INDEX {named(entity, old, 'unique')}")
+            statements.append(f"DROP INDEX {rule_of(entity, old, 'unique')}")
         if new.unique and not old.unique:
             statements.append(unique_index(entity, new))
+            twin = f"other.id <> item.id AND other.{cell} = item.{cell}"
+            table = self.programs.table(entity)
+            where = f"EXISTS (SELECT FROM {table} AS other WHERE {twin})"
+            self.count(entity, where, REPEATED.format(**names), "problem")
         self.columns += statements
-        return bool(statements)
+        hiding = (old.show_when, old.required) != (new.show_when, new.required)
+        return bool(statements) or hiding
+
+    def compute(self, old: Stored, entity: Entity) -> dict[str, str]:
+        marks = {}
+        for field in self.computed(entity):
+            made, before = self.made_of(entity, field), old.computed.get(field.name)
+            marks[field.name] = made
+            if before is not None and before.split(":")[0] != made.split(":")[0]:
+                table = f"ALTER TABLE {quoted(entity.name)}"
+                column = column_of(self.model, entity, field)
+                self.columns += [
+                    f"{table} DROP COLUMN {quoted(field.name)}",
+                    f"{table} ADD COLUMN {column}",
+                ]
+            if before != made or old.hidden:
+                self.moved.add((entity.name, field.name))
+            if before not in (None, made):
+                self.lines.append(FORMULA_CHANGED.format(field=called(field), table=entity.title))
+        return marks
 
     def change(self, old: Stored, entity: Entity) -> Stored:
+        self.known.add(entity.name)
         if old.hidden:
             self.lines.append(TABLE_SHOWN.format(table=called(entity)))
+        if old.entity.part_of != entity.part_of:
+            self.problems.append(PART_FIXED.format(table=entity.title))
         fields = {field.name: field for field in old.entity.fields}
         hidden = {field.name: field for field in old.hidden_fields}
-        moved = False
         reworded = (old.entity.title, old.entity.label) != (entity.title, entity.label)
         for field in entity.fields:
             names = {"field": called(field), "table": entity.title}
-            if field.name in fields:
-                before = fields.pop(field.name)
+            before = fields.pop(field.name, None)
+            if before is not None:
                 if self.alter(entity, before, field):
                     self.lines.append(FIELD_CHANGED.format(**names))
-                else:
+                elif not field.computed or before.title != field.title:
                     reworded = reworded or before != field
-                continue
-            moved = True
-            if field.name in hidden:
+            elif field.name in hidden:
                 optional = hidden.pop(field.name).model_copy(update={"required": False})
                 self.alter(entity, optional, field)
+                self.moved.add((entity.name, field.name))
                 self.lines.append(FIELD_SHOWN.format(**names))
             else:
                 self.add(entity, field)
         for field in fields.values():
-            moved = True
-            hidden[field.name] = field
-            if field.required:
-                column = f"ALTER COLUMN {quoted(field.name)} DROP NOT NULL"
-                self.columns.append(f"ALTER TABLE {quoted(entity.name)} {column}")
-            self.lines.append(FIELD_HIDDEN.format(field=called(field), table=entity.title))
+            self.drop(entity, field, hidden)
         if search_column(old.entity) != search_column(entity):
-            moved = True
+            table = f"ALTER TABLE {quoted(entity.name)}"
             self.columns += [
-                f"ALTER TABLE {quoted(entity.name)} DROP COLUMN {SEARCH_FIELD}",
-                f"ALTER TABLE {quoted(entity.name)} ADD COLUMN {search_column(entity)}",
+                f"{table} DROP COLUMN {SEARCH_FIELD}",
+                f"{table} ADD COLUMN {search_column(entity)}",
             ]
+        computed = self.compute(old, entity)
         if reworded and not self.problems:
-            self.lines.append(TEXT_CHANGED.format(table=entity.title))
+            self.lines.append(LOOK_CHANGED.format(table=entity.title))
+        if old.entity.rules != entity.rules:
+            self.lines.append(RULES_CHANGED.format(table=entity.title))
+            fresh = [rule for rule in entity.rules if rule not in old.entity.rules]
+            self.fresh_rules += [(entity, rule) for rule in fresh]
         if old.entity.access != entity.access:
             self.lines.append(ACCESS_CHANGED.format(table=entity.title))
-        if old.hidden or moved or old.entity.access != entity.access:
-            self.grant(entity, list(hidden.values()))
-        return Stored(entity=entity, hidden_fields=list(hidden.values()))
+        kept = list(hidden.values())
+        programs = self.renew(entity, old.programs, kept)
+        return Stored(entity=entity, hidden_fields=kept, programs=programs, computed=computed)
+
+    def drop(self, entity: Entity, field: EntityField, hidden: dict[str, EntityField]) -> None:
+        table, column = f"ALTER TABLE {quoted(entity.name)}", quoted(field.name)
+        if field.type in DERIVED:
+            self.columns.append(f"{table} DROP COLUMN {column}")
+        else:
+            hidden[field.name] = field
+            if field.needed:
+                self.columns.append(f"{table} ALTER COLUMN {column} DROP NOT NULL")
+        text = FIELD_DROPPED if field.type in DERIVED else FIELD_HIDDEN
+        self.lines.append(text.format(field=called(field), table=entity.title))
+
+    def count_rules(self) -> None:
+        for entity, rule in self.fresh_rules:
+            keys = set()
+            for name in self.programs.names(rule):
+                link, _, inner = name.partition(".")
+                keys.add((entity.name, link))
+                if inner:
+                    keys.add((self.model.target(entity, link).name, inner))
+            if keys & (self.added | self.moved) or not {name for name, _ in keys} <= self.known:
+                continue
+            kept = rule.kind == "check"
+            text = (ROWS_KEPT if kept else ROWS_BROKEN).format(
+                table=entity.title, message=rule.message, count="{count}"
+            )
+            broken = self.programs.broken(entity, rule, "item")
+            self.count(entity, broken, text, "warning" if kept else "problem")
 
     def hide(self, old: Stored) -> Stored:
         if old.hidden:
             return old
-        self.revoke(old.entity)
+        for name in old.programs:
+            if name != "rights":
+                self.dropped += removal(old.entity.name, name)
+        self.late += revoked(old.entity.name, self.user)
         self.lines.append(TABLE_HIDDEN.format(table=called(old.entity)))
-        return old.model_copy(update={"hidden": True})
+        return old.model_copy(update={"hidden": True, "programs": {}})
+
+    def affected(self) -> list[tuple[Entity, EntityField]]:
+        done: dict[Key, bool] = {}
+        order: list[tuple[Entity, EntityField]] = []
+
+        def visit(key: Key) -> bool:
+            if key in done:
+                return done[key]
+            found = [visit(other) for other in self.model.needs(key)]
+            done[key] = key in self.moved or any(found)
+            entity = self.model.entities[key[0]]
+            field = entity.field(key[1])
+            if done[key] and field and field.computed and entity.name in self.known:
+                order.append((entity, field))
+            return done[key]
+
+        for kinds in (("code",), DERIVED):
+            for entity in self.model.entities.values():
+                for field in self.computed(entity):
+                    if field.type in kinds:
+                        visit((entity.name, field.name))
+        return order
+
+    def recalculated(self) -> list[str]:
+        order = self.affected()
+        if not order:
+            return []
+        for entity, field in order:
+            text = NUMBERED if field.type == "code" else RECALCULATED
+            kept = field.type == "code" and (entity.name, field.name) not in self.added
+            where = f"item.{quoted(field.name)} IS NULL" if kept else "true"
+            text = text.format(field=field.title, table=entity.title, count="{count}")
+            self.count(entity, where, text)
+        asked = ",".join(f"{entity.name}.{field.name}" for entity, field in order)
+        entities = {entity.name: entity for entity, _ in order}
+        steps = [f"SET LOCAL {RECALCULATING} = {quote(f',{asked},')}"]
+        for entity in entities.values():
+            steps.append(f"ALTER TABLE {quoted(entity.name)} DISABLE TRIGGER USER")
+            if "compute" in self.programs.of(entity):
+                steps.append(f"ALTER TABLE {quoted(entity.name)} ENABLE TRIGGER compute")
+        for (name, kind), items in groupby(order, key=lambda item: (item[0].name, item[1].type)):
+            fields = [field for _, field in items]
+            table, column = quoted(name), quoted(fields[0].name)
+            if kind == "code":
+                steps += [
+                    "DO $fill$\nDECLARE\n    row bigint;\nBEGIN\n"
+                    f"    FOR row IN SELECT id FROM {table} WHERE {quoted(field.name)} IS NULL "
+                    "ORDER BY id LOOP\n"
+                    f"        UPDATE {table} SET {quoted(field.name)} = NULL WHERE id = row;\n"
+                    "    END LOOP;\nEND\n$fill$"
+                    for field in fields
+                ]
+            elif kind == "formula":
+                steps.append(f"UPDATE {table} SET {column} = {column}")
+            else:
+                steps.append(self.programs.refreshed(entities[name], fields))
+        steps += [f"ALTER TABLE {quoted(name)} ENABLE TRIGGER USER" for name in entities]
+        return [*steps, f"SET LOCAL {RECALCULATING} = ','"]
+
+    def statements(self) -> list[str]:
+        self.count_rules()
+        recalculated = self.recalculated()
+        steps = [*self.dropped, *self.tables, *self.columns, *self.links, *self.made]
+        steps += [*recalculated, *self.late]
+        if recalculated or any(item.startswith("UPDATE") for item in self.columns):
+            steps = ["SET CONSTRAINTS ALL IMMEDIATE", f"SET LOCAL {RECALCULATING} = ','", *steps]
+        return steps
 
 
-def model_change(user: str, stored: list[Stored], entities: list[Entity]) -> Change:
-    builder = Builder(user)
+def model_change(schema: str, stored: list[Stored], entities: list[Entity]) -> Change:
+    builder = Builder(schema, entities)
     before = {item.entity.name: item for item in stored}
     state = []
     for entity in entities:
         old = before.pop(entity.name, None)
         state.append(builder.create(entity) if old is None else builder.change(old, entity))
     state += [builder.hide(old) for old in before.values()]
-    statements = [*builder.tables, *builder.columns, *builder.links, *builder.rights]
-    return Change(state, statements, builder.lines, builder.problems)
+    statements = [] if builder.problems else builder.statements()
+    return Change(state, statements, builder.lines, builder.problems, builder.counts)

@@ -4,7 +4,14 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from saigonos_core.app_database import AppState, SqlFile, change_of, changed_file, sql_files
+from saigonos_core.app_database import (
+    AppState,
+    Counted,
+    SqlFile,
+    change_of,
+    changed_file,
+    sql_files,
+)
 from saigonos_core.manifest import Manifest
 
 OLDER = "Gói này là phiên bản {version}, cũ hơn phiên bản {installed} đang cài đặt."
@@ -58,6 +65,7 @@ def plan_of(manifest: Manifest, folder: Path, state: AppState | None) -> Plan:
     keys = state.keys if state else frozenset()
     applied = state.applied if state else {}
     change = change_of(manifest, state.model if state else [])
+    found = state.counted if state else Counted([], [], [])
     plan = Plan(
         name=manifest.name,
         title=manifest.title,
@@ -69,19 +77,20 @@ def plan_of(manifest: Manifest, folder: Path, state: AppState | None) -> Plan:
             for file in files
             if applied.get(file.name, file.checksum) != file.checksum
         ]
-        + (change.problems if change else []),
+        + [*(change.problems if change else []), *found.problems],
         roles=[
             PlannedRole(name=role.name, description=role.description, new=role.name not in known)
             for role in manifest.roles
         ],
         dropped_roles=sorted(known - {role.name for role in manifest.roles}),
-        model=change.lines if change else [],
+        model=[*(change.lines if change else []), *found.lines],
         sql=[file.name for file in files if file.name not in applied],
         processes=process_files(folder, manifest),
         ui=manifest.has_pages,
     )
     if plan.installed and version_key(manifest.version) < version_key(plan.installed):
         plan.warnings.append(OLDER.format(version=manifest.version, installed=plan.installed))
+    plan.warnings += found.warnings
     plan.warnings += [
         NEW_KEY.format(name=service.name, key=service.key)
         for service in manifest.services

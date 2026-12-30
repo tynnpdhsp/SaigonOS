@@ -170,6 +170,16 @@
             "red"
           ],
           "type": "string"
+        },
+        "replaces": {
+          "description": "Các giá trị cũ đã bỏ. Khi cài đặt, các dòng đang có giá trị cũ được chuyển sang lựa chọn này.",
+          "items": {
+            "maxLength": 26,
+            "pattern": "^[a-z_][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "type": "array"
         }
       },
       "required": [
@@ -177,6 +187,73 @@
         "title"
       ],
       "title": "Choice",
+      "type": "object"
+    },
+    "Condition": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "description": "Tên trường cần xét. Trường của dòng đang liên kết viết theo dạng <trường liên kết>.<trường>. Ví dụ: phong.suc_chua.",
+          "maxLength": 60,
+          "pattern": "^[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*)?$",
+          "type": "string"
+        },
+        "op": {
+          "default": "=",
+          "description": "Phép so sánh: =, !=, <, <=, >, >=, filled là có giá trị, empty là để trống.",
+          "enum": [
+            "=",
+            "!=",
+            "<",
+            "<=",
+            ">",
+            ">=",
+            "filled",
+            "empty"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Giá trị để so sánh. Với ngày, today là ngày hiện tại. Với ngày giờ, now là thời điểm hiện tại."
+        },
+        "other": {
+          "anyOf": [
+            {
+              "maxLength": 60,
+              "pattern": "^[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*)?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tên trường khác để so sánh, dùng thay cho value."
+        }
+      },
+      "required": [
+        "field"
+      ],
+      "title": "Condition",
       "type": "object"
     },
     "Entity": {
@@ -217,20 +294,40 @@
           "minItems": 1,
           "type": "array"
         },
+        "part_of": {
+          "anyOf": [
+            {
+              "maxLength": 28,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tên thực thể cha. Thực thể này là bảng con: các dòng được nhập trong form của dòng cha và có quyền theo dòng cha. Ví dụ: de_nghi."
+        },
         "access": {
-          "description": "Quyền của các role trên thực thể.",
+          "description": "Quyền của các role trên thực thể. Bảng con không khai mục này.",
           "items": {
             "$ref": "#/$defs/EntityAccess"
           },
-          "minItems": 1,
+          "type": "array"
+        },
+        "rules": {
+          "description": "Các quy tắc mà mỗi dòng phải đạt.",
+          "items": {
+            "$ref": "#/$defs/EntityRule"
+          },
+          "maxItems": 20,
           "type": "array"
         }
       },
       "required": [
         "name",
         "title",
-        "fields",
-        "access"
+        "fields"
       ],
       "title": "Entity",
       "type": "object"
@@ -292,7 +389,7 @@
         },
         "type": {
           "default": "text",
-          "description": "Kiểu của trường: text là một dòng chữ, long_text là đoạn văn bản, integer là số nguyên, number là số, boolean là có hoặc không, date là ngày, datetime là ngày và giờ, choice là một trong các lựa chọn, reference là một dòng của thực thể khác.",
+          "description": "Kiểu của trường: text là một dòng chữ, long_text là đoạn văn bản, integer là số nguyên, number là số, boolean là có hoặc không, date là ngày, datetime là ngày và giờ, time là giờ trong ngày, choice là một trong các lựa chọn, multi_choice là một hoặc nhiều lựa chọn, reference là một dòng của thực thể khác, code là mã tự tăng, formula là kết quả của công thức, rollup là số liệu tính từ các dòng của thực thể khác.",
           "enum": [
             "text",
             "long_text",
@@ -301,8 +398,13 @@
             "boolean",
             "date",
             "datetime",
+            "time",
             "choice",
-            "reference"
+            "multi_choice",
+            "reference",
+            "code",
+            "formula",
+            "rollup"
           ],
           "type": "string"
         },
@@ -368,6 +470,51 @@
           "default": null,
           "description": "Giá trị lớn nhất của integer, number."
         },
+        "format": {
+          "anyOf": [
+            {
+              "enum": [
+                "email",
+                "phone",
+                "url"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Dạng của trường text: email, phone là số điện thoại, url là đường dẫn."
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "maxLength": 20,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Đơn vị hiện sau số. Ví dụ: đồng, %, kg."
+        },
+        "decimals": {
+          "anyOf": [
+            {
+              "maximum": 6,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Số chữ số thập phân. Kết quả của công thức và của cách tính avg mặc định có 2 chữ số."
+        },
         "choices": {
           "anyOf": [
             {
@@ -383,7 +530,7 @@
             }
           ],
           "default": null,
-          "description": "Các lựa chọn của kiểu choice."
+          "description": "Các lựa chọn của kiểu choice và multi_choice."
         },
         "entity": {
           "anyOf": [
@@ -418,7 +565,74 @@
             }
           ],
           "default": null,
-          "description": "Giá trị mặc định. Trường bắt buộc thêm vào thực thể đã có phải khai giá trị này, để các dòng cũ có giá trị."
+          "description": "Giá trị mặc định. Trường bắt buộc thêm vào thực thể đã có phải khai giá trị này, để các dòng cũ có giá trị. Với date, today là ngày nhập. Với datetime, now là thời điểm nhập."
+        },
+        "pattern": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mẫu của kiểu code. Phần {number:4} là số thứ tự có 4 chữ số, {year} là năm và {month} là tháng tạo dòng. Có năm hoặc tháng thì số thứ tự đếm lại từ 1 ở mỗi năm hoặc mỗi tháng. Ví dụ: DN-{year}-{number:4}."
+        },
+        "formula": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Công thức của kiểu formula, dùng tên trường và các phép tính như Excel. Ví dụ: so_luong * don_gia."
+        },
+        "rollup": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Rollup"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Cách tính của kiểu rollup."
+        },
+        "show_when": {
+          "description": "Trường chỉ hiện khi dòng đạt mọi điều kiện này. Khi không hiện, trường để trống và không bắt buộc.",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "group": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tên của một nhóm mới trên form, bắt đầu từ trường này."
+        },
+        "wide": {
+          "default": false,
+          "description": "Ô nhập rộng cả dòng của form.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -426,6 +640,93 @@
         "title"
       ],
       "title": "EntityField",
+      "type": "object"
+    },
+    "EntityRule": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Tên của quy tắc. Ví dụ: ngay_hop_le.",
+          "maxLength": 26,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        },
+        "kind": {
+          "description": "Loại quy tắc: check là điều kiện mà dòng phải đạt, unique là không có hai dòng trùng nhau ở mọi trường trong fields, no_overlap là không có hai dòng cùng fields mà trùng khoảng từ start đến end.",
+          "enum": [
+            "check",
+            "unique",
+            "no_overlap"
+          ],
+          "type": "string"
+        },
+        "message": {
+          "description": "Câu báo cho người nhập khi dòng không đạt quy tắc.",
+          "maxLength": 200,
+          "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f](?:[^\\x00-\\x1f\\x7f-\\x9f]*[^\\s\\x00-\\x1f\\x7f-\\x9f])?$",
+          "type": "string"
+        },
+        "when": {
+          "description": "Quy tắc chỉ áp dụng cho dòng đạt mọi điều kiện này.",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "check": {
+          "description": "Các điều kiện mà dòng phải đạt, với loại check.",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
+        "fields": {
+          "description": "Các trường cần xét, với loại unique và no_overlap.",
+          "items": {
+            "maxLength": 26,
+            "pattern": "^[a-z_][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 5,
+          "type": "array"
+        },
+        "start": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trường ngày hoặc ngày giờ bắt đầu, với loại no_overlap."
+        },
+        "end": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trường ngày hoặc ngày giờ kết thúc, với loại no_overlap."
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "message"
+      ],
+      "title": "EntityRule",
       "type": "object"
     },
     "ExternalService": {
@@ -583,6 +884,70 @@
         "description"
       ],
       "title": "Role",
+      "type": "object"
+    },
+    "Rollup": {
+      "additionalProperties": false,
+      "properties": {
+        "table": {
+          "description": "Tên thực thể có các dòng cần tính. Ví dụ: dong_hang.",
+          "maxLength": 28,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        },
+        "link": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trường reference của thực thể đó trỏ về thực thể này. Bỏ qua khi thực thể đó là bảng con."
+        },
+        "take": {
+          "description": "Cách tính: count là đếm dòng, sum là cộng, avg là trung bình, min là nhỏ nhất, max là lớn nhất.",
+          "enum": [
+            "count",
+            "sum",
+            "avg",
+            "min",
+            "max"
+          ],
+          "type": "string"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Trường được tính. Cách count không cần trường này."
+        },
+        "where": {
+          "description": "Chỉ tính các dòng đạt mọi điều kiện này.",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "maxItems": 10,
+          "type": "array"
+        }
+      },
+      "required": [
+        "table",
+        "take"
+      ],
+      "title": "Rollup",
       "type": "object"
     },
     "SearchTable": {

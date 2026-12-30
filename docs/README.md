@@ -30,6 +30,7 @@ Repo SaigonOS gồm lõi và hai ứng dụng mẫu: đặt phòng máy của m�
 
 - [Bản khai báo và cài đặt ứng dụng](apps/manifest.md)
 - [Sinh ứng dụng từ mô hình dữ liệu](apps/entities.md)
+- [Công thức, bảng con và quy tắc](apps/entity-logic.md)
 - [Dữ liệu và API](apps/database.md)
 - [Đăng nhập](apps/login.md)
 - [File](apps/files.md)

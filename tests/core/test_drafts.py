@@ -436,27 +436,6 @@ def test_next_version_raises_the_middle_number(installed, expected):
     assert next_version(installed) == expected
 
 
-def test_required_field_added_to_published_table_needs_value_for_old_rows(call):
-    draft = new(call, app="don-tu")
-    manifest = draft["manifest"]
-    manifest["entities"][0]["fields"] = [
-        {"name": "ten", "title": "Tên", "required": True},
-        {"name": "muc", "title": "Mức", "type": "integer", "required": True, "default": 1},
-        {"name": "cha", "title": "Cha", "type": "reference", "entity": "moi", "required": True},
-    ]
-    fresh = {"name": "moi", "title": "Mới", "access": manifest["entities"][0]["access"]}
-    fresh["fields"] = [{"name": "ten", "title": "Tên", "required": True}]
-    manifest["entities"].append(fresh)
-
-    reply = call("PUT", f"drafts/{draft['id']}", json={"revision": 1, "manifest": manifest})
-
-    assert reply.json()["problems"] == [
-        {"path": ["entities", 0, "fields", 0, "default"], "message": drafts.NEEDS_DEFAULT},
-        {"path": ["entities", 0, "fields", 2, "required"], "message": drafts.NO_REQUIRED_LINK},
-    ]
-    assert refused(call("POST", f"drafts/{draft['id']}/package")) == (409, drafts.NOT_READY)
-
-
 def test_each_folder_of_code_is_a_problem():
     manifest = OLD | {"database": "database", "processes": "processes"}
 

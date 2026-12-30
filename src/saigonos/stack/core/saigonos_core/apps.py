@@ -132,7 +132,7 @@ def warn(warnings: tuple[Problem, ...], say: Say = print) -> None:
 
 def show_plan(manifest: Manifest, folder: Path) -> int:
     try:
-        plan = plan_of(manifest, folder, asyncio.run(app_state(manifest.name)))
+        plan = plan_of(manifest, folder, asyncio.run(app_state(manifest)))
     except UnreachableError:
         print(NO_PLAN)
         return 0

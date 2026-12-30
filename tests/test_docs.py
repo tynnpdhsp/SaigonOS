@@ -30,9 +30,11 @@ from saigonos_core.app_database import CREATED, RAN
 from saigonos_core.app_gateway import ROUTE_CREATED, route_of
 from saigonos_core.app_keycloak import CLIENT_CREATED, DEFAULT_SCOPES, OWNER, ROLE_CREATED
 from saigonos_core.app_processes import DEPLOYED
+from saigonos_core.conditions import OPERATORS
 from saigonos_core.deletions import DELAY, INTERVAL
 from saigonos_core.deliveries import MAX_ATTEMPTS, POLL, RETRY_DELAYS
 from saigonos_core.entities import (
+    CONDITIONS,
     ENTITIES,
     ENTITY_LENGTH,
     FIELD_LENGTH,
@@ -40,11 +42,17 @@ from saigonos_core.entities import (
     LONG_TEXT_LENGTH,
     LONGEST_UNIQUE,
     QUERY_WORDS,
+    RULES,
     SYSTEM_FIELDS,
     TEXT_LENGTH,
     TYPES,
+    Entity,
     EntityField,
+    EntityRule,
+    RuleKind,
+    Take,
 )
+from saigonos_core.expressions import FUNCTIONS
 from saigonos_core.external import (
     BODY_LIMIT,
     COMPLETED,
@@ -559,6 +567,36 @@ def test_docs_example_of_entities_is_valid():
     ]
     choice = json.loads(re.findall(r"```json\n(.*?)```", page, re.S)[1])
     assert EntityField.model_validate(choice).default == "tot"
+
+
+def test_docs_examples_of_formulas_and_rules_are_valid():
+    page = PAGES["docs/apps/entity-logic.md"]
+    blocks = [
+        json.loads(f"{{{block}}}" if block.startswith('"') else block)
+        for block in re.findall(r"```json\n(.*?)```", page, re.S)
+    ]
+    [line] = [block for block in blocks if "part_of" in block]
+    [rules] = [block["rules"] for block in blocks if "rules" in block]
+
+    fields = [EntityField.model_validate(block) for block in blocks if "type" in block]
+    assert [field.type for field in fields] == ["formula", "rollup", "code", "long_text"]
+    assert Entity.model_validate(line).part_of == "de_nghi"
+    assert [EntityRule.model_validate(rule).kind for rule in rules] == ["check", "no_overlap"]
+
+
+def test_docs_lists_every_function_kind_and_operator_of_formulas():
+    page = PAGES["docs/apps/entity-logic.md"]
+    functions = section("docs/apps/entity-logic.md", "Công thức")
+    kinds = section("docs/apps/entity-logic.md", "Quy tắc")
+    rollup = section("docs/apps/entity-logic.md", "Số liệu từ bảng khác")
+    conditions = section("docs/apps/entity-logic.md", "Điều kiện")
+
+    assert set(re.findall(r"\b([A-Z]{2,})\(", functions)) == set(FUNCTIONS)
+    assert re.findall(r"^\| `([a-z_]+)` \|", kinds, re.M) == list(get_args(RuleKind))
+    assert all(f"`{take}`" in rollup for take in get_args(Take))
+    assert all(f"`{operator}`" in conditions for operator in OPERATORS)
+    assert f"Mỗi thực thể có tối đa {RULES} quy tắc" in page
+    assert f"mỗi danh sách có tối đa {CONDITIONS} điều kiện" in page
 
 
 def test_docs_states_limits_of_entities():

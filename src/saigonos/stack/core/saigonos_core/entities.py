@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 import math
-from collections.abc import Iterable
-from datetime import date, datetime
-from typing import Annotated, Any, Literal, Self
+import re
+from datetime import date, datetime, time
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
-from pydantic_core import InitErrorDetails, PydanticCustomError
+from pydantic_core import PydanticCustomError
 
+from saigonos_core.conditions import NOW, OPERATORS, TODAY, Condition
+from saigonos_core.expressions import LONGEST as LONGEST_FORMULA
 from saigonos_core.patterns import SQL_NAME_PATTERN, TEXT_PATTERN, TITLE_LENGTH, RoleName
 
 ENTITIES = 40
@@ -19,8 +21,25 @@ TEXT_LENGTH = 200
 LONG_TEXT_LENGTH = 5000
 LONGEST_TEXT = 100_000
 LONGEST_UNIQUE = 500
+RULES = 20
+CONDITIONS = 10
+MESSAGE_LENGTH = 200
+UNIT_LENGTH = 20
+DECIMALS = 6
+MONEY_DECIMALS = 2
 SEARCH_FIELD = "search_text"
-SYSTEM_FIELDS = ("id", "owner", "owner_name", "created_at", "updated_at", SEARCH_FIELD)
+PARENT = "parent"
+POSITION = "position"
+SYSTEM_FIELDS = (
+    "id",
+    "owner",
+    "owner_name",
+    "created_at",
+    "updated_at",
+    SEARCH_FIELD,
+    PARENT,
+    POSITION,
+)
 QUERY_WORDS = (
     "select",
     "order",
@@ -40,34 +59,59 @@ TYPES = {
     "boolean": "có hoặc không",
     "date": "ngày",
     "datetime": "ngày và giờ",
+    "time": "giờ trong ngày",
     "choice": "một trong các lựa chọn",
+    "multi_choice": "một hoặc nhiều lựa chọn",
     "reference": "một dòng của thực thể khác",
+    "code": "mã tự tăng",
+    "formula": "kết quả của công thức",
+    "rollup": "số liệu tính từ các dòng của thực thể khác",
 }
+COMPUTED = ("code", "formula", "rollup")
+FORMATS = {
+    "email": "^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+$",
+    "phone": "^[+]?[0-9][0-9 .()-]{5,18}[0-9]$",
+    "url": "^https?://[^[:space:]]+$",
+}
+CODE_PART = re.compile(r"\{(?:(year|month)|number:([1-9]))\}")
+CODE_TEXT = re.compile(r"[A-Za-z0-9./_-]*")
+CODE_LENGTH = 40
+TYPED = ("text", "long_text", "integer", "number", "boolean", "date", "datetime", "time")
 OPTIONS = {
+    "required": (*TYPED, "choice", "multi_choice", "reference"),
     "max_length": ("text", "long_text"),
+    "format": ("text",),
     "min": ("integer", "number"),
     "max": ("integer", "number"),
-    "choices": ("choice",),
+    "unit": ("integer", "number", "formula", "rollup"),
+    "decimals": ("number", "formula", "rollup"),
+    "choices": ("choice", "multi_choice"),
     "entity": ("reference",),
-    "unique": ("text", "integer", "number", "date", "datetime", "choice", "reference"),
-    "default": (
-        "text",
-        "long_text",
-        "integer",
-        "number",
-        "boolean",
-        "date",
-        "datetime",
-        "choice",
-    ),
+    "unique": ("text", "integer", "number", "date", "datetime", "time", "choice", "reference"),
+    "default": (*TYPED, "choice"),
+    "pattern": ("code",),
+    "formula": ("formula",),
+    "rollup": ("rollup",),
+    "show_when": (*TYPED, "choice", "multi_choice", "reference"),
 }
-NEEDED = {"choice": "choices", "reference": "entity"}
-LABELS = ("text", "long_text")
+NEEDED = {
+    "choice": "choices",
+    "multi_choice": "choices",
+    "reference": "entity",
+    "code": "pattern",
+    "formula": "formula",
+    "rollup": "rollup",
+}
+LABELS = ("text", "code", "long_text")
 LARGEST_WHOLE = 2**63 - 1
 
 NAME_RULE = (
     "Tên gồm chữ thường không dấu, chữ số và dấu gạch dưới, bắt đầu bằng chữ cái "
     "hoặc dấu gạch dưới. Ví dụ: {example}."
+)
+PATH_RULE = (
+    "Tên trường gồm chữ thường không dấu, chữ số và dấu gạch dưới. Trường của dòng đang liên "
+    "kết viết theo dạng phong.suc_chua."
 )
 TITLE_RULE = (
     "Giá trị không được để trống, không có khoảng trắng ở đầu hoặc cuối "
@@ -83,6 +127,28 @@ ENTITY_RULES = {
     ("entities", "fields", "entity"): NAME_RULE.format(example="phong"),
     ("entities", "fields", "choices", "value"): NAME_RULE.format(example="dang_dung"),
     ("entities", "fields", "choices", "title"): TITLE_RULE,
+    ("entities", "fields", "choices", "replaces"): NAME_RULE.format(example="con_dung"),
+    ("entities", "fields", "group"): TITLE_RULE,
+    ("entities", "fields", "unit"): TITLE_RULE,
+    ("entities", "fields", "formula"): TITLE_RULE,
+    ("entities", "fields", "pattern"): TITLE_RULE,
+    ("entities", "fields", "rollup", "table"): NAME_RULE.format(example="dong_hang"),
+    ("entities", "fields", "rollup", "link"): NAME_RULE.format(example="de_nghi"),
+    ("entities", "fields", "rollup", "field"): NAME_RULE.format(example="thanh_tien"),
+    ("entities", "fields", "rollup", "where", "field"): PATH_RULE,
+    ("entities", "fields", "rollup", "where", "other"): PATH_RULE,
+    ("entities", "fields", "show_when", "field"): PATH_RULE,
+    ("entities", "fields", "show_when", "other"): PATH_RULE,
+    ("entities", "part_of"): NAME_RULE.format(example="de_nghi"),
+    ("entities", "rules", "name"): NAME_RULE.format(example="ngay_hop_le"),
+    ("entities", "rules", "message"): TITLE_RULE,
+    ("entities", "rules", "fields"): NAME_RULE.format(example="phong"),
+    ("entities", "rules", "start"): NAME_RULE.format(example="bat_dau"),
+    ("entities", "rules", "end"): NAME_RULE.format(example="ket_thuc"),
+    ("entities", "rules", "when", "field"): PATH_RULE,
+    ("entities", "rules", "when", "other"): PATH_RULE,
+    ("entities", "rules", "check", "field"): PATH_RULE,
+    ("entities", "rules", "check", "other"): PATH_RULE,
     ("entities", "access", "roles"): (
         "Tên role có dạng <tên ứng dụng>.<vai trò>. Ví dụ: thiet-bi.quan-ly."
     ),
@@ -93,6 +159,18 @@ ENTITY_LITERALS = {
         "Màu của lựa chọn phải là gray, blue, green, gold hoặc red."
     ),
     ("entities", "access", "allow"): "Quyền phải là read, create, update hoặc delete.",
+    ("entities", "fields", "format"): "Dạng của trường chữ phải là email, phone hoặc url.",
+    ("entities", "fields", "rollup", "take"): "Cách tính phải là count, sum, avg, min hoặc max.",
+    ("entities", "rules", "kind"): "Loại quy tắc phải là check, unique hoặc no_overlap.",
+    **{
+        ("entities", *place, "op"): f"Phép so sánh phải là {', '.join(OPERATORS)}."
+        for place in (
+            ("fields", "show_when"),
+            ("fields", "rollup", "where"),
+            ("rules", "when"),
+            ("rules", "check"),
+        )
+    },
 }
 ENTITY_ERRORS = frozenset(
     {
@@ -110,6 +188,18 @@ ENTITY_ERRORS = frozenset(
         "entity_missing",
         "entity_itself",
         "entity_role",
+        "entity_access",
+        "entity_part",
+        "field_decimals",
+        "field_pattern",
+        "field_formula",
+        "field_rollup",
+        "duplicate_group",
+        "choice_replaced",
+        "condition_sides",
+        "condition",
+        "rule_parts",
+        "duplicate_rule",
     }
 )
 
@@ -121,15 +211,24 @@ FieldType = Literal[
     "boolean",
     "date",
     "datetime",
+    "time",
     "choice",
+    "multi_choice",
     "reference",
+    "code",
+    "formula",
+    "rollup",
 ]
+TextFormat = Literal["email", "phone", "url"]
+Take = Literal["count", "sum", "avg", "min", "max"]
+RuleKind = Literal["check", "unique", "no_overlap"]
 Right = Literal["read", "create", "update", "delete"]
 Color = Literal["gray", "blue", "green", "gold", "red"]
 Title = Annotated[str, Field(pattern=TEXT_PATTERN, max_length=TITLE_LENGTH)]
 Number = Annotated[float, Field(strict=True, allow_inf_nan=False)]
 EntityName = Annotated[str, Field(pattern=SQL_NAME_PATTERN, max_length=ENTITY_LENGTH)]
 FieldName = Annotated[str, Field(pattern=SQL_NAME_PATTERN, max_length=FIELD_LENGTH)]
+Conditions = Annotated[list[Condition], Field(max_length=CONDITIONS)]
 
 
 class Choice(BaseModel):
@@ -140,6 +239,42 @@ class Choice(BaseModel):
     color: Color = Field(
         "gray", description="Màu của nhãn trên màn hình: gray, blue, green, gold hoặc red."
     )
+    replaces: list[FieldName] = Field(
+        default_factory=list,
+        max_length=CHOICES,
+        description=(
+            "Các giá trị cũ đã bỏ. Khi cài đặt, các dòng đang có giá trị cũ được chuyển sang "
+            "lựa chọn này."
+        ),
+    )
+
+
+class Rollup(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    table: EntityName = Field(description="Tên thực thể có các dòng cần tính. Ví dụ: dong_hang.")
+    link: FieldName | None = Field(
+        None,
+        description=(
+            "Trường reference của thực thể đó trỏ về thực thể này. Bỏ qua khi thực thể đó là "
+            "bảng con."
+        ),
+    )
+    take: Take = Field(
+        description=(
+            "Cách tính: count là đếm dòng, sum là cộng, avg là trung bình, min là nhỏ nhất, "
+            "max là lớn nhất."
+        )
+    )
+    field: FieldName | None = Field(
+        None, description="Trường được tính. Cách count không cần trường này."
+    )
+    where: Conditions = Field(
+        default_factory=list, description="Chỉ tính các dòng đạt mọi điều kiện này."
+    )
+
+
+EXAMPLES = {"date": "2026-12-30", "datetime": "2026-12-30T08:00:00+07:00", "time": "08:30"}
 
 
 def default_problem(field: "EntityField") -> str | None:
@@ -165,15 +300,33 @@ def default_problem(field: "EntityField") -> str | None:
         return "Giá trị mặc định phải là một trong các lựa chọn."
     if kind in ("text", "long_text") and len(value) > field.longest:
         return f"Giá trị mặc định dài tối đa {field.longest} ký tự."
-    if kind in ("date", "datetime"):
+    if (kind, value) in (("date", TODAY), ("datetime", NOW)):
+        return None
+    if kind in EXAMPLES:
         try:
             if kind == "date":
                 date.fromisoformat(value)
+            elif kind == "time":
+                time.fromisoformat(value)
             elif datetime.fromisoformat(value).tzinfo is None:
                 raise ValueError
         except ValueError:
-            example = "2026-12-30" if kind == "date" else "2026-12-30T08:00:00+07:00"
-            return f"Giá trị mặc định phải có dạng {example}."
+            return f"Giá trị mặc định phải có dạng {EXAMPLES[kind]}."
+    return None
+
+
+def pattern_problem(pattern: str) -> str | None:
+    rest = CODE_PART.sub("", pattern)
+    numbers = [found[2] for found in CODE_PART.finditer(pattern) if found[2]]
+    if not CODE_TEXT.fullmatch(rest):
+        return (
+            "Mẫu mã gồm chữ cái không dấu, chữ số, các dấu . / _ - và các phần {year}, {month}, "
+            "{number:4}."
+        )
+    if len(numbers) != 1:
+        return "Mẫu mã phải có đúng một phần số thứ tự, ví dụ {number:4}."
+    if "{month}" in pattern and "{year}" not in pattern:
+        return "Mẫu mã có {month} thì phải có cả {year}, để mã không trùng giữa các năm."
     return None
 
 
@@ -204,8 +357,26 @@ class EntityField(BaseModel):
     )
     min: Number | None = Field(None, description="Giá trị nhỏ nhất của integer, number.")
     max: Number | None = Field(None, description="Giá trị lớn nhất của integer, number.")
+    format: TextFormat | None = Field(
+        None, description="Dạng của trường text: email, phone là số điện thoại, url là đường dẫn."
+    )
+    unit: Annotated[str, Field(pattern=TEXT_PATTERN, max_length=UNIT_LENGTH)] | None = Field(
+        None, description="Đơn vị hiện sau số. Ví dụ: đồng, %, kg."
+    )
+    decimals: int | None = Field(
+        None,
+        ge=0,
+        le=DECIMALS,
+        description=(
+            "Số chữ số thập phân. Kết quả của công thức và của cách tính avg mặc định có "
+            f"{MONEY_DECIMALS} chữ số."
+        ),
+    )
     choices: list[Choice] | None = Field(
-        None, min_length=1, max_length=CHOICES, description="Các lựa chọn của kiểu choice."
+        None,
+        min_length=1,
+        max_length=CHOICES,
+        description="Các lựa chọn của kiểu choice và multi_choice.",
     )
     entity: EntityName | None = Field(
         None, description="Tên thực thể mà kiểu reference trỏ tới. Ví dụ: phong."
@@ -214,9 +385,54 @@ class EntityField(BaseModel):
         None,
         description=(
             "Giá trị mặc định. Trường bắt buộc thêm vào thực thể đã có phải khai giá trị này, "
-            "để các dòng cũ có giá trị."
+            "để các dòng cũ có giá trị. Với date, today là ngày nhập. Với datetime, now là thời "
+            "điểm nhập."
         ),
     )
+    pattern: Annotated[str, Field(pattern=TEXT_PATTERN, max_length=CODE_LENGTH)] | None = Field(
+        None,
+        description=(
+            "Mẫu của kiểu code. Phần {number:4} là số thứ tự có 4 chữ số, {year} là năm và "
+            "{month} là tháng tạo dòng. Có năm hoặc tháng thì số thứ tự đếm lại từ 1 ở mỗi năm "
+            "hoặc mỗi tháng. Ví dụ: DN-{year}-{number:4}."
+        ),
+    )
+    formula: Annotated[str, Field(pattern=TEXT_PATTERN, max_length=LONGEST_FORMULA)] | None = Field(
+        None,
+        description=(
+            "Công thức của kiểu formula, dùng tên trường và các phép tính như Excel. "
+            "Ví dụ: so_luong * don_gia."
+        ),
+    )
+    rollup: Rollup | None = Field(None, description="Cách tính của kiểu rollup.")
+    show_when: Conditions = Field(
+        default_factory=list,
+        description=(
+            "Trường chỉ hiện khi dòng đạt mọi điều kiện này. Khi không hiện, trường để trống và "
+            "không bắt buộc."
+        ),
+    )
+    group: Title | None = Field(
+        None, description="Tên của một nhóm mới trên form, bắt đầu từ trường này."
+    )
+    wide: StrictBool = Field(False, description="Ô nhập rộng cả dòng của form.")
+
+    @property
+    def computed(self) -> bool:
+        return self.type in COMPUTED
+
+    @property
+    def needed(self) -> bool:
+        return self.required and not self.show_when
+
+    @property
+    def scale(self) -> int | None:
+        averaged = self.rollup is not None and self.rollup.take == "avg"
+        return (
+            MONEY_DECIMALS
+            if self.decimals is None and (self.formula or averaged)
+            else self.decimals
+        )
 
     @property
     def longest(self) -> int:
@@ -239,7 +455,7 @@ class EntityField(BaseModel):
             )
         for option, types in OPTIONS.items():
             value = getattr(self, option)
-            if value is not None and value is not False and self.type not in types:
+            if value not in (None, False, []) and self.type not in types:
                 raise PydanticCustomError(
                     "field_option",
                     "Kiểu {type} không dùng được {option}.",
@@ -268,6 +484,17 @@ class EntityField(BaseModel):
                     'Lựa chọn "{value}" được khai báo hai lần.',
                     {"value": value},
                 )
+        replaced = [value for choice in self.choices or [] for value in choice.replaces]
+        if len(set(replaced)) < len(replaced) or set(replaced) & set(values):
+            raise PydanticCustomError(
+                "choice_replaced",
+                "Mỗi giá trị cũ chỉ được thay bằng một lựa chọn và không được trùng một lựa chọn "
+                "đang dùng.",
+            )
+        if self.pattern is not None:
+            problem = pattern_problem(self.pattern)
+            if problem is not None:
+                raise PydanticCustomError("field_pattern", "{problem}", {"problem": problem})
         if self.default is not None:
             problem = default_problem(self)
             if problem is not None:
@@ -294,6 +521,55 @@ class EntityAccess(BaseModel):
         return frozenset(found | {"read"} if found & {"update", "delete"} else found)
 
 
+class EntityRule(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: FieldName = Field(description="Tên của quy tắc. Ví dụ: ngay_hop_le.")
+    kind: RuleKind = Field(
+        description=(
+            "Loại quy tắc: check là điều kiện mà dòng phải đạt, unique là không có hai dòng "
+            "trùng nhau ở mọi trường trong fields, no_overlap là không có hai dòng cùng fields "
+            "mà trùng khoảng từ start đến end."
+        )
+    )
+    message: Annotated[str, Field(pattern=TEXT_PATTERN, max_length=MESSAGE_LENGTH)] = Field(
+        description="Câu báo cho người nhập khi dòng không đạt quy tắc."
+    )
+    when: Conditions = Field(
+        default_factory=list, description="Quy tắc chỉ áp dụng cho dòng đạt mọi điều kiện này."
+    )
+    check: Conditions = Field(
+        default_factory=list, description="Các điều kiện mà dòng phải đạt, với loại check."
+    )
+    fields: list[FieldName] = Field(
+        default_factory=list,
+        max_length=5,
+        description="Các trường cần xét, với loại unique và no_overlap.",
+    )
+    start: FieldName | None = Field(
+        None, description="Trường ngày hoặc ngày giờ bắt đầu, với loại no_overlap."
+    )
+    end: FieldName | None = Field(
+        None, description="Trường ngày hoặc ngày giờ kết thúc, với loại no_overlap."
+    )
+
+    @model_validator(mode="after")
+    def parts_fit_kind(self) -> Self:
+        ranged = self.start is not None and self.end is not None
+        fits = {
+            "check": self.check and not self.fields and self.start is self.end is None,
+            "unique": self.fields and not self.check and self.start is self.end is None,
+            "no_overlap": self.fields and ranged and not self.check,
+        }
+        if not fits[self.kind]:
+            raise PydanticCustomError(
+                "rule_parts",
+                "Quy tắc check cần check. Quy tắc unique cần fields. Quy tắc no_overlap cần "
+                "fields, start và end.",
+            )
+        return self
+
+
 class Entity(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -309,8 +585,19 @@ class Entity(BaseModel):
     fields: list[EntityField] = Field(
         min_length=1, max_length=FIELDS, description="Các trường của thực thể."
     )
+    part_of: EntityName | None = Field(
+        None,
+        description=(
+            "Tên thực thể cha. Thực thể này là bảng con: các dòng được nhập trong form của dòng "
+            "cha và có quyền theo dòng cha. Ví dụ: de_nghi."
+        ),
+    )
     access: list[EntityAccess] = Field(
-        min_length=1, description="Quyền của các role trên thực thể."
+        default_factory=list,
+        description="Quyền của các role trên thực thể. Bảng con không khai mục này.",
+    )
+    rules: list[EntityRule] = Field(
+        default_factory=list, max_length=RULES, description="Các quy tắc mà mỗi dòng phải đạt."
     )
 
     @property
@@ -318,103 +605,9 @@ class Entity(BaseModel):
         texts = [field.name for kind in LABELS for field in self.fields if field.type == kind]
         return self.label or next(iter(texts), "id")
 
-    def described(self) -> dict[str, Any]:
-        fields = [
-            field.model_dump(exclude_none=True)
-            | ({"max_length": field.longest} if field.type in OPTIONS["max_length"] else {})
-            for field in self.fields
-        ]
-        access = [
-            {"roles": rule.roles, "allow": sorted(rule.rights), "own": rule.own}
-            for rule in self.access
-        ]
-        names = {"name": self.name, "title": self.title, "label": self.label_field}
-        return names | {"fields": fields, "access": access}
+    @property
+    def sections(self) -> list[str]:
+        return [field.group for field in self.fields if field.group is not None]
 
-
-def problem(
-    kind: str, text: str, loc: tuple[str | int, ...], value: Any, **context: Any
-) -> InitErrorDetails:
-    return InitErrorDetails(type=PydanticCustomError(kind, text, context), loc=loc, input=value)
-
-
-def repeated(names: Iterable[str]) -> list[tuple[int, str]]:
-    seen: set[str] = set()
-    found = []
-    for index, name in enumerate(names):
-        if name in seen:
-            found.append((index, name))
-        seen.add(name)
-    return found
-
-
-def entity_errors(entities: list[Entity], roles: set[str] | None) -> list[InitErrorDetails]:
-    names = [entity.name for entity in entities]
-    errors = [
-        problem(
-            "duplicate_entity",
-            'Thực thể "{name}" được khai báo hai lần.',
-            (index, "name"),
-            name,
-            name=name,
-        )
-        for index, name in repeated(names)
-    ]
-    for index, entity in enumerate(entities):
-        fields = [field.name for field in entity.fields]
-        labels = [field.name for field in entity.fields if field.type in LABELS]
-        errors += [
-            problem(
-                "duplicate_field",
-                'Trường "{name}" được khai báo hai lần.',
-                (index, "fields", place, "name"),
-                name,
-                name=name,
-            )
-            for place, name in repeated(fields)
-        ]
-        if entity.label is not None and entity.label not in labels:
-            errors.append(
-                problem(
-                    "entity_label",
-                    'Thực thể không có trường "{name}" kiểu text hoặc long_text.',
-                    (index, "label"),
-                    entity.label,
-                    name=entity.label,
-                )
-            )
-        errors += [
-            problem(
-                "entity_missing",
-                'Không có thực thể "{name}" trong entities.',
-                (index, "fields", place, "entity"),
-                field.entity,
-                name=field.entity,
-            )
-            for place, field in enumerate(entity.fields)
-            if field.entity is not None and field.entity not in names
-        ]
-        errors += [
-            problem(
-                "entity_itself",
-                "Trường trỏ tới chính thực thể của nó phải có tên khác tên thực thể. "
-                "Ví dụ: cap_tren.",
-                (index, "fields", place, "name"),
-                field.name,
-            )
-            for place, field in enumerate(entity.fields)
-            if field.entity == entity.name == field.name
-        ]
-        errors += [
-            problem(
-                "entity_role",
-                'Role "{role}" chưa được khai báo trong roles của ứng dụng.',
-                (index, "access", place, "roles", position),
-                role,
-                role=role,
-            )
-            for place, rule in enumerate(entity.access)
-            for position, role in enumerate(rule.roles)
-            if roles is not None and role not in roles
-        ]
-    return errors
+    def field(self, name: str) -> EntityField | None:
+        return next((field for field in self.fields if field.name == name), None)

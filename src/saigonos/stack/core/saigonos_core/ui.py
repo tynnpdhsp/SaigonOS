@@ -17,6 +17,7 @@ from pydantic import TypeAdapter
 from saigonos_core.database import UNAVAILABLE
 from saigonos_core.entities import Entity
 from saigonos_core.manifest import NAME_PATTERN
+from saigonos_core.modeling import described
 
 APPS = Path("/apps")
 WEB = Path(__file__).with_name("web")
@@ -248,7 +249,7 @@ async def pages_of(request: Request, name: str) -> AppPages:
 async def model_file(request: Request, name: str, title: str) -> Response:
     row = await read(request, ENTITIES, name)
     entities = MODEL_ENTITIES.validate_json(row["entities"] if row else "[]")
-    content = {"name": name, "title": title, "entities": [item.described() for item in entities]}
+    content = {"name": name, "title": title, "entities": described(entities)}
     return JSONResponse(content, headers=STRICT | {"Cache-Control": "no-store"})
 
 
