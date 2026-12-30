@@ -71,6 +71,8 @@ export async function send(path, options) {
   return { reply: found, data: text ? JSON.parse(text) : null };
 }
 
+export const blobAt = async (path, options) => (await reply(path, options)).blob();
+
 export async function download(path) {
   const found = await reply(path);
   const [, name] = /filename="([^"]+)"/.exec(found.headers.get("Content-Disposition") ?? "") ?? [];

@@ -178,4 +178,4 @@ GRANT EXECUTE ON FUNCTION core.my_apps() TO authenticated;
 ALTER TABLE core.app_draft_files
     DROP CONSTRAINT app_draft_files_name_check,
     ADD CONSTRAINT app_draft_files_name_check
-        CHECK (name ~ '^((sheet|data)/[a-z0-9_-]{1,40}|logo/logo\.(png|jpg|webp|svg))$');
+        CHECK (name ~ '^((sheet|data)/[a-z0-9_-]{1,40}|logo/logo-[0-9a-f]{12}\.(png|jpg|webp|svg))$');

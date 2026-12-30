@@ -6,14 +6,16 @@ import zipfile
 import zlib
 from contextlib import suppress
 from datetime import datetime
+from pathlib import Path as Folder
 from typing import Annotated, Any, Literal
 
 from asyncpg import Connection, Record, UniqueViolationError
 from fastapi import APIRouter, HTTPException, Request
 from fastapi import Path as PathParam
 from fastapi.responses import Response
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
+from saigonos_core import logos, ui
 from saigonos_core.app_templates import TEMPLATES
 from saigonos_core.callers import Caller
 from saigonos_core.console import (
@@ -30,6 +32,7 @@ from saigonos_core.downloads import attachment
 from saigonos_core.entities import Entity
 from saigonos_core.expressions import FormulaError
 from saigonos_core.manifest import (
+    LOGO_SIZE,
     MANIFEST,
     NAME_LENGTH,
     NAME_PATTERN,
@@ -41,7 +44,7 @@ from saigonos_core.manifest import (
     without_rule_kind,
 )
 from saigonos_core.model_sql import STORED
-from saigonos_core.modeling import Model, described
+from saigonos_core.modeling import Model, described, described_pages
 from saigonos_core.naming import app_name, renamed
 from saigonos_core.patterns import TEXT_PATTERN, TITLE_LENGTH
 from saigonos_core.plans import version_key
@@ -98,6 +101,7 @@ INSERT INTO core.app_draft_files (draft, name, content) VALUES ($1, $2, $3)
 ON CONFLICT (draft, name) DO UPDATE SET content = excluded.content, updated_at = now()
 """
 FILE = "SELECT content FROM core.app_draft_files WHERE draft = $1 AND name = $2"
+LOGO_FILE = "logo/{}"
 FROM_SHEET = "rows_from"
 DATA_FOLDER = "data/"
 NO_ROWS = b"[]"
@@ -120,6 +124,9 @@ NO_ENTITIES = "Ứng dụng chưa có bảng nào."
 NO_FILE = "Không tìm thấy dữ liệu từ Excel của bản nháp"
 NOT_GZIP = "Dữ liệu gửi lên không phải là nội dung nén gzip"
 FILE_TOO_LARGE = "File Excel có quá nhiều dữ liệu. Hãy chia thành nhiều phần"
+LOGO_TOO_LARGE = f"Logo có tối đa {LOGO_SIZE // 1024} KB"
+NOT_LOGO = "Logo phải là ảnh PNG, JPG, WebP hoặc SVG"
+NO_LOGO = "Không tìm thấy logo của bản nháp. Hãy chọn lại file logo"
 NOT_PACKED = "Dữ liệu từ Excel của bảng {title} chưa sẵn sàng. Hãy mở lại mục Phát hành"
 
 Title = Annotated[str, Field(pattern=TEXT_PATTERN, max_length=TITLE_LENGTH)]
@@ -127,6 +134,7 @@ AppName = Annotated[str, Field(pattern=NAME_PATTERN, max_length=NAME_LENGTH)]
 Path = list[str | int]
 FileKind = Literal["sheet", "data"]
 FileName = Annotated[str, PathParam(pattern="^[a-z0-9_-]{1,40}$")]
+LogoName = Annotated[str, PathParam(pattern=r"^logo-[0-9a-f]{12}\.(png|jpg|webp|svg)$")]
 
 
 class NewDraft(BaseModel):
@@ -205,6 +213,14 @@ class DraftModel(BaseModel):
     title: str
     roles: list[dict[str, str]]
     entities: list[dict[str, Any]]
+    home: list[dict[str, Any]]
+    menu: list[dict[str, Any]]
+    color: str
+    logo: str | None
+
+
+class Logo(BaseModel):
+    logo: str
 
 
 class TemplateInfo(BaseModel):
@@ -215,7 +231,6 @@ class TemplateInfo(BaseModel):
     samples: dict[str, list[dict[str, Any]]]
 
 
-MODEL_ENTITIES = TypeAdapter(list[Entity])
 router = APIRouter(prefix="/console/api", include_in_schema=False)
 
 
@@ -276,7 +291,10 @@ def next_version(installed: str | None) -> str:
 
 
 def package_of(
-    manifest: dict[str, Any], version: str, files: dict[str, bytes] | None = None
+    manifest: dict[str, Any],
+    version: str,
+    files: dict[str, bytes] | None = None,
+    logo: bytes | None = None,
 ) -> bytes:
     data = DATA_FOLDER if files else None
     named = cleaned(manifest) | {"version": version, "$schema": SCHEMA_URL, "data": data}
@@ -287,6 +305,8 @@ def package_of(
         archive.writestr(MANIFEST, json.dumps(content, ensure_ascii=False, indent=2) + "\n")
         for name, rows in (files or {}).items():
             archive.writestr(f"{DATA_FOLDER}{name}.json", rows)
+        if logo is not None:
+            archive.writestr(checked.logo, logo)
     return output.getvalue()
 
 
@@ -339,16 +359,30 @@ async def app_manifest(connection: Connection, app: str) -> dict[str, Any]:
     return manifest
 
 
+async def keep_logo_file(connection: Connection, draft_id: int, logo: bytes | None) -> None:
+    if logo is not None and (name := logos.name_of(logo)):
+        await connection.execute(KEEP_FILE, draft_id, LOGO_FILE.format(name), logo)
+
+
 async def add(
-    connection: Connection, manifest: dict[str, Any], admin: Caller, template: str | None = None
+    connection: Connection,
+    manifest: dict[str, Any],
+    admin: Caller,
+    template: str | None = None,
+    logo: bytes | None = None,
 ) -> DraftRef:
-    content = json.dumps(manifest)
+    content = json.dumps(logos.with_logo(manifest, logo))
     values = (manifest["name"], content, admin.claims["sub"], name_of(admin.claims), template)
-    return DraftRef(id=await connection.fetchval(ADD, *values))
+    draft_id = await connection.fetchval(ADD, *values)
+    await keep_logo_file(connection, draft_id, logo)
+    return DraftRef(id=draft_id)
 
 
-async def edit(connection: Connection, wanted: NewDraft, app: str, admin: Caller) -> DraftRef:
+async def edit(
+    connection: Connection, wanted: NewDraft, app: str, admin: Caller, folder: Folder
+) -> DraftRef:
     manifest = await app_manifest(connection, app)
+    logo = logos.installed_logo(folder, app, manifest.get(logos.KEY))
     if wanted.version is not None:
         old = await connection.fetchval(VERSION, wanted.version, app)
         if old is None:
@@ -356,15 +390,18 @@ async def edit(connection: Connection, wanted: NewDraft, app: str, admin: Caller
         manifest = json.loads(old)
         if not declarative(manifest):
             raise HTTPException(409, HAS_CODE)
+        logo = logo if logos.KEY in manifest else None
     found = await connection.fetchval(OF_APP, app)
     if found is None:
-        return await add(connection, manifest, admin)
+        return await add(connection, manifest, admin, logo=logo)
     if wanted.version is None:
         return DraftRef(id=found)
     if not wanted.replace:
         raise HTTPException(409, HAS_DRAFT)
-    values = (json.dumps(manifest), admin.claims["sub"], name_of(admin.claims))
+    content = json.dumps(logos.with_logo(manifest, logo))
+    values = (content, admin.claims["sub"], name_of(admin.claims))
     await connection.execute(REPLACE, found, *values)
+    await keep_logo_file(connection, found, logo)
     return DraftRef(id=found)
 
 
@@ -390,13 +427,15 @@ async def list_drafts(request: Request, admin: Admin) -> list[DraftInfo]:
 
 @router.post("/drafts", status_code=201)
 async def add_draft(wanted: NewDraft, request: Request, admin: Admin) -> DraftRef:
+    folder = request.app.state.apps_folder
     async with request.app.state.database.service_session(admin) as connection:
         if wanted.app is not None and wanted.title is None:
-            return await edit(connection, wanted, wanted.app, admin)
-        source = None
+            return await edit(connection, wanted, wanted.app, admin, folder)
+        source = logo = None
         title = wanted.title
         if wanted.app is not None:
             source = await app_manifest(connection, wanted.app)
+            logo = logos.installed_logo(folder, wanted.app, source.get(logos.KEY))
         elif wanted.template is not None:
             template = TEMPLATES.get(wanted.template)
             if template is None:
@@ -407,7 +446,7 @@ async def add_draft(wanted: NewDraft, request: Request, admin: Admin) -> DraftRe
         name = app_name(title, await taken_names(connection))
         manifest = blank(name, title) if source is None else renamed(source, name)
         fresh = manifest | {"title": title, "version": FIRST_VERSION}
-        return await add(connection, fresh, admin, wanted.template)
+        return await add(connection, fresh, admin, wanted.template, logo)
 
 
 @router.get("/drafts/{draft_id}")
@@ -436,12 +475,15 @@ async def get_model(draft_id: int, request: Request, admin: Admin) -> DraftModel
     manifest = json.loads(row["manifest"])
     if problems_of(manifest):
         raise HTTPException(409, NOT_VALID)
-    entities = MODEL_ENTITIES.validate_python(cleaned(manifest)["entities"])
+    checked = Manifest.model_validate(cleaned(manifest))
     return DraftModel(
-        name=manifest["name"],
-        title=manifest["title"],
+        name=checked.name,
+        title=checked.title,
         roles=manifest["roles"],
-        entities=described(entities, preview=True),
+        entities=described(checked.entities, preview=True),
+        color=checked.color,
+        logo=checked.logo,
+        **described_pages(checked.home, checked.menu),
     )
 
 
@@ -525,6 +567,29 @@ async def get_file(
     return Response(unpacked(content), media_type="application/json")
 
 
+@router.put("/drafts/{draft_id}/logo")
+async def keep_logo(draft_id: int, request: Request, admin: Admin) -> Logo:
+    content = await content_of(request, LOGO_TOO_LARGE)
+    if len(content) > LOGO_SIZE:
+        raise HTTPException(413, LOGO_TOO_LARGE)
+    name = logos.name_of(content)
+    if name is None:
+        raise HTTPException(422, NOT_LOGO)
+    async with request.app.state.database.service_session(admin) as connection:
+        await draft_of(connection, draft_id)
+        await keep_logo_file(connection, draft_id, content)
+    return Logo(logo=name)
+
+
+@router.get("/drafts/{draft_id}/logo/{name}")
+async def get_logo(draft_id: int, name: LogoName, request: Request, admin: Admin) -> Response:
+    async with request.app.state.database.service_session(admin) as connection:
+        content = await connection.fetchval(FILE, draft_id, LOGO_FILE.format(name))
+    if content is None:
+        raise HTTPException(404, NO_LOGO)
+    return Response(content, media_type=ui.type_of(name), headers=ui.STRICT)
+
+
 async def starting_files(
     connection: Connection, draft_id: int, manifest: dict[str, Any]
 ) -> dict[str, bytes]:
@@ -548,7 +613,12 @@ async def packed(connection: Connection, draft_id: int) -> tuple[str, str, bytes
         raise HTTPException(409, NOT_READY)
     version = next_version(installed["version"] if installed else None)
     files = await starting_files(connection, draft_id, manifest)
-    return row["app"], version, package_of(manifest, version, files)
+    logo = None
+    if logos.KEY in manifest:
+        logo = await connection.fetchval(FILE, draft_id, LOGO_FILE.format(manifest[logos.KEY]))
+        if logo is None:
+            raise HTTPException(409, NO_LOGO)
+    return row["app"], version, package_of(manifest, version, files, logo)
 
 
 @router.post("/drafts/{draft_id}/package", status_code=201)
@@ -581,7 +651,9 @@ async def export_app(name: str, request: Request, admin: Admin) -> Response:
     async with request.app.state.database.service_session(admin) as connection:
         manifest = await app_manifest(connection, checked_app(name))
     version = manifest["version"]
-    return package_reply(name, version, package_of(manifest, version))
+    logo = logos.installed_logo(request.app.state.apps_folder, name, manifest.get(logos.KEY))
+    content = package_of(logos.with_logo(manifest, logo), version, logo=logo)
+    return package_reply(name, version, content)
 
 
 @router.get("/apps/{name}/versions")

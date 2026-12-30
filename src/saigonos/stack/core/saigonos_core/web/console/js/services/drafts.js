@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { api, download } from "../../../shared/js/services/api.js";
+import { api, blobAt, download } from "../../../shared/js/services/api.js";
 import { BASE } from "../../../shared/js/utils/site.js";
 import { Editor } from "../model/editor.js";
 
@@ -16,6 +16,9 @@ export const packDraft = async (id) => (await api(`drafts/${id}/package`, { meth
 
 export const exportApp = (app) => download(`${BASE}api/apps/${app}/package`);
 export const exportDraft = (id) => download(`${BASE}api/drafts/${id}/package`);
+
+export const logoOf = (id, name, signal) => blobAt(`${BASE}api/drafts/${id}/logo/${name}`, { signal });
+export const keepLogo = async (id, content) => (await api(`drafts/${id}/logo`, { method: "PUT", content })).logo;
 
 const save = (id, change) => api(`drafts/${id}`, { method: "PUT", json: change });
 

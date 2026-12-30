@@ -16,7 +16,7 @@ from saigonos_core.app_templates import TEMPLATES
 from saigonos_core.console import ADMIN_ONLY
 from saigonos_core.drafts import SCHEMA_URL, next_version, problems_of
 from saigonos_core.main import create_app
-from saigonos_core.manifest import MANIFEST, Manifest
+from saigonos_core.manifest import LOGO_SIZE, MANIFEST, Manifest
 
 NOW = datetime(2026, 12, 30, 9, 0, tzinfo=UTC)
 OLD = {
@@ -38,6 +38,8 @@ STORED = [
     {"entity": OLD["entities"][0], "hidden_fields": [HIDDEN]},
     {"entity": OLD["entities"][0] | {"name": "cu", "title": "Bảng cũ"}, "hidden": True},
 ]
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 40
+SVG = b'<?xml version="1.0"?>\n<!-- logo -->\n<svg xmlns="http://www.w3.org/2000/svg"/>'
 CODED = {"name": "viet-tay", "title": "Viết tay", "version": "0.3.0", "ui": "ui"}
 CALLS = [
     ("GET", "templates"),
@@ -52,6 +54,8 @@ CALLS = [
     ("GET", "drafts/1/package"),
     ("PUT", "drafts/1/files/sheet/abc"),
     ("GET", "drafts/1/files/sheet/abc"),
+    ("PUT", "drafts/1/logo"),
+    ("GET", "drafts/1/logo/logo-0123456789ab.png"),
     ("GET", "apps/don-tu/package"),
     ("GET", "apps/don-tu/versions"),
 ]
@@ -538,3 +542,86 @@ def test_sheet_is_kept_with_draft_and_read_back(call, monkeypatch):
     assert refused(call("PUT", f"{path}/abc", content=large)) == (413, drafts.FILE_TOO_LARGE)
     monkeypatch.setattr(console, "PART_SIZE", 10)
     assert refused(call("PUT", f"{path}/abc", content=large)) == (413, drafts.FILE_TOO_LARGE)
+
+
+def logo_app(database, client, folder, logo="anh/logo.svg"):
+    client.app.state.apps_folder = folder
+    file = folder / "don-tu" / logo
+    file.parent.mkdir(parents=True)
+    file.write_bytes(SVG)
+    database.apps["don-tu"]["manifest"] = json.dumps(OLD | {"logo": logo, "color": "teal"})
+
+
+def content_of_package(reply):
+    with zipfile.ZipFile(io.BytesIO(reply.content)) as archive:
+        found = {name: archive.read(name) for name in archive.namelist()}
+    return Manifest.model_validate_json(found.pop(MANIFEST)), found
+
+
+def test_logo_is_kept_with_draft_and_goes_into_its_package(call):
+    draft = new(call, template="thiet-bi")
+    path = f"drafts/{draft['id']}"
+
+    name = call("PUT", f"{path}/logo", content=PNG).json()["logo"]
+    shown = call("GET", f"{path}/logo/{name}")
+    manifest = draft["manifest"] | {"logo": name, "color": "blue"}
+    call("PUT", path, json={"revision": 1, "manifest": manifest})
+    model = call("GET", f"{path}/model").json()
+    packed, files = content_of_package(call("GET", f"{path}/package"))
+
+    assert name.startswith("logo-") and name.endswith(".png")
+    assert (shown.content, shown.headers["Content-Type"]) == (PNG, "image/png")
+    assert (model["logo"], model["color"]) == (name, "blue")
+    assert (packed.logo, files) == (name, {name: PNG})
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        (b"GIF89a", (422, drafts.NOT_LOGO)),
+        (b"<html><svg></svg></html>", (422, drafts.NOT_LOGO)),
+        (b"<!-- -->" * 2000, (422, drafts.NOT_LOGO)),
+        (b"", (422, drafts.NOT_LOGO)),
+        (PNG + b"\0" * LOGO_SIZE, (413, drafts.LOGO_TOO_LARGE)),
+    ],
+    ids=["gif", "html", "chu-thich", "rong", "qua-lon"],
+)
+def test_logo_that_is_not_a_small_image_is_refused(call, content, expected):
+    draft = new(call, title="Nghỉ phép")
+
+    assert refused(call("PUT", f"drafts/{draft['id']}/logo", content=content)) == expected
+
+
+def test_draft_whose_logo_is_missing_is_not_packed(call):
+    draft = new(call, template="thiet-bi")
+    path = f"drafts/{draft['id']}"
+    manifest = draft["manifest"] | {"logo": "logo-0123456789ab.png"}
+
+    call("PUT", path, json={"revision": 1, "manifest": manifest})
+
+    assert refused(call("GET", f"{path}/package")) == (409, drafts.NO_LOGO)
+    assert refused(call("GET", f"{path}/logo/logo-0123456789ab.png")) == (404, drafts.NO_LOGO)
+
+
+def test_draft_copy_and_package_take_logo_of_installed_app(call, client, database, tmp_path):
+    logo_app(database, client, tmp_path)
+
+    edited, copied = new(call, app="don-tu"), new(call, app="don-tu", title="Bản sao")
+    installed, files = content_of_package(call("GET", "apps/don-tu/package"))
+
+    for draft in (edited, copied):
+        name = draft["manifest"]["logo"]
+        assert name.startswith("logo-") and name.endswith(".svg")
+        assert call("GET", f"drafts/{draft['id']}/logo/{name}").content == SVG
+    assert files == {installed.logo: SVG}
+
+
+def test_app_whose_logo_is_gone_is_still_edited_and_packed(call, client, database, tmp_path):
+    logo_app(database, client, tmp_path)
+    (tmp_path / "don-tu/anh/logo.svg").unlink()
+
+    draft = new(call, app="don-tu")
+    installed, files = content_of_package(call("GET", "apps/don-tu/package"))
+
+    assert "logo" not in draft["manifest"]
+    assert (installed.logo, files) == (None, {})

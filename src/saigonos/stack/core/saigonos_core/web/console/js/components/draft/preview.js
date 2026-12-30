@@ -5,7 +5,7 @@ import { button } from "../../../../shared/js/components/link.js";
 import { notice } from "../../../../shared/js/components/notice.js";
 import { panel } from "../../../../shared/js/components/panel.js";
 import { BASE } from "../../../../shared/js/utils/site.js";
-import { listTemplates, modelOf } from "../../services/drafts.js";
+import { listTemplates, logoOf, modelOf } from "../../services/drafts.js";
 import { rowsFromSheets } from "../../services/sheets.js";
 import { problemList } from "./problems.js";
 
@@ -30,6 +30,7 @@ export function previewView({ editor, signal, open }) {
     const template = editor.template && (await listTemplates(signal)).find((item) => item.name === editor.template);
     const sheets = await rowsFromSheets(editor, signal, SHOWN);
     const samples = { ...template?.samples, ...Object.fromEntries(sheets.map(({ name, rows }) => [name, rows])) };
+    const logo = model.logo && (await logoOf(editor.id, model.logo, signal));
     let role = model.roles[0];
     let person = null;
     const people = h("select", { id: PERSON, class: "input", "aria-label": "Người xem", onchange: ({ target }) => reload(target.value) });
@@ -40,7 +41,7 @@ export function previewView({ editor, signal, open }) {
         return;
       }
       if (data.ready) {
-        frame.contentWindow.postMessage({ model, role, person, tables: editor.tables, samples }, location.origin);
+        frame.contentWindow.postMessage({ model, role, person, tables: editor.tables, samples, logo }, location.origin);
       } else if (data.people) {
         people.replaceChildren(...data.people.map((item) => h("option", { value: item.id, selected: item.id === data.person }, `${item.name}, ${item.unit}`)));
       } else if (data.tables) {

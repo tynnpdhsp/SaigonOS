@@ -16,9 +16,13 @@ const NO_RIGHTS = "Vai trò này chưa được cấp quyền trên bảng nào 
 
 const tell = (message) => parent.postMessage(message, location.origin);
 
-function start({ model: data, role, person, tables, samples }) {
+function start({ model: data, role, person, tables, samples, logo }) {
   drawFrame();
+  document.documentElement.dataset.color = data.color;
   document.getElementById("brand-name").textContent = data.title;
+  if (logo) {
+    document.getElementById("brand-logo").src = URL.createObjectURL(logo);
+  }
   const cast = castOf(data.roles.map((item) => item.name));
   const peers = cast.filter((item) => item.roles.includes(role.name));
   const me = peers.find((item) => item.id === person) ?? peers[0];

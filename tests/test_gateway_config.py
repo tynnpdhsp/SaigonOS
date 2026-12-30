@@ -95,6 +95,7 @@ def test_coraza_runs_in_rewrite_phase_right_after_plugin_that_hands_it_the_body(
         "/console/",
         "/console/api/jobs",
         "/console/api/packages/0b9c/parts/0/khac",
+        "/console/api/drafts/7/logo/logo-1.png",
         "/portal/",
     ],
 )
@@ -108,6 +109,8 @@ def test_waf_checks_paths_of_core(uri):
     [
         "/core/files/0b9c/content",
         "/console/api/packages/0b9c/parts/12",
+        "/console/api/drafts/7/files/sheet/abc",
+        "/console/api/drafts/7/logo",
         "/auth/realms/saigonos",
         "/auth/admin/saigonos/console/",
         "/operaton/app/cockpit/",
