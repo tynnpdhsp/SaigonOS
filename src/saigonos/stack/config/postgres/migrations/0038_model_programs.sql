@@ -16,7 +16,7 @@ CREATE TABLE core.app_counters (
 ALTER TABLE core.app_counters ENABLE ROW LEVEL SECURITY;
 CREATE POLICY own_counters ON core.app_counters
     USING (schema_name = current_user) WITH CHECK (schema_name = current_user);
-GRANT SELECT, INSERT, UPDATE ON core.app_counters TO PUBLIC;
+GRANT SELECT, INSERT, UPDATE ON core.app_counters TO authenticated;
 
 CREATE FUNCTION core.next_code(counter text, pattern text, at timestamptz) RETURNS text
 LANGUAGE plpgsql
