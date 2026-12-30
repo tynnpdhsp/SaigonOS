@@ -5,8 +5,9 @@ import { notice } from "../../../shared/js/components/notice.js";
 import { panel } from "../../../shared/js/components/panel.js";
 import { linesForm } from "../components/lines.js";
 import { rowForm } from "../components/rowform.js";
-import { createRow, linesOf, rowOf, updateRow } from "../services/rows.js";
+import { act, createRow, linesOf, rowOf, updateRow } from "../services/rows.js";
 import { explained } from "../utils/errors.js";
+import { STATE } from "../utils/flow.js";
 import { same, takenFrom } from "../utils/figures.js";
 import { layoutOf } from "../utils/layout.js";
 import { inner, isComputed } from "../utils/model.js";
@@ -34,7 +35,9 @@ function formPage({ model, entity, go }, { row = null, lines = [], starts = {}, 
     .filter(({ fields }) => fields.length > 0)
     .map((group) => ({ fields: group.fields, node: panel(group.title, h("div", { class: "fields" }, group.fields.map((field) => form.nodeOf(field)))) }));
   const problem = h("div");
-  const save = h("button", { type: "submit", class: "button" }, "Lưu");
+  const sending = entity.flow?.sending(row?.[STATE] ?? entity.flow.first.name) ?? null;
+  const save = h("button", { type: "submit", class: sending ? "button button-secondary" : "button" }, "Lưu");
+  const send = sending ? h("button", { type: "submit", class: "button", value: "gui" }, `Lưu và ${inner(sending.title)}`) : null;
   const needed = [entity, ...entity.lines].some((item) => item.fields.some((field) => field.required));
   const node = h(
     "form",
@@ -43,7 +46,7 @@ function formPage({ model, entity, go }, { row = null, lines = [], starts = {}, 
     panels.map((item) => item.node),
     tables.map((item) => item.node),
     needed ? h("p", { class: "field-note form-note" }, "Ô có dấu * phải có giá trị.") : null,
-    h("div", { class: "actions" }, save, entity.can("read") ? button("Hủy", () => go(back[0]), { kind: "secondary" }) : null),
+    h("div", { class: "actions" }, send, save, entity.can("read") ? button("Hủy", () => go(back[0]), { kind: "secondary" }) : null),
   );
 
   function refresh() {
@@ -59,7 +62,7 @@ function formPage({ model, entity, go }, { row = null, lines = [], starts = {}, 
     return found && !found.node.hidden ? found : null;
   }
 
-  async function submit() {
+  async function submit(then) {
     const main = form.read();
     const rest = tables.map((table) => [table.part.name, table.read()]);
     const wrong = main.wrong ?? rest.map(([, found]) => found.wrong).find(Boolean);
@@ -69,9 +72,9 @@ function formPage({ model, entity, go }, { row = null, lines = [], starts = {}, 
       return;
     }
     problem.replaceChildren();
-    save.disabled = true;
+    [save, send].forEach((button) => button && (button.disabled = true));
     try {
-      await store(main.values, Object.fromEntries(rest.map(([name, { values }]) => [name, values])));
+      await store(main.values, Object.fromEntries(rest.map(([name, { values }]) => [name, values])), then);
     } catch (error) {
       const { field, text } = explained(error, model, entity);
       const found = place(field);
@@ -83,13 +86,13 @@ function formPage({ model, entity, go }, { row = null, lines = [], starts = {}, 
         problem.scrollIntoView({ block: "center" });
       }
     } finally {
-      save.disabled = false;
+      [save, send].forEach((button) => button && (button.disabled = false));
     }
   }
 
   node.addEventListener("submit", (event) => {
     event.preventDefault();
-    submit();
+    submit(event.submitter === send ? sending : null);
   });
   refresh();
   return { title, back: entity.can("read") ? back : null, content: [node] };
@@ -105,6 +108,19 @@ async function startOf(model, field, query, signal) {
   return [field.name, { id: row.id, name: target.fullNameOf(row), row }];
 }
 
+async function finish({ model, entity, go }, id, message, then) {
+  if (!then || id === null) {
+    go(id === null ? entity.path("them") : entity.path(id), message);
+    return;
+  }
+  try {
+    await act(entity, await rowOf(model, entity, id), then.name);
+    go(entity.path(id), `${message.slice(0, -1)} và ${inner(then.title)}.`);
+  } catch (error) {
+    go(entity.path(id), `Đã lưu nhưng chưa ${inner(then.title)} được. ${explained(error, model, entity).text}`, "warning");
+  }
+}
+
 export async function newPage(context) {
   const { model, entity, query, signal, go } = context;
   if (!entity.can("create")) {
@@ -113,9 +129,8 @@ export async function newPage(context) {
   const starts = Object.fromEntries(await Promise.all(entity.fields.map((field) => startOf(model, field, query, signal))));
   const name = inner(entity.title);
 
-  async function store(values, lines) {
-    const id = await createRow(entity, values, lines);
-    go(id === null ? entity.path("them") : entity.path(id), `Đã thêm ${name}.`);
+  async function store(values, lines, then) {
+    await finish(context, await createRow(entity, values, lines), `Đã thêm ${name}.`, then);
   }
   return formPage(context, { starts, title: `Thêm ${name}`, back: [entity.path(), entity.title], store });
 }
@@ -127,13 +142,13 @@ export async function editPage(context) {
     throw new Error(NOT_ALLOWED);
   }
 
-  async function store(values, found) {
+  async function store(values, found, then) {
     const changed = Object.entries(values).filter(([name, value]) => !same(entity.field(name), value, row[name]));
     const whole = entity.parts.length > 0;
     if (whole || changed.length > 0) {
       await updateRow(entity, row, whole ? values : Object.fromEntries(changed), found);
     }
-    go(entity.path(id), whole || changed.length > 0 ? "Đã lưu thay đổi." : null);
+    await finish(context, id, whole || changed.length > 0 || then ? "Đã lưu thay đổi." : null, then);
   }
   return formPage(context, { row, lines, title: `Sửa ${entity.mention(row)}`, back: [entity.path(id), entity.nameOf(row)], store });
 }

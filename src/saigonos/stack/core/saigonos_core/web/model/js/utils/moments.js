@@ -18,7 +18,10 @@ export function defaultOf(field, person) {
     return today();
   }
   if (field.type === "person") {
-    return field.default === "me" ? person.id : null;
+    if (field.default !== "me") {
+      return null;
+    }
+    return field.many ? [person.id] : person.id;
   }
   return field.type === "datetime" && field.default === "now" ? new Date().toISOString() : (field.default ?? null);
 }

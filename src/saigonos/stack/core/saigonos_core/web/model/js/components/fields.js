@@ -6,7 +6,7 @@ import { formatProblem, FORMATS, tooManyDecimals } from "../../../shared/js/util
 import { decimalsOf, measured, numberIn, numberText } from "../../../shared/js/utils/numbers.js";
 import { shown, valueText } from "../utils/values.js";
 import { fileBox } from "./files.js";
-import { peopleOf, picker, rowsOf } from "./picker.js";
+import { manyPicker, peopleOf, picker, rowsOf } from "./picker.js";
 
 const NEEDED = "Hãy nhập giá trị.";
 const NOT_CHOSEN = "Hãy chọn một giá trị.";
@@ -182,7 +182,7 @@ function boxOf(entity, field, id, value, linked) {
     case "reference":
       return picker(rowsOf(entity.model.entity(field.entity), entity.columnsFor(field)), id, linked);
     case "person":
-      return picker(peopleOf(entity, field), id, linked);
+      return (field.many ? manyPicker : picker)(peopleOf(entity, field), id, linked);
     case "file":
       return attached(field, id, value);
     default:

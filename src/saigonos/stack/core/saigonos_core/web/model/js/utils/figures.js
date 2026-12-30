@@ -9,6 +9,7 @@ const COMPARABLE = {
   file: (value) => JSON.stringify(value.map(({ id }) => id)),
   time: (value) => value.slice(0, 5),
   list: (value) => JSON.stringify([...value].sort()),
+  people: (value) => JSON.stringify([...value].sort()),
 };
 
 const linkOf = (path) => path.split(".")[0];

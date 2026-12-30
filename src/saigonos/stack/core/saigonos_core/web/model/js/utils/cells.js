@@ -49,7 +49,7 @@ function cellOf(model, field) {
 }
 
 export function sheetColumns(model, entity) {
-  const own = entity.fields.map((field) => ({
+  const own = [entity.flow?.field, ...entity.fields].filter(Boolean).map((field) => ({
     title: field.unit ? `${field.title} (${field.unit})` : field.title,
     kind: field.plain ? "plain" : TYPED.has(kindOf(field)) ? kindOf(field) : "text",
     width: WIDTHS[kindOf(field)] ?? (field.type === "long_text" ? 48 : 28),

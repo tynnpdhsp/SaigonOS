@@ -2,8 +2,10 @@
 import { allHold } from "./conditions.js";
 import { changedIn, figures, same, shownPart, takenFrom } from "./figures.js";
 import { ordered } from "./formulas.js";
-import { kindOf, nameOf } from "./model.js";
+import { STATE } from "./flow.js";
+import { isMany, kindOf, nameOf } from "./model.js";
 import { dayOf, defaultOf } from "./moments.js";
+import { dueOf, turns } from "./turns.js";
 
 const PASSES = 20;
 const STOPS = { check: [400, "23514"], unique: [409, "23505"], no_overlap: [400, "23P01"] };
@@ -132,12 +134,13 @@ export function ledger(model, tables, refuse, crowd = []) {
 
   function choose(entity, before, row) {
     for (const field of entity.fields.filter((item) => item.type === "person" && changedIn(entity, [item.name], before, row))) {
-      const id = row[field.name] ?? null;
-      const found = crowd.find((person) => person.id === id);
-      if (id !== null && !found) {
+      const ids = [row[field.name] ?? []].flat();
+      const names = ids.map((id) => crowd.find((person) => person.id === id)?.full_name);
+      if (names.includes(undefined)) {
         refuse(409, "23503", `${GONE} "${entity.name}" violates foreign key constraint "${entity.name}_${field.name}_ref"`);
       }
-      row[nameOf(field)] = found?.full_name ?? null;
+      row[field.name] = ids.length === 0 ? null : isMany(field) ? ids : ids[0];
+      row[nameOf(field)] = names.join(", ") || null;
     }
   }
 
@@ -149,8 +152,10 @@ export function ledger(model, tables, refuse, crowd = []) {
     }
   }
 
-  function put(entity, before, row) {
-    guard(entity, before, row);
+  function put(entity, before, row, acting = false) {
+    if (!acting) {
+      guard(entity, before, row);
+    }
     choose(entity, before, row);
     const { hidden, values } = shownPart(entity, row, linkedOf(entity, row));
     for (const field of entity.fields.filter(({ name }) => hidden.has(name))) {
@@ -160,13 +165,17 @@ export function ledger(model, tables, refuse, crowd = []) {
     if (missing) {
       refuse(400, "23502", `null value in column "${missing.name}" of relation "${entity.name}"`);
     }
+    if (entity.flow) {
+      row.due_at = before?.state_at === row.state_at && !changedIn(entity, [entity.flow.state(row[STATE]).deadline?.field].filter(Boolean), before, row) ? before.due_at : dueOf(entity, row);
+      number(entity, row);
+    }
     compute(entity, before, row);
     check(entity, row);
   }
 
   function number(entity, row) {
-    const day = dayOf(row.created_at);
-    for (const field of entity.fields.filter((item) => item.type === "code" && !row[item.name])) {
+    for (const field of entity.fields.filter((item) => item.type === "code" && !row[item.name] && (!item.at || item.at === row[STATE]))) {
+      const day = dayOf(field.at ? row.state_at : row.created_at);
       const used = new Set(rowsOf(entity).map((other) => other[field.name]));
       let next = 1;
       while (used.has(codeOf(field.pattern, next, day))) {
@@ -181,10 +190,27 @@ export function ledger(model, tables, refuse, crowd = []) {
     return { ...values, ...Object.fromEntries(missing.map((field) => [field.name, defaultOf(field, entity.person)])) };
   }
 
+  function change(entity, id, values, acting = false) {
+    const row = rowsOf(entity).find((item) => item.id === id);
+    const before = { ...row };
+    Object.assign(row, values, { updated_at: new Date().toISOString() });
+    put(entity, before, row, acting);
+    return row;
+  }
+
+  const flow = turns({ model, tables, refuse, crowd, readerOf, change: (entity, id, values) => change(entity, id, values, true) });
+
   return {
+    flow,
+
     fill() {
       for (const entity of model.entities) {
         for (const row of rowsOf(entity)) {
+          if (entity.flow) {
+            row[STATE] ??= entity.flow.first.name;
+            row.state_at ??= row.updated_at;
+            row.due_at = dueOf(entity, row);
+          }
           number(entity, row);
           Object.assign(row, shownPart(entity, row, linkedOf(entity, row)).values);
           choose(entity, null, row);
@@ -201,19 +227,18 @@ export function ledger(model, tables, refuse, crowd = []) {
       const { person } = entity;
       const blank = Object.fromEntries(entity.fields.map((field) => [field.name, field.type === "rollup" && ["count", "sum"].includes(field.rollup.take) ? 0 : null]));
       const id = Math.max(0, ...rowsOf(entity).map((item) => item.id)) + 1;
-      const row = { id, owner: person.id, owner_name: person.name, owner_unit: person.unit, created_at: now, updated_at: now, ...blank, ...started(entity, values) };
+      const start = entity.flow ? { [STATE]: entity.flow.first.name, state_at: now } : {};
+      const row = { id, owner: person.id, owner_name: person.name, owner_unit: person.unit, created_at: now, updated_at: now, ...start, ...blank, ...started(entity, values) };
       number(entity, row);
       put(entity, null, row);
       rowsOf(entity).push(row);
+      if (entity.flow) {
+        flow.entered(entity, row);
+      }
       return row;
     },
 
-    change(entity, id, values) {
-      const row = rowsOf(entity).find((item) => item.id === id);
-      const before = { ...row };
-      Object.assign(row, values, { updated_at: new Date().toISOString() });
-      put(entity, before, row);
-    },
+    change,
 
     save(work) {
       const kept = structuredClone(tables);

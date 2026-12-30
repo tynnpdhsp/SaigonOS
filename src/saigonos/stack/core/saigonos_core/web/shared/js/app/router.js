@@ -24,9 +24,9 @@ function head({ title, text, tools, back }) {
   );
 }
 
-export function go(path, message = null) {
+export function go(path, message = null, kind = "success") {
   history.pushState(null, "", `${BASE}${path}`);
-  said = message;
+  said = message && { message, kind };
   show();
 }
 
@@ -34,7 +34,7 @@ async function show() {
   leaving.abort();
   leaving = new AbortController();
   const { signal } = leaving;
-  const message = said;
+  const last = said;
   said = null;
   const route = site.find(location.pathname.slice(BASE.length) || site.home);
   site.menu(route?.menu);
@@ -48,7 +48,7 @@ async function show() {
     const page = await route.page({ params: route.params, query, signal, go });
     if (!signal.aborted) {
       document.title = `${page.title} - ${site.name}`;
-      main.replaceChildren(head(page), ...[message && notice("success", message), ...page.content].filter(Boolean));
+      main.replaceChildren(head(page), ...[last && notice(last.kind, last.message), ...page.content].filter(Boolean));
     }
   } catch (error) {
     if (!signal.aborted) {

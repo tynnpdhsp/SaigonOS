@@ -33,5 +33,13 @@ def app_of(folder):
     return {"title": manifest.title, "entities": described(manifest.entities)}
 
 
-apps = {name: app_of(folder) for name, folder in APPS.items()}
+def flow_app():
+    flows = json.loads((ROOT / "tests" / "flows.json").read_text(encoding="utf-8"))
+    roles = [{"name": name, "description": text} for name, text in flows["roles"].items()]
+    named = {"name": flows["app"], "title": flows["title"], "version": "1.0.0", "roles": roles}
+    manifest = Manifest.model_validate(named | {"entities": flows["entities"]})
+    return {"title": manifest.title, "entities": described(manifest.entities)}
+
+
+apps = {name: app_of(folder) for name, folder in APPS.items()} | {"flow": flow_app()}
 print(json.dumps({"formulas": [formula_of(case) for case in CASES["formulas"]], **apps}))

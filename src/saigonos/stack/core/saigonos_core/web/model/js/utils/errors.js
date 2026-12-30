@@ -17,6 +17,7 @@ const MESSAGES = {
 const NEEDED = "Hãy nhập giá trị.";
 const NOT_ALLOWED = "Tài khoản không có quyền thực hiện việc này.";
 const OWN_WORDS = "Vai trò của bạn";
+const SAID = /^PT4\d\d$/;
 const IN_USE = "Dữ liệu này đang được dùng ở nơi khác nên chưa xóa được.";
 const BROKEN = new Set(["23505", "23514", "23P01"]);
 
@@ -56,6 +57,9 @@ function missing(message, model, entity) {
 
 export function explained(error, model, entity) {
   const { code, message = "" } = error.data ?? {};
+  if (SAID.test(code)) {
+    return { field: null, text: message };
+  }
   if (code === "42501") {
     return { field: null, text: message.startsWith(OWN_WORDS) ? message : NOT_ALLOWED };
   }

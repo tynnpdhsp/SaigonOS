@@ -161,6 +161,30 @@ textarea {
   height: 18px;
 }
 
+.menu-count {
+  min-width: 22px;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 22px;
+  text-align: center;
+}
+
+.collapsed .menu-count {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  min-width: 18px;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 18px;
+}
+
 .collapse {
   display: flex;
   align-items: center;
@@ -248,8 +272,106 @@ textarea {
   display: none;
 }
 
+.bell-wrap,
 .account-wrap {
   position: relative;
+}
+
+.bell-count {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 19px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--danger);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 19px;
+  text-align: center;
+}
+
+.bell-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  width: min(400px, calc(100vw - 24px));
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+}
+
+.bell-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.notices {
+  max-height: min(480px, calc(100vh - 160px));
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.notices li {
+  border-bottom: 1px solid var(--line);
+}
+
+.notices li:last-child {
+  border-bottom: 0;
+}
+
+.notices .empty {
+  padding: 20px 16px;
+}
+
+.notices button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.notices button:hover {
+  background: var(--hover);
+}
+
+.notices strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.notices .unread {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.notices .unread strong {
+  font-weight: 600;
+}
+
+.notices span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: pre-line;
+}
+
+.notices time {
+  font-size: 14px;
 }
 
 .account {
@@ -475,5 +597,15 @@ textarea {
 
   .page-head h1 {
     text-wrap: balance;
+  }
+}
+
+@media (max-width: 640px) {
+  .bell-panel {
+    position: fixed;
+    top: 72px;
+    right: 12px;
+    left: 12px;
+    width: auto;
   }
 }

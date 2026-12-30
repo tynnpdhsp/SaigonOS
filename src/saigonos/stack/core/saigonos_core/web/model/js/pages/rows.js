@@ -87,7 +87,7 @@ export async function rowsPage({ model, entity, query, signal, go }) {
   const { rows, total } = found;
   const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const name = inner(entity.title);
-  const choices = entity.fields.filter((field) => FILTERED.has(field.type)).slice(0, CHOICE_FILTERS);
+  const choices = [entity.flow?.field, ...entity.fields].filter((field) => field && FILTERED.has(field.type)).slice(0, CHOICE_FILTERS);
   const references = asked.filters.filter(([field]) => entity.field(field).entity);
 
   const input = h("input", { type: "search", name: "tim", value: asked.search, placeholder: "Tìm kiếm", "aria-label": `Tìm ${name}` });

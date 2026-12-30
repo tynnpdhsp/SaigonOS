@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { fullName } from "../../../shared/js/utils/format.js";
+import { Flow, STATE } from "./flow.js";
 
 const NAME_LENGTH = 80;
 const CODES = new Set(["text", "integer"]);
@@ -7,7 +8,8 @@ const COMPUTED = new Set(["code", "formula", "rollup"]);
 const KINDS = { long_text: "text", code: "text", choice: "text", integer: "number", reference: "link", multi_choice: "list" };
 const MAKER = { name: "owner", title: "Người tạo", type: "person" };
 
-export const kindOf = (field) => field.result ?? KINDS[field.type] ?? field.type;
+export const isMany = (field) => field.type === "person" && field.many;
+export const kindOf = (field) => field.result ?? (isMany(field) ? "people" : (KINDS[field.type] ?? field.type));
 export const isComputed = (field) => COMPUTED.has(field.type);
 export const alias = (field) => `${field.name}Row`;
 export const nameOf = (field) => `${field.name}_name`;
@@ -30,6 +32,7 @@ class Entity {
     this.rights = data.access.filter((rule) => rule.roles.some((role) => person.roles.has(role)));
     this.code = data.fields.find((field) => field.name !== data.label && (field.type === "code" || (field.unique && CODES.has(field.type))))?.name;
     this.naming = [...new Set(["id", data.label, this.code].filter(Boolean))];
+    this.flow = data.workflow ? new Flow(data.workflow) : null;
   }
 
   get whole() {
@@ -44,12 +47,19 @@ class Entity {
     if (this.whole) {
       return this.whole.can(right === "read" ? "read" : "update", row && (row[WHOLE] ?? {}));
     }
+    if (this.flow && row && (right === "update" || right === "delete") && !this.flow.state(row[STATE])?.editable) {
+      return false;
+    }
+    if (right === "read" && row === null && this.flow?.concerns(this.person)) {
+      return true;
+    }
     return this.rights.some((rule) => rule.allow.includes(right) && (row === null || this.within(rule, row)));
   }
 
   within({ own, unit, person }, row) {
     const { id, unit: mine } = this.person;
-    return (!own || row.owner === id) && (!unit || (Boolean(mine) && row.owner_unit === mine)) && (!person || row[person] === id);
+    const named = person && (isMany(this.field(person)) ? (row[person] ?? []).includes(id) : row[person] === id);
+    return (!own || row.owner === id) && (!unit || (Boolean(mine) && row.owner_unit === mine)) && (!person || named);
   }
 
   edits(field) {
@@ -57,7 +67,7 @@ class Entity {
   }
 
   field(name) {
-    return name === MAKER.name ? MAKER : this.fields.find((field) => field.name === name);
+    return name === MAKER.name ? MAKER : (this.fields.find((field) => field.name === name) ?? (name === STATE && this.flow ? this.flow.field : undefined));
   }
 
   kindAt(path) {
@@ -110,6 +120,20 @@ export class Model {
 
   entity(name) {
     return this.entities.find((entity) => entity.name === name);
+  }
+
+  // Ứng dụng có gửi thông báo cho người dùng
+  get tells() {
+    return this.entities.some((entity) => entity.flow || entity.comments);
+  }
+
+  flows() {
+    return this.entities.filter((entity) => entity.flow && (entity.can("read") || entity.can("create")));
+  }
+
+  // Người chỉ xem được dòng của mình đã thấy trạng thái ở từng dòng nên không cần trang theo dõi
+  watched() {
+    return this.entities.filter((entity) => entity.flow && entity.rights.some((rule) => rule.allow.includes("read") && !rule.own && !rule.person));
   }
 
   links(target) {

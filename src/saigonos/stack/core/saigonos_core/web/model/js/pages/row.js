@@ -5,9 +5,11 @@ import { button, link } from "../../../shared/js/components/link.js";
 import { notice } from "../../../shared/js/components/notice.js";
 import { facts, panel } from "../../../shared/js/components/panel.js";
 import { moment } from "../../../shared/js/utils/format.js";
+import { commentsPanel } from "../components/comments.js";
+import { flowPanel, stepsPanel } from "../components/flow.js";
 import { historyPanel } from "../components/history.js";
 import { columnsOf, lineTable, rowTable } from "../components/rowtable.js";
-import { deleteRow, linesOf, listRows, rowOf } from "../services/rows.js";
+import { deleteRow, linesOf, listRows, rowOf, stepsOf, turnsOf } from "../services/rows.js";
 import { explained } from "../utils/errors.js";
 import { shownPart } from "../utils/figures.js";
 import { layoutOf } from "../utils/layout.js";
@@ -54,9 +56,11 @@ export async function rowPage(context) {
   const { model, entity, id, signal, go } = context;
   const row = await rowOf(model, entity, id, signal);
   const { groups, parts } = layoutOf(entity);
-  const [lines, links] = await Promise.all([
+  const [lines, links, turns, steps] = await Promise.all([
     Promise.all(parts.map(({ part }) => linesOf(model, part, id, signal))),
     Promise.all(model.links(entity).map((item) => related(context, item))),
+    entity.flow ? turnsOf(entity, id, signal) : null,
+    entity.flow ? stepsOf(entity, id, signal) : null,
   ]);
   const { hidden } = shownPart(entity, row, (name) => row[alias(entity.field(name))]);
   const seen = groups.map((group) => ({ ...group, fields: group.fields.filter((field) => !hidden.has(field.name)) })).filter(({ fields }) => fields.length > 0);
@@ -85,9 +89,12 @@ export async function rowPage(context) {
     ],
     content: [
       problem,
+      ...(entity.flow ? [flowPanel(context, row, turns, steps)] : []),
       ...seen.map(({ title, fields }, index) => panel(title, [details(model, fields, row), index === seen.length - 1 ? origin(row) : null])),
       ...parts.map((item, index) => linesPanel(model, item, lines[index], row)),
       ...links,
+      ...(entity.comments ? [commentsPanel(entity, id, signal)] : []),
+      ...(entity.flow ? [stepsPanel(row, steps)] : []),
       historyPanel(model, entity, id, signal),
     ],
   };

@@ -44,7 +44,17 @@ export function drawMenu(group, items, current) {
         },
         icon(item.icon),
         h("span", {}, item.label),
+        h("em", { class: "menu-count", hidden: true }),
       ),
     ),
   );
+}
+
+export function countInMenu(path, count) {
+  const found = [...node("menu").querySelectorAll("a")].find((item) => item.getAttribute("href") === `${BASE}${path}`);
+  const badge = found?.querySelector(".menu-count");
+  if (badge) {
+    badge.textContent = String(count);
+    badge.hidden = count === 0;
+  }
 }
