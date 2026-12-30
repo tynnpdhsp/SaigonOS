@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { dayText } from "../../../shared/js/utils/days.js";
 import { moment } from "../../../shared/js/utils/format.js";
 import { cellText } from "../utils/cells.js";
 import { alias, kindOf, nameOf } from "../utils/model.js";
@@ -6,7 +7,7 @@ import { dayOf, today } from "../utils/moments.js";
 import { isNumeric } from "../utils/values.js";
 import { inWords } from "../utils/words.js";
 
-export const PLACE = /\{([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?)(?::(chu))?\}/g;
+export const PLACE = /\{([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?)(?::(chu|ngay))?\}/g;
 const BLANK = "…………";
 export const ORDER = "STT";
 const STEPS = ["Thời gian", "Người thực hiện", "Việc đã làm", "Ý kiến"];
@@ -21,6 +22,9 @@ function valueAt(model, entity, row, path, spelled) {
   const value = source[field.name] ?? null;
   if (value === null) {
     return BLANK;
+  }
+  if (spelled === "ngay") {
+    return dayText(dayOf(value));
   }
   if (spelled) {
     return inWords(Number(value), field.unit);

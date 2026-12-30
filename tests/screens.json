@@ -64,7 +64,7 @@
           "edit": true
         },
         { "name": "bang", "title": "Bảng theo loại", "kind": "board", "by": { "field": "loai" }, "columns": ["han"] },
-        { "name": "lich", "title": "Lịch hạn", "kind": "calendar", "date": "han", "by": { "field": "loai" } },
+        { "name": "lich", "title": "Lịch hạn", "kind": "calendar", "date": "han", "by": { "field": "loai" }, "label": "nguoi" },
         { "name": "anh", "title": "Ảnh hồ sơ", "kind": "gallery", "image": "anh", "columns": ["loai"] },
         {
           "name": "bao_cao",

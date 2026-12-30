@@ -159,6 +159,37 @@ END
 $$;
 GRANT EXECUTE ON FUNCTION core.my_screens(), core.keep_screen(text, jsonb) TO authenticated;
 
+-- Phần {number:2:year} đếm lại mỗi năm dù mã không ghi năm, như số văn bản của một cơ quan
+CREATE OR REPLACE FUNCTION core.next_code(counter text, pattern text, at timestamptz) RETURNS text
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+    day timestamp := at AT TIME ZONE core.system_timezone();
+    digits integer := substring(pattern FROM '\{number:([1-9])')::integer;
+    number text;
+BEGIN
+    INSERT INTO core.app_counters AS counters (schema_name, counter, period, last)
+    VALUES (
+        current_user,
+        next_code.counter,
+        CASE
+            WHEN strpos(pattern, '{month}') > 0 THEN to_char(day, 'YYYY-MM')
+            WHEN strpos(pattern, '{year}') > 0 OR strpos(pattern, ':year}') > 0 THEN to_char(day, 'YYYY')
+            ELSE ''
+        END,
+        1
+    )
+    ON CONFLICT ON CONSTRAINT app_counters_pkey DO UPDATE SET last = counters.last + 1
+    RETURNING counters.last::text INTO number;
+    number := lpad(number, greatest(digits, length(number)), '0');
+    RETURN replace(
+        replace(regexp_replace(pattern, '\{number:[1-9](:year)?\}', number), '{year}', to_char(day, 'YYYY')),
+        '{month}', to_char(day, 'MM')
+    );
+END
+$$;
+
 -- Người gọi chỉ thấy ứng dụng có giao diện mà họ có vai trò, không cần vai trò đó trong access token
 CREATE FUNCTION core.my_apps() RETURNS TABLE (name text, title text, color text, logo boolean)
 LANGUAGE sql STABLE SECURITY DEFINER

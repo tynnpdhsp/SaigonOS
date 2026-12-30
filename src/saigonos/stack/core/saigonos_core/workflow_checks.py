@@ -92,16 +92,17 @@ def action_flaws(
         if doer.own and action.votes is not None:
             yield Flaw("workflow", (*path, "by", index), OWNER_VOTES)
     seen = set()
-    for index, name in enumerate(action.fields):
-        field = entity.field(name)
-        where = (*path, "fields", index)
-        if field is None:
-            yield Flaw("workflow", where, NO_FIELD.format(name=name))
-        elif field.computed:
-            yield Flaw("workflow", where, COMPUTED.format(title=field.title))
-        elif name in seen:
-            yield Flaw("workflow", where, REPEATED.format(title=field.title))
-        seen.add(name)
+    for part in ("fields", "optional"):
+        for index, name in enumerate(getattr(action, part)):
+            field = entity.field(name)
+            where = (*path, part, index)
+            if field is None:
+                yield Flaw("workflow", where, NO_FIELD.format(name=name))
+            elif field.computed:
+                yield Flaw("workflow", where, COMPUTED.format(title=field.title))
+            elif name in seen:
+                yield Flaw("workflow", where, REPEATED.format(title=field.title))
+            seen.add(name)
     yield from conditions_flaws(model, entity, action.when, (*path, "when"))
 
 

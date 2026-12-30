@@ -95,8 +95,9 @@ FORMATS = {
     "phone": "^[+]?[0-9][0-9 .()-]{5,18}[0-9]$",
     "url": "^https?://[^[:space:]]+$",
 }
-CODE_PART = re.compile(r"\{(?:(year|month)|number:([1-9]))\}")
+CODE_PART = re.compile(r"\{(?:(year|month)|number:([1-9])(:year)?)\}")
 CODE_TEXT = re.compile(r"[A-Za-z0-9./_-]*")
+YEARLY = ":year}"
 CODE_LENGTH = 40
 TYPED = ("text", "long_text", "integer", "number", "boolean", "date", "datetime", "time")
 CHOSEN = ("choice", "multi_choice", "reference", "person", "file")
@@ -447,6 +448,8 @@ def pattern_problem(pattern: str) -> str | None:
         )
     if len(numbers) != 1:
         return "Mẫu mã phải có đúng một phần số thứ tự, ví dụ {number:4}."
+    if YEARLY in pattern and "{year}" in pattern:
+        return "Mẫu mã đã có {year} nên phần số thứ tự không cần thêm :year."
     if "{month}" in pattern and "{year}" not in pattern:
         return "Mẫu mã có {month} thì phải có cả {year}, để mã không trùng giữa các năm."
     return None
@@ -535,7 +538,8 @@ class EntityField(BaseModel):
         description=(
             "Mẫu của kiểu code. Phần {number:4} là số thứ tự có 4 chữ số, {year} là năm và "
             "{month} là tháng tạo dòng. Có năm hoặc tháng thì số thứ tự đếm lại từ 1 ở mỗi năm "
-            "hoặc mỗi tháng. Ví dụ: DN-{year}-{number:4}."
+            "hoặc mỗi tháng. Phần {number:2:year} cũng đếm lại mỗi năm mà không cần ghi năm trong "
+            "mã. Ví dụ: DN-{year}-{number:4}."
         ),
     )
     at: FieldName | None = Field(
@@ -572,6 +576,14 @@ class EntityField(BaseModel):
     @property
     def needed(self) -> bool:
         return self.required and not self.show_when
+
+    @property
+    def yearly(self) -> bool:
+        return self.type == "code" and YEARLY in (self.pattern or "")
+
+    @property
+    def single(self) -> bool:
+        return self.unique or (self.type == "code" and not self.yearly)
 
     @property
     def scale(self) -> int | None:

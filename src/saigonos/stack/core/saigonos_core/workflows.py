@@ -149,6 +149,13 @@ class Action(BaseModel):
         max_length=ACTION_FIELDS,
         description="Các trường phải điền khi bấm. Ví dụ: ly_do_tu_choi.",
     )
+    optional: list[FieldName] = Field(
+        default_factory=list,
+        max_length=ACTION_FIELDS,
+        description=(
+            "Các trường được hỏi thêm khi bấm, để trống cũng được. Ví dụ: nguoi_phoi_hop."
+        ),
+    )
     note: Note = Field(
         "optional",
         description=(
@@ -176,6 +183,10 @@ class Action(BaseModel):
             "secondary."
         ),
     )
+
+    @property
+    def asked(self) -> list[str]:
+        return [*self.fields, *self.optional]
 
     @property
     def shown_style(self) -> str:

@@ -331,11 +331,14 @@ class Programs:
         counter = quote(f"{entity.name}.{field.name}")
         due = "" if field.at is None else f" AND NEW.{STATE} = {quote(field.at)}"
         moment = "NEW.created_at" if field.at is None else "now()"
+        kept = f"{target} := CASE WHEN TG_OP = 'UPDATE' THEN OLD.{quoted(field.name)} END;\n"
+        numbered = (
+            f"    {target} := core.next_code({counter}, {quote(field.pattern or '')}, {moment});\n"
+        )
+        if field.yearly:
+            return f"{kept}IF {target} IS NULL{due} THEN\n{numbered}END IF;\n"
         return (
-            f"{target} := CASE WHEN TG_OP = 'UPDATE' THEN OLD.{quoted(field.name)} END;\n"
-            f"WHILE {target} IS NULL{due} LOOP\n"
-            f"    {target} := core.next_code({counter}, {quote(field.pattern or '')}, "
-            f"{moment});\n"
+            f"{kept}WHILE {target} IS NULL{due} LOOP\n{numbered}"
             f"    IF EXISTS (SELECT FROM {self.table(entity)} AS other "
             f"WHERE other.{quoted(field.name)} = {target}) THEN\n"
             f"        {target} := NULL;\n"

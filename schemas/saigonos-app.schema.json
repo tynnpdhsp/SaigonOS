@@ -151,6 +151,16 @@
           "maxItems": 10,
           "type": "array"
         },
+        "optional": {
+          "description": "Các trường được hỏi thêm khi bấm, để trống cũng được. Ví dụ: nguoi_phoi_hop.",
+          "items": {
+            "maxLength": 26,
+            "pattern": "^[a-z_][a-z0-9_]*$",
+            "type": "string"
+          },
+          "maxItems": 10,
+          "type": "array"
+        },
         "note": {
           "default": "optional",
           "description": "Ý kiến của người bấm, lưu trong quá trình xử lý: none là không hỏi, optional là không bắt buộc, required là bắt buộc.",
@@ -1278,7 +1288,7 @@
             }
           ],
           "default": null,
-          "description": "Mẫu của kiểu code. Phần {number:4} là số thứ tự có 4 chữ số, {year} là năm và {month} là tháng tạo dòng. Có năm hoặc tháng thì số thứ tự đếm lại từ 1 ở mỗi năm hoặc mỗi tháng. Ví dụ: DN-{year}-{number:4}."
+          "description": "Mẫu của kiểu code. Phần {number:4} là số thứ tự có 4 chữ số, {year} là năm và {month} là tháng tạo dòng. Có năm hoặc tháng thì số thứ tự đếm lại từ 1 ở mỗi năm hoặc mỗi tháng. Phần {number:2:year} cũng đếm lại mỗi năm mà không cần ghi năm trong mã. Ví dụ: DN-{year}-{number:4}."
         },
         "at": {
           "anyOf": [
@@ -1923,7 +1933,7 @@
             }
           ],
           "default": null,
-          "description": "Nội dung của title và text. Tên trường trong ngoặc nhọn được thay bằng giá trị của dòng, ví dụ {ly_do} hoặc {phong.ten}. Thêm :chu để viết số bằng chữ, ví dụ {tong_tien:chu}."
+          "description": "Nội dung của title và text. Tên trường trong ngoặc nhọn được thay bằng giá trị của dòng, ví dụ {ly_do} hoặc {phong.ten}. Thêm :chu để viết số bằng chữ, ví dụ {tong_tien:chu}, thêm :ngay để bỏ giờ của trường ngày giờ, ví dụ {created_at:ngay}."
         },
         "sub": {
           "anyOf": [
@@ -2648,6 +2658,20 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với board, calendar và gallery là trường hiện thay cho tên của dòng. Ví dụ: owner."
         },
         "columns": {
           "description": "Các trường hiện kèm tên của mỗi dòng, theo thứ tự. Dùng được cả state, owner, owner_unit, created_at, updated_at và due_at. Mặc định là 5 trường đầu tiên.",

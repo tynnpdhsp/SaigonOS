@@ -142,6 +142,11 @@ FLAWS = {
         "0/workflow/actions/2/fields/0",
         "Trường So do hệ thống tính nên không điền được khi bấm.",
     ),
+    "truong-hoi-hai-lan": (
+        with_part("tu_choi", "actions", optional=["ly_do_tu_choi"]),
+        "0/workflow/actions/2/optional/0",
+        "Trường Ly do tu choi được chọn hai lần.",
+    ),
     "dieu-kien-sai": (
         with_part("duyet", "actions", when=[{"field": "khong_co", "op": "filled"}]),
         "0/workflow/actions/1/when/0",

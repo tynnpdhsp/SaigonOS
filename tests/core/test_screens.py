@@ -75,6 +75,17 @@ def test_every_period_filters_days_and_moments():
 
 
 WRONG_SCREENS = [
+    (
+        {"kind": "board", "by": {"field": "loai"}, "label": "mau"},
+        "label",
+        "Bảng Hồ sơ không có trường mau.",
+    ),
+    ({"label": "so"}, "", "Loại list không dùng được label."),
+    (
+        {"kind": "board", "by": {"field": "loai"}, "label": "anh"},
+        "label",
+        "Trường Ảnh không dùng làm tên của dòng được.",
+    ),
     ({"columns": ["mau"]}, "columns[0]", "Bảng Hồ sơ không có trường mau."),
     ({"columns": ["han", "han"]}, "columns[1]", "Trường Hạn xử lý hồ sơ được chọn hai lần."),
     ({"columns": ["due_at"]}, "columns[0]", "Bảng Hồ sơ không có trường due_at."),
@@ -256,6 +267,11 @@ WRONG_BLOCKS = [
         {"kind": "text", "text": "{ten:chu}"},
         "text",
         "Trường Tên hồ sơ không phải là số nên không viết bằng chữ được.",
+    ),
+    (
+        {"kind": "text", "text": "{ten:ngay}"},
+        "text",
+        "Trường Tên hồ sơ không phải là ngày giờ nên không thêm :ngay được.",
     ),
     ({"kind": "text"}, "", "Loại text cần có text."),
     ({"kind": "title", "text": "A", "bold": True}, "", "Loại title không dùng được bold."),

@@ -161,6 +161,10 @@ def test_options_of_known_types(problems, found):
             "năm.",
         ),
         (
+            field(type="code", pattern="TB-{year}-{number:4:year}"),
+            f"{FIELD}: Mẫu mã đã có {{year}} nên phần số thứ tự không cần thêm :year.",
+        ),
+        (
             field(type="code", pattern="Thiết bị {number:4}"),
             f"{FIELD}: Mẫu mã gồm chữ cái không dấu, chữ số, các dấu . / _ - và các phần "
             "{year}, {month}, {number:4}.",
@@ -202,6 +206,7 @@ def test_options_of_known_types(problems, found):
         "ma-thieu-mau",
         "ma-thieu-so",
         "ma-thieu-nam",
+        "ma-hai-lan-nam",
         "ma-co-dau",
         "ma-bat-buoc",
         "dang-cua-so",

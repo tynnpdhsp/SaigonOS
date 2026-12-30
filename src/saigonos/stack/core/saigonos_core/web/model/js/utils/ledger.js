@@ -17,7 +17,7 @@ const namesIn = (conditions) => conditions.flatMap(({ field, other }) => (other 
 
 function codeOf(pattern, number, day) {
   const [year, month] = day.split("-");
-  return pattern.replace(/\{number:(\d)\}/, (_, digits) => String(number).padStart(Number(digits), "0")).replace("{year}", year).replace("{month}", month);
+  return pattern.replace(/\{number:(\d)(?::year)?\}/, (_, digits) => String(number).padStart(Number(digits), "0")).replace("{year}", year).replace("{month}", month);
 }
 
 export function ledger(model, tables, refuse, crowd = []) {

@@ -33,7 +33,7 @@ SHOWN_ROWS = 5
 PRINTED_LENGTH = 2000
 LINE_LENGTH = 200
 TABLE_LENGTH = 28
-PRINTED = re.compile(r"\{([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?)(?::(chu))?\}")
+PRINTED = re.compile(r"\{([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?)(?::(chu|ngay))?\}")
 PARTS = ("fields", "lines", "links", "comments", "steps", "history")
 COLORS = ("green", "teal", "blue", "brown", "red", "gray")
 ICONS = (
@@ -64,6 +64,7 @@ NEEDS = {
     "report": ("by",),
 }
 OPTIONS = {
+    "label": ("board", "calendar", "gallery"),
     "columns": ("list", "board", "calendar", "gallery"),
     "sort": ("list", "board", "gallery"),
     "by": ("list", "board", "calendar", "report"),
@@ -180,6 +181,12 @@ class View(BaseModel):
             "liệu vẫn theo access."
         ),
     )
+    label: FieldName | None = Field(
+        None,
+        description=(
+            "Với board, calendar và gallery là trường hiện thay cho tên của dòng. Ví dụ: owner."
+        ),
+    )
     columns: list[FieldName] = Field(
         default_factory=list,
         max_length=COLUMNS,
@@ -290,7 +297,7 @@ class PrintBlock(BaseModel):
         description=(
             "Nội dung của title và text. Tên trường trong ngoặc nhọn được thay bằng giá trị của "
             "dòng, ví dụ {ly_do} hoặc {phong.ten}. Thêm :chu để viết số bằng chữ, ví dụ "
-            "{tong_tien:chu}."
+            "{tong_tien:chu}, thêm :ngay để bỏ giờ của trường ngày giờ, ví dụ {created_at:ngay}."
         ),
     )
     sub: Line | None = Field(None, description="Trích yếu dưới tên văn bản.")

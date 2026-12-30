@@ -214,6 +214,7 @@ function forget(entity, name) {
   delete entity.rows_from?.columns[name];
   for (const action of entity.workflow?.actions ?? []) {
     action.fields &&= action.fields.filter((item) => item !== name);
+    action.optional &&= action.optional.filter((item) => item !== name);
     action.by = action.by.filter((doer) => doer.person !== name);
     tidyAction(action);
   }

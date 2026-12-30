@@ -251,6 +251,7 @@ class FlowPrograms:
                 quote(action.to),
                 quote(target.title if target else action.to),
                 texts(action.fields),
+                texts(action.asked),
                 quote(action.note),
                 str(votes_needed(action)),
             ]
@@ -258,7 +259,7 @@ class FlowPrograms:
         return ",\n        ".join(rows)
 
     def filled(self) -> list[EntityField]:
-        names = dict.fromkeys(name for action in self.pressed for name in action.fields)
+        names = dict.fromkeys(name for action in self.pressed for name in action.asked)
         return [field for name in names if (field := self.entity.field(name)) is not None]
 
     def needed(self, field: EntityField) -> str:
@@ -300,7 +301,7 @@ BEGIN
     END IF;
     SELECT * INTO wanted FROM (VALUES
         {self.known_actions()}
-    ) AS known (name, title, start, target, target_title, fields, note, votes)
+    ) AS known (name, title, start, target, target_title, fields, asked, note, votes)
     WHERE known.name = action;
     IF NOT FOUND THEN
         RAISE EXCEPTION '%', {quote(NO_ACTION)} USING ERRCODE = 'PT404';
@@ -321,7 +322,7 @@ BEGIN
         RAISE EXCEPTION {quote(NOT_FIT)}, wanted.title USING ERRCODE = 'PT422';
     END IF;
     SELECT key INTO extra FROM jsonb_object_keys(coalesce(data, '{{}}')) AS key
-    WHERE key <> ALL (wanted.fields) LIMIT 1;
+    WHERE key <> ALL (wanted.asked) LIMIT 1;
     IF FOUND THEN
         RAISE EXCEPTION {quote(NOT_ASKED)}, extra, wanted.title USING ERRCODE = 'PT422';
     ELSIF wanted.note = 'required' AND said IS NULL THEN
@@ -341,7 +342,7 @@ BEGIN
     END;
     given := pg_catalog.jsonb_populate_record(NULL::{self.table}, coalesce(data, '{{}}'));
     fresh := old;
-    IF moving OR cardinality(wanted.fields) > 0 THEN
+    IF moving OR cardinality(wanted.asked) > 0 THEN
         SET LOCAL {ACTING} = 'on';
         UPDATE {self.table} AS row SET
             {STATE} = CASE WHEN moving THEN wanted.target ELSE row.{STATE} END,

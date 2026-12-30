@@ -34,16 +34,18 @@ Mục `views` của thực thể khai các màn hình. Ví dụ sau thuộc bả
 | `kind` | Màn hình | Cần khai | Có thể thêm |
 |---|---|---|---|
 | `list` | Danh sách. Đây là kiểu mặc định | | `columns`, `sort`, `by`, `totals`, `edit` |
-| `board` | Bảng Kanban, mỗi cột là một giá trị | `by` | `columns`, `sort` |
-| `calendar` | Lịch theo tháng và theo tuần | `date` | `until`, `by`, `columns` |
-| `gallery` | Lưới ảnh | `image` | `columns`, `sort` |
+| `board` | Bảng Kanban, mỗi cột là một giá trị | `by` | `label`, `columns`, `sort` |
+| `calendar` | Lịch theo tháng và theo tuần | `date` | `until`, `by`, `label`, `columns` |
+| `gallery` | Lưới ảnh | `image` | `label`, `columns`, `sort` |
 | `report` | Bảng tổng hợp hai chiều | `by` | `split`, `take`, `field`, `date` |
 
 Mọi kiểu đều có `name`, `title` và ba phần chung sau:
 
 - `where`: chỉ hiện các dòng đạt mọi [điều kiện](entity-logic.md#điều-kiện) này. Mỗi điều kiện so sánh một trường của thực thể với một giá trị.
 - `roles`: các role thấy màn hình. Bỏ trống thì ai xem được thực thể đều thấy. Phần này chỉ quyết định menu và các thẻ, còn quyền xem dữ liệu vẫn theo [`access`](entities.md#quyền).
-- `columns`: các trường hiện kèm tên của dòng, theo thứ tự. Mặc định là 5 trường đầu tiên.
+- `columns`: các trường hiện kèm tên của dòng, theo thứ tự. Danh sách không khai thì có 5 trường đầu tiên.
+
+Bảng Kanban, lịch và lưới ảnh nhận thêm `label` là trường hiện thay cho tên của dòng, ví dụ `owner` để lịch nghỉ hiện tên người nghỉ.
 
 Ngoài các trường của thực thể, màn hình dùng được `owner` là người tạo, `owner_unit` là đơn vị của người tạo, `created_at` là lúc tạo và `updated_at` là lúc sửa. Thực thể có quy trình có thêm `state` là trạng thái và `due_at` là hạn xử lý.
 
@@ -181,7 +183,7 @@ Mục `prints` của thực thể khai các mẫu in. Trang chi tiết có nút 
 | `steps` | Bảng quá trình xử lý | |
 | `signs` | Phần chữ ký, có thể kèm mục Nơi nhận | `signs`, `receivers` |
 
-- Tên trường trong ngoặc nhọn được thay bằng giá trị của dòng. Trường của dòng đang liên kết viết như `{phong.ten}`. Thêm `:chu` để viết số bằng chữ, ví dụ `{tong_tien:chu}`.
+- Tên trường trong ngoặc nhọn được thay bằng giá trị của dòng. Trường của dòng đang liên kết viết như `{phong.ten}`. Thêm `:chu` để viết số bằng chữ, ví dụ `{tong_tien:chu}`. Thêm `:ngay` để bỏ giờ của trường ngày giờ, ví dụ `{created_at:ngay}`.
 - Ở khối `head`, `date` là trường ngày của văn bản. Bỏ trống thì lấy ngày in.
 - Khối `signs` có tối đa 4 người ký. Mỗi người có chức danh `title`, dòng chữ nhỏ `note` và họ tên `name`.
 - `when` giới hạn các dòng dùng được mẫu, ví dụ chỉ đơn đã duyệt.

@@ -26,6 +26,7 @@
         { "name": "so_tien", "title": "Số tiền", "type": "integer", "required": true, "min": 1 },
         { "name": "nguoi_xem", "title": "Người thẩm tra", "type": "person", "many": true },
         { "name": "ly_do", "title": "Lý do từ chối", "show_when": [{ "field": "state", "value": "tu_choi" }] },
+        { "name": "ghi_chu", "title": "Ghi chú khi duyệt" },
         { "name": "so_phieu", "title": "Số phiếu", "type": "code", "pattern": "PC-{number:3}", "at": "da_duyet" },
         {
           "name": "ket_luan",
@@ -67,7 +68,8 @@
             "from": ["cho_phong"],
             "to": "da_duyet",
             "by": [{ "roles": ["duyet-chi.truong-phong"], "unit": true }],
-            "when": [{ "field": "so_tien", "op": "<=", "value": 5000000 }]
+            "when": [{ "field": "so_tien", "op": "<=", "value": 5000000 }],
+            "optional": ["ghi_chu"]
           },
           {
             "name": "trinh",
@@ -172,6 +174,25 @@
         { "as": "dat", "act": "gui", "row": "a", "state": "cho_phong" },
         { "as": "dat", "act": "thu_hoi", "row": "a", "state": "soan" },
         { "as": "dat", "steps": "a", "titles": ["Gửi duyệt", "Trả lại", "Gửi duyệt", "Thu hồi"] }
+      ]
+    },
+    {
+      "title": "trường hỏi thêm khi bấm thì để trống cũng được",
+      "steps": [
+        { "as": "ha", "add": { "noi_dung": "Mua đèn", "so_tien": 300000 }, "row": "a" },
+        { "as": "ha", "act": "gui", "row": "a", "state": "cho_phong" },
+        { "as": "nam", "act": "duyet", "row": "a", "data": { "noi_dung": "Khác" }, "refused": "PT422" },
+        {
+          "as": "nam",
+          "act": "duyet",
+          "row": "a",
+          "data": { "ghi_chu": "Chi trong tuần này" },
+          "state": "da_duyet",
+          "values": { "ghi_chu": "Chi trong tuần này" }
+        },
+        { "as": "ha", "add": { "noi_dung": "Mua ổ cắm", "so_tien": 200000 }, "row": "b" },
+        { "as": "ha", "act": "gui", "row": "b", "state": "cho_phong" },
+        { "as": "nam", "act": "duyet", "row": "b", "state": "da_duyet", "values": { "ghi_chu": null } }
       ]
     },
     {

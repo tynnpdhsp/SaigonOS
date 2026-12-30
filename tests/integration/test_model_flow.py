@@ -18,6 +18,7 @@ FLOWS, LOANS = (
 )
 ENGINE = "http://127.0.0.1:8080/operaton/engine-rest"
 NEVER_SEEN = "2026-01-01T00:00:00+07:00"
+DAILY = "SELECT status FROM core.automation_runs WHERE automation = 'tong_hop' AND row_id IS NULL"
 ODD = "Giá > 5 triệu & 'đã gồm VAT' -- <b>gấp</b>; select báo giá từ 2 nơi rồi union lại"
 LEAVE = "nghi-phep"
 STAFF, HEAD, CHIEF = (f"{LEAVE}.{role}" for role in ("nhan-vien", "truong-phong", "giam-doc"))
@@ -228,6 +229,7 @@ def office(stack, tmp_path_factory):
 def loans(stack, tmp_path_factory):
     loans = Office(stack, LOANS, tmp_path_factory.mktemp("tu-dong"))
     loans.api.wait(loans.people["ql"], "nhat_ky")
+    wait_for(lambda: stack.sql(DAILY) == [["done"]], "Lịch hằng ngày chưa chạy")
     return loans
 
 
@@ -305,8 +307,6 @@ def test_colleagues_come_from_the_app_only(office):
 
 
 def test_timed_automations_run_once_a_day(stack, loans):
-    ran = "SELECT status FROM core.automation_runs WHERE automation = 'tong_hop' AND row_id IS NULL"
-    wait_for(lambda: stack.sql(ran) == [["done"]], "Lịch hằng ngày chưa chạy")
     loans.play(LOANS["cases"][0]["steps"][:1])
     [[tomorrow]] = stack.sql("SELECT core.today() + 1")
     due = {"do_dung": "@chieu", "han_tra": tomorrow}
@@ -319,7 +319,7 @@ def test_timed_automations_run_once_a_day(stack, loans):
     stack.sql("SELECT pg_notify('automation_runs', '')")
     time.sleep(2)
     assert titles().count("Mai tới hạn trả Máy chiếu") == 1
-    assert stack.sql(ran) == [["done"]]
+    assert stack.sql(DAILY) == [["done"]]
 
 
 def test_admin_reads_the_log_retries_and_turns_an_automation_off(stack, loans, console):

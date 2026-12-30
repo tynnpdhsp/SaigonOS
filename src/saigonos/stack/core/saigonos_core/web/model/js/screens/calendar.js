@@ -10,6 +10,7 @@ import { filterBar } from "../components/filterbar.js";
 import { listRows, patchRow } from "../services/rows.js";
 import { pathFor } from "../utils/asked.js";
 import { daysOf, daysShown, placed, shifted } from "../utils/calendar.js";
+import { titleOn } from "../utils/cells.js";
 import { dayAt, dayNumber, today } from "../utils/moments.js";
 import { span } from "../utils/periods.js";
 import { shown } from "../utils/values.js";
@@ -71,9 +72,10 @@ export async function calendarScreen(context) {
     const choice = color?.choices.find((other) => other.value === row[color.name]);
     const time = timed && starts ? toLocal(row[screen.date]).slice(11, 16) : null;
     const lines = week ? extra.map((field) => shown(model, field, row)).filter((value) => value !== null) : [];
-    const node = link(entity.pathOf(row), [time ? h("span", { class: "event-time" }, time) : null, entity.nameOf(row), lines.map((value) => h("span", { class: "event-line" }, value))], `calendar-event event-${choice?.color ?? "gray"}`);
+    const title = titleOn(model, entity, screen, row);
+    const node = link(entity.pathOf(row), [time ? h("span", { class: "event-time" }, time) : null, title, lines.map((value) => h("span", { class: "event-line" }, value))], `calendar-event event-${choice?.color ?? "gray"}`);
     const [from, to] = daysOf(row, screen);
-    node.title = [entity.nameOf(row), choice?.title, from === to ? null : `${dayText(from)} đến ${dayText(to)}`].filter(Boolean).join(", ");
+    node.title = [title, choice?.title, from === to ? null : `${dayText(from)} đến ${dayText(to)}`].filter(Boolean).join(", ");
     if (movable(row)) {
       node.draggable = true;
       node.addEventListener("dragstart", (event) => {

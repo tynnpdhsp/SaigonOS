@@ -6,6 +6,7 @@ import { DESCRIBED, WEB } from "./env.mjs";
 
 const { limitQuery, orderOf } = await import(`${WEB}model/js/services/remote.js`);
 const { memorySource } = await import(`${WEB}model/js/services/memory.js`);
+const { titleOn } = await import(`${WEB}model/js/utils/cells.js`);
 const { pattern } = await import(`${WEB}model/js/utils/text.js`);
 const { Model } = await import(`${WEB}model/js/utils/model.js`);
 
@@ -71,4 +72,14 @@ test("a screen is shown to its roles, an app without screens has one list", () =
   assert.deepEqual(office.entity.screens.map((view) => view.name), ["dang_mo", "bang", "lich", "anh", "bao_cao"]);
   assert.deepEqual(desk("@dat", {}).entity.screens.map((view) => view.name), ["dang_mo", "bang", "lich", "anh"]);
   assert.deepEqual(office.model.entity("noi_gui").screens.map((view) => [view.name, view.kind, view.title]), [["", "list", "Nơi gửi"]]);
+});
+
+test("a calendar names rows by the field it chose, or by the row when that field is empty", async () => {
+  const { model, entity, source } = office;
+  const { rows } = await source.listRows(model, entity, { ...ASKED, size: 100 });
+  const [calendar, board] = [entity.screen("lich"), entity.screen("bang")];
+  const [given, empty] = [rows.find((row) => row.nguoi), rows.find((row) => !row.nguoi)];
+  assert.equal(titleOn(model, entity, calendar, given), given.nguoi_name);
+  assert.equal(titleOn(model, entity, calendar, empty), entity.nameOf(empty));
+  assert.equal(titleOn(model, entity, board, given), entity.nameOf(given));
 });

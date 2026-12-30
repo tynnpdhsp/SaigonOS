@@ -19,10 +19,10 @@ function noteBox(needed) {
   return { input, node: labeled(NOTE, "Ý kiến", input, { needed, wide: true, hint: needed ? null : "Không bắt buộc." }) };
 }
 
-// Ý kiến và các trường phải điền, hỏi một lần cho một hoặc nhiều dòng
+// Ý kiến và các trường của hành động, hỏi một lần cho một hoặc nhiều dòng
 function answerForm(entity, row, action) {
-  const inputs = action.fields.map((name) => {
-    const field = { ...entity.field(name), required: true };
+  const inputs = [...action.fields, ...action.optional].map((name) => {
+    const field = { ...entity.field(name), required: action.fields.includes(name) };
     return control(entity, field, row?.[name] ?? null, { linked: row && chosenIn(entity, field, row), prefix: "hanh-dong" });
   });
   const note = action.note === "none" ? null : noteBox(action.note === "required");

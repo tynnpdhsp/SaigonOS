@@ -85,7 +85,7 @@ Trường kiểu `code` nhận mã khi dòng được tạo, theo mẫu ở `pat
 { "name": "so", "title": "Số", "type": "code", "pattern": "DN-{year}-{number:4}" }
 ```
 
-`{number:4}` là số thứ tự có ít nhất 4 chữ số, `{year}` là năm và `{month}` là tháng tạo dòng. Mẫu có `{year}` thì số thứ tự đếm lại từ 1 mỗi năm, có thêm `{month}` thì đếm lại mỗi tháng. Các số liên tiếp nhau, vì lần tạo bị lỗi không lấy mất số. Mã không đổi khi sửa dòng.
+`{number:4}` là số thứ tự có ít nhất 4 chữ số, `{year}` là năm và `{month}` là tháng tạo dòng. Mẫu có `{year}` thì số thứ tự đếm lại từ 1 mỗi năm, có thêm `{month}` thì đếm lại mỗi tháng. Mẫu `{number:2:year}` cũng đếm lại từ 1 mỗi năm nhưng mã không ghi năm, ví dụ số văn bản của một cơ quan, nên hai năm khác nhau có thể có cùng một mã. Các số liên tiếp nhau, vì lần tạo bị lỗi không lấy mất số. Mã không đổi khi sửa dòng.
 
 Ở thực thể có [quy trình](entity-workflow.md), `at` là trạng thái mà dòng được cấp mã. Ví dụ, `"at": "da_ky"` chỉ cấp số văn bản khi đã ký.
 

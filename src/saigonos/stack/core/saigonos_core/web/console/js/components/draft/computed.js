@@ -8,19 +8,20 @@ import { firstPair, pairsOf, sourcesOf } from "../../model/places.js";
 import { kindOf, TAKES } from "../../model/types.js";
 import { conditionList } from "./conditions.js";
 
-const PATTERN = /^([A-Za-z0-9./_-]*?)(?:\{year\}(\{month\})?([./_-]?))?\{number:([1-9])\}$/;
+const PATTERN = /^([A-Za-z0-9./_-]*?)(?:\{year\}(\{month\})?([./_-]?))?\{number:([1-9])(:year)?\}$/;
 const CYCLES = [
   { value: "year", title: "Từ 1 mỗi năm" },
+  { value: "plain", title: "Từ 1 mỗi năm, mã không ghi năm" },
   { value: "month", title: "Từ 1 mỗi tháng" },
   { value: "never", title: "Đánh số liên tục" },
 ];
-const DIGITS = [3, 4, 5, 6].map((count) => ({ value: String(count), title: `${count} chữ số` }));
+const DIGITS = [2, 3, 4, 5, 6].map((count) => ({ value: String(count), title: `${count} chữ số` }));
 const NO_SOURCE = "Ứng dụng chưa có bảng nào khác. Hãy thêm bảng cần tính trước.";
 const MOST_PAIRS = 3;
 
 function example(pattern) {
   const [year, month] = new Date().toISOString().split("-");
-  return pattern.replace("{year}", year).replace("{month}", month).replace(/\{number:(\d)\}/, (_, digits) => "1".padStart(Number(digits), "0"));
+  return pattern.replace("{year}", year).replace("{month}", month).replace(/\{number:(\d)(?::year)?\}/, (_, digits) => "1".padStart(Number(digits), "0"));
 }
 
 const ON_ADDING = { value: "", title: "Khi thêm dòng" };
@@ -39,11 +40,11 @@ export function codeInputs({ id, field, entity, put, refresh, problem }) {
   if (!found) {
     return labeled(id("mau"), "Mẫu mã", textInput(id("mau"), field.pattern, (typed) => put("pattern", typed.trim()), { onblur: refresh }), { problem: wrong, needed: true, hint: "Ví dụ: DN-{year}-{number:4}" });
   }
-  const [, head, month, mark = "", digits] = found;
-  const cycle = month ? "month" : field.pattern.includes("{year}") ? "year" : "never";
+  const [, head, month, mark = "", digits, plain] = found;
+  const cycle = month ? "month" : plain ? "plain" : field.pattern.includes("{year}") ? "year" : "never";
   const make = ({ first = head, turn = cycle, size = digits }) => {
-    const middle = { year: `{year}${mark || "-"}`, month: `{year}{month}${mark || "-"}`, never: "" }[turn];
-    put("pattern", `${first}${middle}{number:${size}}`);
+    const middle = { year: `{year}${mark || "-"}`, month: `{year}{month}${mark || "-"}` }[turn] ?? "";
+    put("pattern", `${first}${middle}{number:${size}${turn === "plain" ? ":year" : ""}}`);
   };
   return [
     labeled(id("dau-ma"), "Phần đầu của mã", textInput(id("dau-ma"), head, (typed) => make({ first: typed.replace(/[^A-Za-z0-9./_-]/g, "") }), { maxlength: "20", onblur: refresh }), {

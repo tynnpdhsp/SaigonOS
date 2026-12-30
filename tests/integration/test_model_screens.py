@@ -156,3 +156,12 @@ def test_portal_lists_only_apps_of_the_person_and_its_token_opens_none_of_them(d
     assert claims_of(token)["realm_access"]["roles"] == ["authenticated"]
     assert refused.status in (401, 403)
     assert open_portal(stack.new_user())[1] == []
+
+
+def test_number_of_documents_restarts_each_year_without_year_in_it(desk):
+    [[schema]] = desk.stack.sql(f"SELECT schema_name FROM core.apps WHERE name = '{TOLD['app']}'")
+    ask = "core.next_code('thu', '{{number:2:year}}/QD', '{day}T12:00:00+07:00')"
+    days = ("2026-12-30", "2026-12-31", "2027-01-01")
+    calls = ", ".join(ask.format(day=day) for day in days)
+    found = desk.stack.sql(f"BEGIN; SET LOCAL ROLE {schema}; SELECT {calls}; ROLLBACK")
+    assert ["01/QD", "02/QD", "01/QD"] in found

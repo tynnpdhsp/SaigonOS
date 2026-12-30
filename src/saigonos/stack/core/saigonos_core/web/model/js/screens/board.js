@@ -12,6 +12,7 @@ import { filterBar } from "../components/filterbar.js";
 import { columnsIn } from "../components/rowtable.js";
 import { grouped } from "../services/figures.js";
 import { listRows, patchRow, turnsOf } from "../services/rows.js";
+import { titleOn } from "../utils/cells.js";
 import { STATE } from "../utils/flow.js";
 import { limitsFor, NOTHING } from "../utils/groups.js";
 import { shown } from "../utils/values.js";
@@ -107,7 +108,7 @@ export async function boardScreen(context) {
         },
         ondragend: () => (held = null),
       },
-      h("div", { class: "board-name" }, link(entity.pathOf(row), entity.nameOf(row))),
+      h("div", { class: "board-name" }, link(entity.pathOf(row), titleOn(model, entity, screen, row))),
       columns.map((item) => {
         const value = shown(model, item, row);
         return value === null ? null : h("div", { class: "board-line" }, h("span", { class: "muted" }, `${item.title}: `), value);

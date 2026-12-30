@@ -252,11 +252,7 @@ class Builder:
         ]
         if entity.workflow is not None:
             self.tables.append(self.state_index(entity))
-        self.tables += [
-            unique_index(entity, field)
-            for field in entity.fields
-            if field.unique or field.type == "code"
-        ]
+        self.tables += [unique_index(entity, field) for field in entity.fields if field.single]
         if entity.part_of is not None:
             self.links += [
                 f"ALTER TABLE {table} ADD CONSTRAINT {quoted(f'{entity.name}_{PARENT}_ref')} "
@@ -467,7 +463,7 @@ class Builder:
             f"ALTER TABLE {table} ADD CONSTRAINT {rule_of(entity, field, kind)} CHECK ({rule})"
             for kind, rule in rules_of(field).items()
         ]
-        if field.unique or field.type == "code":
+        if field.single:
             self.columns.append(unique_index(entity, field))
         if field.needed and field.default is None:
             text = NEEDS_DEFAULT if field.type in OPTIONS["default"] else NEEDS_VALUES
@@ -495,6 +491,19 @@ class Builder:
             self.count(entity, where, CHOICE_MOVED.format(choice=choice.title, **names))
         return statements
 
+    def indexed(
+        self, entity: Entity, old: EntityField, new: EntityField, names: dict[str, str]
+    ) -> list[str]:
+        if old.single == new.single:
+            return []
+        if old.single:
+            return [f"DROP INDEX {rule_of(entity, old, 'unique')}"]
+        cell = quoted(new.name)
+        twin = f"other.id <> item.id AND other.{cell} = item.{cell}"
+        where = f"EXISTS (SELECT FROM {self.programs.table(entity)} AS other WHERE {twin})"
+        self.count(entity, where, REPEATED.format(**names), "problem")
+        return [unique_index(entity, new)]
+
     def alter(self, entity: Entity, old: EntityField, new: EntityField) -> bool:
         names = {"field": new.title, "table": entity.title, "count": "{count}"}
         if old.type != new.type and (old.type, new.type) not in WIDER:
@@ -504,6 +513,7 @@ class Builder:
             self.problems.append(TARGET_FIXED.format(old=old.entity, new=new.entity, **names))
             return False
         if new.computed:
+            self.columns += self.indexed(entity, old, new, names)
             return False
         prefix = f"ALTER TABLE {quoted(entity.name)}"
         cell = quoted(new.name)
@@ -560,17 +570,10 @@ class Builder:
                     rule = rules_of(new.model_copy(update={"choices": fields}))[kind]
                     text = CHOICE_IN_USE
                 self.count(entity, f"NOT ({rule})", text.format(**names), "problem")
-        if old.unique and not new.unique:
-            statements.append(f"DROP INDEX {rule_of(entity, old, 'unique')}")
-        if new.unique and not old.unique:
-            statements.append(unique_index(entity, new))
-            twin = f"other.id <> item.id AND other.{cell} = item.{cell}"
-            table = self.programs.table(entity)
-            where = f"EXISTS (SELECT FROM {table} AS other WHERE {twin})"
-            self.count(entity, where, REPEATED.format(**names), "problem")
-        self.columns += statements
+        self.columns += [*statements, *self.indexed(entity, old, new, names)]
         logic = {"show_when", "required", "editors", "role", "at"}
-        return bool(statements) or old.model_dump(include=logic) != new.model_dump(include=logic)
+        moved = bool(statements) or old.single != new.single
+        return moved or old.model_dump(include=logic) != new.model_dump(include=logic)
 
     def compute(self, old: Stored, entity: Entity) -> dict[str, str]:
         marks = {}

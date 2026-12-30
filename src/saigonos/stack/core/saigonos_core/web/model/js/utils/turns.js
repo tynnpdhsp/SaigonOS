@@ -98,7 +98,7 @@ export function turns({ model, tables, refuse, crowd, readerOf, change }) {
     if (!mine.some(({ fits }) => fits)) {
       refuse(422, "PT422", `Dữ liệu này chưa đạt điều kiện để chọn ${action.title}.`);
     }
-    const extra = Object.keys(data).find((key) => !action.fields.includes(key));
+    const extra = Object.keys(data).find((key) => ![...action.fields, ...action.optional].includes(key));
     if (extra) {
       refuse(422, "PT422", `Không điền được trường ${extra} khi chọn ${action.title}.`);
     }

@@ -77,6 +77,7 @@ function mapPaths(manifest, change) {
     for (const action of entity.workflow?.actions ?? []) {
       mapConditions(action.when, entity, change);
       action.fields &&= action.fields.map((name) => change(entity, name));
+      action.optional &&= action.optional.map((name) => change(entity, name));
       action.by.filter((doer) => doer.person).forEach((doer) => (doer.person = change(entity, doer.person)));
     }
     for (const item of entity.automations ?? []) {

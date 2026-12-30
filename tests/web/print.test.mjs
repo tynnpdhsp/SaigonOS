@@ -61,6 +61,7 @@ test("each place takes the value of the row as people read it", () => {
   assert.equal(read("{loai}, {nhan}, {han}, {den_luc}, {xong}"), "Đơn, Gấp, Mật, 05/01/2027, 08:30 30/12/2026, Có");
   assert.equal(read("{nguoi} và {owner} ({owner_unit}), gửi {noi.ten}, số {id}"), "Lê Quốc Đạt và Phạm Thu Hà (Văn phòng), gửi Sở Nội vụ, số 7");
   assert.equal(read("{so_tien} ({so_tien:chu})"), "1.200.000 đồng (Một triệu hai trăm nghìn đồng)");
+  assert.equal(read("ngày {den_luc:ngay}"), "ngày 30/12/2026");
   assert.equal(filled(model, entity, { ...ROW, noi: null, noiRow: null, so_tien: null }, "{noi.ten} {so_tien:chu}"), "………… …………");
 });
 

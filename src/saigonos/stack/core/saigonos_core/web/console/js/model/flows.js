@@ -6,7 +6,7 @@ import { typeOf } from "./types.js";
 const STATE = { length: 26, fallback: "trang_thai" };
 const ACTION = { length: 26, fallback: "hanh_dong" };
 const HANDLER = "Người xử lý";
-const FROM_LISTS = ["fields", "when"];
+const FROM_LISTS = ["fields", "optional", "when"];
 const REASON = { note: "required" };
 
 export const STATE_LIMIT = 20;

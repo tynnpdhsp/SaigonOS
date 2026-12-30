@@ -37,6 +37,11 @@ export function cellText(model, field, row) {
   }
 }
 
+// Tên của dòng trên một màn hình, lấy từ trường mà màn hình chọn
+export function titleOn(model, entity, screen, row) {
+  return (screen.label && cellText(model, entity.shown(screen.label), row)) ?? entity.nameOf(row);
+}
+
 function cellOf(model, field) {
   const kind = kindOf(field);
   if (!TYPED.has(kind)) {

@@ -23,6 +23,7 @@ NOT_BOARD = "Các cột của bảng Kanban lấy từ trạng thái hoặc mộ
 NOT_COLOR = "Màu trên lịch lấy từ trạng thái hoặc một trường chọn một."
 NOT_DAY = "Trường {title} phải là ngày hoặc ngày giờ."
 NOT_SAME = "Lúc bắt đầu và lúc kết thúc phải cùng là ngày hoặc cùng là ngày giờ."
+NOT_LABEL = "Trường {title} không dùng làm tên của dòng được."
 NOT_FILE = "Ảnh của lưới ảnh lấy từ một trường file."
 OWN_VALUE = "Bộ lọc của màn hình chỉ so sánh trường của bảng này với một giá trị."
 PART_TWICE = "Phần này đã nằm trong một thẻ khác."
@@ -33,6 +34,7 @@ NO_PART = {
 }
 NO_LINES = "Bảng {name} không phải bảng con của bảng này."
 NOT_READ = "Phần trong ngoặc nhọn phải là tên một trường. Ví dụ: {so} hoặc {phong.ten}."
+NOT_MOMENT = "Trường {title} không phải là ngày giờ nên không thêm :ngay được."
 NOT_AMOUNT = "Trường {title} không phải là số nên không viết bằng chữ được."
 NO_TABLE = "Không có bảng {name}."
 PART_TABLE = "Bảng {title} là bảng con nên không mở riêng được."
@@ -128,7 +130,17 @@ class Screens:
         elif self.kind(field) not in (DATE, DATETIME):
             yield flaw(path, NOT_DAY.format(title=field.title))
 
+    def label(self, name: str | None, path: Path) -> Iterator[Flaw]:
+        if name is None:
+            return
+        field = self.entity.shown(name)
+        if field is None:
+            yield flaw(path, self.missing(name))
+        elif field.type == "file":
+            yield flaw(path, NOT_LABEL.format(title=field.title))
+
     def view(self, view: View, path: Path) -> Iterator[Flaw]:
+        yield from self.label(view.label, (*path, "label"))
         yield from self.names(view.columns, (*path, "columns"))
         yield from self.conditions(view.where, (*path, "where"))
         yield from self.sorts(view.sort, (*path, "sort"))
@@ -180,8 +192,10 @@ class Screens:
             place = (self.entity, shown) if shown else self.model.place(self.entity, name)
             if place is None:
                 yield flaw(path, self.missing(name))
-            elif spelled and self.model.kind(*place) != NUMBER:
+            elif spelled == "chu" and self.model.kind(*place) != NUMBER:
                 yield flaw(path, NOT_AMOUNT.format(title=place[1].title))
+            elif spelled == "ngay" and self.model.kind(*place) != DATETIME:
+                yield flaw(path, NOT_MOMENT.format(title=place[1].title))
 
     def block(self, block: PrintBlock, path: Path) -> Iterator[Flaw]:
         for part in ("text", "sub", "over", "agency", "number", "place"):
