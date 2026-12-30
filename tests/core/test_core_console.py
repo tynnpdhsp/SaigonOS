@@ -75,7 +75,7 @@ class FakeConsole:
         self.checked = set()
         self.callers = []
         self.state = {
-            "seen_at": NOW,
+            "seen_at": datetime.now(UTC),
             "disk_free": 5,
             "disk_total": 9,
             "backups": json.dumps(

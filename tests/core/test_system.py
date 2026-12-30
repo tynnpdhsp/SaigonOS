@@ -13,7 +13,6 @@ from saigonos_core.system import Page, system_of
 
 NOW = datetime.now(UTC)
 STATE = {
-    "seen_at": NOW,
     "disk_free": 5,
     "disk_total": 9,
     "backups": json.dumps(
@@ -68,7 +67,11 @@ def pages(gateway, monkeypatch):
     return use
 
 
-def read(storage, clamav, row=STATE):
+def seen(ago=timedelta()):
+    return STATE | {"seen_at": datetime.now(UTC) - ago}
+
+
+def read(storage, clamav, row):
     state = SimpleNamespace(storage=storage, clamav=clamav)
     request = SimpleNamespace(app=SimpleNamespace(state=state))
     return asyncio.run(system_of(request, row))
@@ -79,7 +82,7 @@ def states(found):
 
 
 def test_working_system_lists_every_service(pages, storage, clamav):
-    found = read(storage, clamav)
+    found = read(storage, clamav, seen())
 
     assert found.version == __version__
     assert {ok for ok, _ in states(found).values()} == {True}
@@ -111,7 +114,7 @@ def test_service_that_does_not_answer_comes_first(pages, storage, clamav):
     storage.failure = StorageError("mã 500")
     clamav.failure = ClamAVUnavailableError("tắt")
 
-    found = read(storage, clamav, STATE | {"seen_at": NOW - timedelta(minutes=5)})
+    found = read(storage, clamav, seen(timedelta(minutes=5)))
 
     assert [service.name for service in found.services[:4]] == [
         "clamav",
@@ -141,7 +144,7 @@ def test_grafana_is_checked_and_linked_only_when_monitoring_is_on(
 ):
     monkeypatch.setenv("SAIGONOS_PROFILES", "caddy,monitoring")
 
-    found = read(storage, clamav)
+    found = read(storage, clamav, seen())
 
     assert states(found)["grafana"] == (True, None)
     assert found.links[-1].url == "/grafana/"
