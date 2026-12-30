@@ -69,6 +69,8 @@ def problems(tmp_path):
         field(type="choice", choices=CHOICE, default="tot"),
         field(type="multi_choice", choices=CHOICE, required=True),
         field(type="reference", entity="phong", unique=True),
+        field(type="person", role="thiet-bi.quan-ly", unique=True, default="me"),
+        field(type="file", many=True, required=True, editors=["thiet-bi.quan-ly"]),
         field(type="code", pattern="TB-{year}{month}-{number:4}"),
         field(type="formula", formula="tang * 2", unit="m", decimals=1),
         field(type="rollup", rollup={"table": "phong", "link": "cha", "take": "count"}),
@@ -228,6 +230,7 @@ def test_each_invalid_field_has_its_own_message(problems, found, expected):
         (field(type="datetime", default="2026-12-30T08:00:00"), "Giá trị mặc định phải có dạng "),
         (field(type="choice", choices=CHOICE, default="cu"), "Giá trị mặc định phải là một trong "),
         (field(type="reference", entity="phong", default=1), "Kiểu reference không dùng được "),
+        (field(type="person", default="anh"), "Giá trị mặc định của kiểu person phải là me."),
     ],
     ids=[
         "so-cho-text",
@@ -243,6 +246,7 @@ def test_each_invalid_field_has_its_own_message(problems, found, expected):
         "gio-thieu-mui",
         "ngoai-lua-chon",
         "mac-dinh-cua-reference",
+        "nguoi-khac",
     ],
 )
 def test_default_must_fit_type(problems, found, expected):
@@ -294,6 +298,23 @@ def test_access_names_known_roles_and_rights(problems):
     ]
     assert problems(entity(access=unknown)) == [
         "entities[0].access[0].allow[0]: Quyền phải là read, create, update hoặc delete."
+    ]
+
+
+def test_field_names_only_roles_of_the_app(problems):
+    chosen = field(type="person", role="thiet-bi.khach", editors=["thiet-bi.la"])
+
+    assert problems(entity(chosen)) == [
+        f'{FIELD}.role: Role "thiet-bi.khach" chưa được khai báo trong roles của ứng dụng.',
+        f'{FIELD}.editors[0]: Role "thiet-bi.la" chưa được khai báo trong roles của ứng dụng.',
+    ]
+
+
+def test_access_has_one_scope(problems):
+    mixed = [{"roles": ["thiet-bi.quan-ly"], "allow": ["read"], "own": True, "unit": True}]
+
+    assert problems(entity(access=mixed)) == [
+        "entities[0].access[0]: Mỗi mục quyền chỉ dùng một trong own, unit và person."
     ]
 
 

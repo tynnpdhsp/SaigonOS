@@ -72,7 +72,7 @@ test("xóa bảng thì bỏ luôn các trường liên kết tới nó", () => {
 
 test("đổi kiểu bỏ các tùy chọn không còn hợp", () => {
   const field = { name: "ma", title: "Mã", required: true, unique: true, max_length: 20, hint: "Mã dán trên thiết bị.", default: "a" };
-  const entity = { label: "ma", fields: [field] };
+  const entity = { label: "ma", fields: [field], access: [] };
 
   edit.retypeField(app, entity, field, "boolean");
 
@@ -109,6 +109,65 @@ test("mức quyền đọc từ luật và ghi lại thành luật gọn", () =>
     edit.giveRights(app, thing, staff, rights);
     assert.equal(level(thing, staff), name);
   }
+});
+
+test("quyền theo đơn vị và theo người ghi ở một trường", () => {
+  const [thing] = app.entities;
+  const [manager, staff] = app.roles.map((role) => role.name);
+  const unit = edit.LEVELS.find((item) => item.level === "unit").rights;
+  thing.fields.push({ name: "nguoi_giu", title: "Người giữ", type: "person" });
+
+  edit.giveRights(app, thing, staff, { ...unit, read: [...unit.read, "person:nguoi_giu"] });
+
+  assert.deepEqual(thing.access.slice(1), [
+    { roles: [staff], allow: ["read", "create", "update", "delete"], own: true },
+    { roles: [staff], allow: ["read", "update", "delete"], unit: true },
+    { roles: [staff], allow: ["read"], person: "nguoi_giu" },
+  ]);
+  assert.deepEqual(edit.rightsOf(thing, staff).read, ["own", "unit", "person:nguoi_giu"]);
+  edit.retitleField(app, thing, fresh, thing.fields.at(-1), "Người dùng");
+  assert.equal(thing.access.at(-1).person, "nguoi_dung");
+  edit.dropField(thing, thing.fields.at(-1));
+  assert.deepEqual(thing.access.map((rule) => rule.roles), [[manager], [staff], [staff]]);
+});
+
+test("sửa hoặc xóa được dòng nào thì cũng xem được dòng đó", () => {
+  const [thing] = app.entities;
+  const own = { read: ["own"], create: ["all"], update: ["own"] };
+
+  assert.deepEqual(edit.changedRights(thing, own, "update", "unit", true).read, ["own", "unit"]);
+  assert.deepEqual(edit.changedRights(thing, own, "read", "own", false), { create: ["all"] });
+  assert.deepEqual(edit.changedRights(thing, { read: ["all"], update: ["own"] }, "read", "all", false), { read: ["own"], update: ["own"] });
+  assert.deepEqual(edit.changedRights(thing, own, "read", "all", true).read, ["all"]);
+});
+
+test("vai trò đổi tên thì trường chỉ vai trò đó được sửa đi theo", () => {
+  const [thing] = app.entities;
+  const [, staff] = app.roles;
+  Object.assign(thing.fields[0], { editors: [staff.name] });
+  thing.fields.push({ name: "nguoi_giu", title: "Người giữ", type: "person", role: staff.name });
+
+  edit.describeRole(app, fresh, staff, "Thủ kho");
+  assert.deepEqual([thing.fields[0].editors, thing.fields.at(-1).role], [["thiet-bi.thu-kho"], "thiet-bi.thu-kho"]);
+  edit.dropRole(app, staff);
+  assert.ok(!("editors" in thing.fields[0]) && !("role" in thing.fields.at(-1)));
+});
+
+test("trường số tên là Năm hiện số liền", () => {
+  const [thing] = app.entities;
+  const field = edit.addField(app, thing, fresh, "integer");
+
+  edit.retitleField(app, thing, fresh, field, "Năm");
+  assert.equal(field.plain, true);
+  delete field.plain;
+  edit.retitleField(app, thing, fresh, field, "Năm sản xuất");
+  assert.ok(!("plain" in field));
+  const year = edit.addField(app, thing, fresh, "formula");
+  edit.retitleField(app, thing, fresh, year, "Năm mua");
+  assert.equal(year.plain, true);
+  const name = edit.addField(app, thing, fresh, "text");
+  edit.retitleField(app, thing, fresh, name, "Năm học");
+  assert.ok(!("plain" in name));
 });
 
 test("xóa vai trò bỏ vai trò khỏi mọi luật", () => {

@@ -19,10 +19,13 @@ from saigonos_core.api import User, bearer
 from saigonos_core.bpmn import bpmn_files
 from saigonos_core.callers import Caller, administers
 from saigonos_core.clamav import ClamAVUnavailableError, ScanError
-from saigonos_core.manifest import NAME_LENGTH, NAME_PATTERN, REQUIRED_FILES
+from saigonos_core.manifest import NAME_LENGTH, NAME_PATTERN, WRITTEN
 from saigonos_core.processes import process_titles
 from saigonos_core.system import INSTALLER_SILENCE, STATE, System, system_of
 
+UNITS = """
+SELECT DISTINCT unit COLLATE "vi-x-icu" AS unit FROM core.people WHERE unit IS NOT NULL ORDER BY 1
+"""
 PART_SIZE = 1024 * 1024
 PREVIEW = "xem-thu"
 PREVIEW_INDEX = "preview.html"
@@ -181,7 +184,7 @@ def processes_of(base: Path, name: str, folder: str | None) -> list[str]:
 
 
 def declarative(manifest: dict[str, Any]) -> bool:
-    return bool(manifest.get("entities")) and not any(manifest.get(key) for key in REQUIRED_FILES)
+    return bool(manifest.get("entities")) and not any(manifest.get(key) for key in WRITTEN)
 
 
 def app_info(row: Record, base: Path, keys: frozenset[str]) -> AppInfo:
@@ -210,6 +213,18 @@ def app_info(row: Record, base: Path, keys: frozenset[str]) -> AppInfo:
     )
 
 
+@router.get("/units")
+async def list_units(request: Request, admin: Admin) -> list[str]:
+    async with request.app.state.database.service_session(admin) as connection:
+        return [row["unit"] for row in await connection.fetch(UNITS)]
+
+
+@router.post("/people/sync", status_code=202)
+async def sync_people(request: Request, admin: Admin) -> None:
+    async with request.app.state.database.service_session(admin) as connection:
+        await connection.execute("SELECT pg_notify('people', '')")
+
+
 @router.get("/apps")
 async def list_apps(request: Request, admin: Admin) -> list[AppInfo]:
     state = request.app.state
@@ -230,19 +245,24 @@ async def add_package(package: NewPackage, request: Request, admin: Admin) -> Pa
     return Package(id=package_id, part_size=PART_SIZE)
 
 
-@router.put("/packages/{package_id}/parts/{part}", status_code=204)
-async def add_part(package_id: UUID, part: int, request: Request, admin: Admin) -> None:
+async def content_of(request: Request, problem: str) -> bytes:
     content = bytearray()
     async for chunk in request.stream():
         content += chunk
         if len(content) > PART_SIZE:
-            raise HTTPException(413, TOO_LARGE)
+            raise HTTPException(413, problem)
+    return bytes(content)
+
+
+@router.put("/packages/{package_id}/parts/{part}", status_code=204)
+async def add_part(package_id: UUID, part: int, request: Request, admin: Admin) -> None:
+    content = await content_of(request, TOO_LARGE)
     if not content or not 0 <= part < LARGEST_PACKAGE // PART_SIZE:
         raise HTTPException(422, PARTIAL)
     async with request.app.state.database.service_session(admin) as connection:
         if await connection.fetchrow(FIND_PACKAGE, package_id) is None:
             raise HTTPException(404, NO_PACKAGE)
-        await connection.execute(ADD_PART, package_id, part, bytes(content), PART_SIZE)
+        await connection.execute(ADD_PART, package_id, part, content, PART_SIZE)
 
 
 async def scan(request: Request, connection: Connection, package_id: UUID) -> str | None:

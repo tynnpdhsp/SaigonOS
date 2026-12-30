@@ -9,6 +9,7 @@ import { addEntity, addField, dropEntity, ENTITY_LIMIT, FIELD_LIMIT, linksTo, ma
 import { said } from "../../model/problems.js";
 import { NAMING, typeOf, TYPES } from "../../model/types.js";
 import { fieldEditor, fieldTags } from "./field.js";
+import { fromSheet } from "./fromsheet.js";
 import { focusOn } from "./focus.js";
 import { rulesEditor } from "./rules.js";
 
@@ -20,6 +21,7 @@ const ALONE = { value: "", title: "Không, đây là bảng riêng" };
 
 export function dataView({ editor }) {
   let choosing = false;
+  let importing = null;
   let dragged = null;
   let over = null;
   const refresh = () => view.refresh();
@@ -30,6 +32,12 @@ export function dataView({ editor }) {
     editor.opened = null;
     editor.openedRule = null;
     choosing = false;
+    importing = null;
+    refresh();
+  }
+
+  function addFromSheet() {
+    importing = fromSheet({ editor, done: () => select(editor.manifest.entities.length - 1), cancel: () => select(editor.selected) });
     refresh();
   }
 
@@ -64,7 +72,7 @@ export function dataView({ editor }) {
       { "data-key": `bang-${index}` },
       h(
         "button",
-        { type: "button", class: "table-item", "aria-current": index === editor.selected ? "true" : null, onclick: () => select(index) },
+        { type: "button", class: "table-item", "aria-current": index === editor.selected && !importing ? "true" : null, onclick: () => select(index) },
         h("span", { class: "table-name" }, entity.title || "Bảng chưa đặt tên", entity.part_of ? h("span", { class: "table-part" }, `Bảng con của ${titleOf(entity.part_of)}`) : null),
         wrong > 0 ? h("span", { class: "tag tag-red" }, String(wrong)) : h("span", { class: "muted number" }, String(entity.fields.length)),
       ),
@@ -99,6 +107,7 @@ export function dataView({ editor }) {
       { class: "panel tables", "aria-label": "Các bảng của ứng dụng" },
       h("div", { class: "panel-head" }, h("h2", {}, "Bảng"), button("Thêm bảng", add, { kind: "secondary", symbol: "plus", disabled: entities.length >= ENTITY_LIMIT })),
       entities.length > 0 ? h("ul", { class: "table-list" }, entities.map(tableItem)) : null,
+      h("p", { class: "from-sheet" }, h("button", { type: "button", class: "text-button", disabled: entities.length >= ENTITY_LIMIT, onclick: addFromSheet }, "Tạo bảng từ Excel")),
       dropped(),
     );
   }
@@ -232,6 +241,18 @@ export function dataView({ editor }) {
     );
   }
 
+  function sheetNote(entity, at) {
+    if (!entity.rows_from || editor.published.entity(entity.name)) {
+      return null;
+    }
+    const { count, file } = entity.rows_from;
+    return h(
+      "div",
+      { class: "notice notice-info sheet-rows", role: "status" },
+      h("p", {}, `${count.toLocaleString("vi-VN")} dòng của file ${file} được thêm vào bảng khi phát hành. `, h("button", { type: "button", class: "text-button", onclick: () => editor.change((manifest) => delete manifest.entities[at].rows_from) }, "Bỏ các dòng này")),
+    );
+  }
+
   function table(entity, at) {
     const wrong = editor.problemAt("entities", at, "title") ?? editor.problemAt("entities", at, "name");
     const texts = entity.fields.filter((field) => NAMING.has(typeOf(field)) && field.title);
@@ -269,6 +290,7 @@ export function dataView({ editor }) {
             { hint: "Tên này hiện ở danh sách và khi bảng khác liên kết tới." },
           ),
         ),
+        sheetNote(entity, at),
         h("h3", { class: "part" }, "Các trường"),
         h("ol", { class: "field-list" }, entity.fields.map((field, index) => fieldRow(entity, at, field, index))),
         droppedFields(entity, at),
@@ -299,9 +321,11 @@ export function dataView({ editor }) {
       h(
         "div",
         { class: "builder-main" },
-        entity
+        importing
+          ? importing.node
+          : entity
           ? table(entity, editor.selected)
-          : panel("Bắt đầu", [h("p", { class: "lead" }, "Ứng dụng chưa có bảng nào. Hãy thêm bảng đầu tiên, ví dụ Đơn nghỉ phép, Thiết bị hoặc Khách hàng."), button("Thêm bảng", add, { symbol: "plus" })]),
+          : panel("Bắt đầu", [h("p", { class: "lead" }, "Ứng dụng chưa có bảng nào. Hãy thêm bảng đầu tiên, ví dụ Đơn nghỉ phép, Thiết bị hoặc Khách hàng."), h("div", { class: "actions" }, button("Thêm bảng", add, { symbol: "plus" }), button("Tạo bảng từ Excel", addFromSheet, { kind: "secondary" }))]),
       ),
     );
   }

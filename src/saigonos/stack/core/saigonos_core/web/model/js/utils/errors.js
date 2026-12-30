@@ -1,33 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
+import { formatProblem, tooManyDecimals } from "../../../shared/js/utils/formats.js";
 import { inner } from "./model.js";
-import { numberText } from "./numbers.js";
 
 const RULE = /constraint "([^"]+)"/;
 const COLUMN = /column "([^"]+)"/;
-const FORMATS = {
-  email: "Hãy nhập địa chỉ email, ví dụ ten@example.com.",
-  phone: "Hãy nhập số điện thoại, ví dụ 0900 000 001.",
-  url: "Hãy nhập đường dẫn bắt đầu bằng https://.",
-};
 const MESSAGES = {
   unique: () => "Giá trị này đã được dùng.",
   ref: () => "Lựa chọn này không còn nữa. Hãy chọn lại.",
   text: () => "Giá trị trống hoặc dài hơn mức cho phép.",
-  format: ({ format }) => FORMATS[format],
+  format: ({ format }) => formatProblem(format),
   range: () => "Giá trị nằm ngoài khoảng cho phép.",
   scale: ({ decimals }) => tooManyDecimals(decimals),
   choice: () => "Hãy chọn một giá trị trong danh sách.",
+  files: ({ many }) => (many ? "Trường này nhận tối đa 20 file." : "Trường này chỉ nhận một file."),
 };
 const NEEDED = "Hãy nhập giá trị.";
 const NOT_ALLOWED = "Tài khoản không có quyền thực hiện việc này.";
+const OWN_WORDS = "Vai trò của bạn";
 const IN_USE = "Dữ liệu này đang được dùng ở nơi khác nên chưa xóa được.";
 const BROKEN = new Set(["23505", "23514", "23P01"]);
-
-export function tooManyDecimals(decimals) {
-  return decimals === 0 ? "Hãy nhập một số không có phần thập phân." : `Phần thập phân có tối đa ${numberText(decimals)} chữ số.`;
-}
-
-export const formatProblem = (format) => FORMATS[format];
 
 function fieldRule(entity, name) {
   for (const field of entity.fields) {
@@ -66,7 +57,7 @@ function missing(message, model, entity) {
 export function explained(error, model, entity) {
   const { code, message = "" } = error.data ?? {};
   if (code === "42501") {
-    return { field: null, text: NOT_ALLOWED };
+    return { field: null, text: message.startsWith(OWN_WORDS) ? message : NOT_ALLOWED };
   }
   if (code === "23502") {
     return missing(message, model, entity);
@@ -79,7 +70,7 @@ export function explained(error, model, entity) {
   if (rule) {
     return placed(rule, entity);
   }
-  if (code === "23503" || (BROKEN.has(code) && name)) {
+  if ((code === "23503" || BROKEN.has(code)) && name) {
     return { field: null, text: `Dữ liệu không đạt quy tắc ${name} của ứng dụng.` };
   }
   return { field: null, text: error.message };

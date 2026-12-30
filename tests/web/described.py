@@ -14,6 +14,7 @@ CASES = json.loads((ROOT / "tests" / "formulas.json").read_text(encoding="utf-8"
 APPS = {
     "devices": ROOT / "examples" / "thiet-bi",
     "shop": ROOT / "tests" / "integration" / "apps" / "mua-sam",
+    "leave": ROOT / "tests" / "integration" / "apps" / "don-nghi",
 }
 OPERANDS = {
     name: Operand(field["kind"], tuple(field.get("titles", {}).items()))

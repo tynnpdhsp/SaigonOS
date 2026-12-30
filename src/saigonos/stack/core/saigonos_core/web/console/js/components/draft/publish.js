@@ -6,10 +6,12 @@ import { facts, list, panel } from "../../../../shared/js/components/panel.js";
 import { sameApp } from "../../model/manifest.js";
 import { dropDraft, exportDraft, forget, packDraft } from "../../services/drafts.js";
 import { follow, request } from "../../services/jobs.js";
+import { keepRows, rowsFromSheets } from "../../services/sheets.js";
 import { jobLog } from "../joblog.js";
 import { problemList } from "./problems.js";
 
 const NOTHING = "Bản nháp giống hệt bản đang dùng nên chưa có gì để phát hành.";
+const SHOWN = 5;
 const TECHNICAL = / \([a-z0-9_]+\)/g;
 
 function changesOf(plan, editor) {
@@ -41,15 +43,28 @@ export function publishView({ editor, signal, open, go }) {
       node.replaceChildren(panel("Phát hành", h("p", { class: "empty" }, NOTHING)));
       return;
     }
+    const sheets = await rowsFromSheets(editor, signal);
+    await keepRows(editor, sheets);
     const packageId = await packDraft(editor.id);
     const job = await follow(await request({ action: "check", package_id: packageId }, signal), () => {}, signal);
     if (job.status === "failed") {
       throw new Error(job.lines.at(-1) ?? "Chưa lập được kế hoạch phát hành.");
     }
-    review(job.plan, packageId);
+    review(job.plan, packageId, sheets.filter(({ left }) => left.length > 0));
   }
 
-  function review(plan, packageId) {
+  function skipped({ title, left }) {
+    const reasons = left.slice(0, SHOWN).map(({ line, problems }) => `Dòng ${line}: ${problems.join(", ")}.`);
+    const more = left.length > SHOWN ? [`Và ${left.length - SHOWN} dòng khác.`] : [];
+    return h(
+      "div",
+      { class: "notice notice-warning", role: "status" },
+      h("p", {}, `${left.length} dòng của bảng ${title} chưa đúng nên sẽ được bỏ qua. Bạn sửa file rồi nhập thêm sau khi phát hành, hoặc đổi kiểu của trường.`),
+      h("ul", {}, [...reasons, ...more].map((text) => h("li", {}, text))),
+    );
+  }
+
+  function review(plan, packageId, sheets) {
     const ready = plan.problems.length === 0;
     const changes = changesOf(plan, editor);
     const { installed, version } = plan;
@@ -57,6 +72,7 @@ export function publishView({ editor, signal, open, go }) {
       panel(installed ? "Phát hành bản mới" : "Phát hành lần đầu", [
         ready ? null : notice("error", plan.problems),
         plan.warnings.length > 0 ? notice("warning", plan.warnings) : null,
+        sheets.map(skipped),
         facts([
           ["Phiên bản", installed ? `${installed} lên ${version}` : version],
           ["Địa chỉ", `/apps/${plan.name}/`],

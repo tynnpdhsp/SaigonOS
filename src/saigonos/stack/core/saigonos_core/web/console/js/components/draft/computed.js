@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { h } from "../../../../shared/js/components/dom.js";
+import { h, icon } from "../../../../shared/js/components/dom.js";
 import { labeled, selectInput, textInput } from "../../../../shared/js/components/labeled.js";
+import { button } from "../../../../shared/js/components/link.js";
 import { operandsOf } from "../../model/formula.js";
-import { sourcesOf } from "../../model/places.js";
+import { sourceIn } from "../../model/manifest.js";
+import { firstPair, pairsOf, sourcesOf } from "../../model/places.js";
 import { kindOf, TAKES } from "../../model/types.js";
 import { conditionList } from "./conditions.js";
 
@@ -13,7 +15,8 @@ const CYCLES = [
   { value: "never", title: "Đánh số liên tục" },
 ];
 const DIGITS = [3, 4, 5, 6].map((count) => ({ value: String(count), title: `${count} chữ số` }));
-const NO_SOURCE = "Chưa có bảng nào liên kết tới bảng này. Hãy thêm ở bảng kia một trường Liên kết bảng khác, hoặc đặt bảng kia làm bảng con.";
+const NO_SOURCE = "Ứng dụng chưa có bảng nào khác. Hãy thêm bảng cần tính trước.";
+const MOST_PAIRS = 3;
 
 function example(pattern) {
   const [year, month] = new Date().toISOString().split("-");
@@ -43,18 +46,47 @@ export function codeInputs({ id, field, put, refresh, problem }) {
 }
 
 export function rollupInputs({ id, editor, entity, field, change, refresh, problem, under }) {
-  const sources = sourcesOf(editor.manifest, entity);
+  const sources = sourcesOf(editor.manifest, entity, editor.kinds);
   const { rollup } = field;
-  const at = sources.findIndex((item) => item.table === rollup.table && item.link === rollup.link);
+  const at = sources.findIndex((item) => item.table === rollup.table && item.link === rollup.link && Boolean(item.matched) === Boolean(rollup.match));
   if (sources.length === 0) {
     return h("p", { class: "field-problem field-wide" }, NO_SOURCE);
   }
   const source = sources[at]?.source;
   const set = (values) => change((item) => (item.rollup = { ...item.rollup, ...values }));
-  const pickSource = (index) => {
-    const { table, link } = sources[Number(index)];
-    change((item) => (item.rollup = { table, ...(link ? { link } : {}), take: "count" }));
-  };
+  const pickSource = (index) => change((item) => (item.rollup = sourceIn(entity, sources[Number(index)], editor.kinds)));
+
+  function pairRow(pair, place) {
+    const box = id(`ghep-${place}`);
+    const usable = pairsOf(entity, source, editor.kinds);
+    const matches = usable.find((item) => item.field.name === pair.field)?.matches ?? [];
+    const named = (list) => list.map((item) => ({ value: item.name, title: item.title }));
+    const edit = (values) => change((item) => Object.assign(item.rollup.match[place], values));
+    const pick = (name) => edit({ field: name, to: usable.find((item) => item.field.name === name).matches[0].name });
+    return h(
+      "li",
+      { class: "condition", "data-key": box },
+      h(
+        "div",
+        { class: "condition-parts" },
+        selectInput(`${box}-day`, pair.field, named(usable.map((item) => item.field)), pick, { "aria-label": "Trường của bảng này" }),
+        h("span", { class: "muted" }, "giống"),
+        selectInput(`${box}-kia`, pair.to, named(matches), (name) => edit({ to: name }), { "aria-label": `Trường của bảng ${source.title}` }),
+      ),
+      h("button", { type: "button", class: "icon-button small", "aria-label": `Bỏ cặp ${place + 1}`, disabled: rollup.match.length === 1, onclick: () => change((item) => item.rollup.match.splice(place, 1)) }, icon("close")),
+    );
+  }
+
+  function pairs() {
+    const next = firstPair(entity, source, editor.kinds, rollup.match);
+    return h(
+      "div",
+      { class: "field field-wide", "data-key": id("ghep") },
+      h("span", { class: "field-label" }, `Tính các dòng của bảng ${source.title} có`),
+      h("ol", { class: "conditions" }, rollup.match.map(pairRow)),
+      button("Thêm cặp giống nhau", () => change((item) => item.rollup.match.push(next)), { kind: "secondary", symbol: "plus", disabled: rollup.match.length >= MOST_PAIRS || !next }),
+    );
+  }
   const measured = source?.fields.filter((item) => item.title && ["number", ...(["min", "max"].includes(rollup.take) ? ["date", "datetime", "time"] : [])].includes(kindOf(source, item, editor.kinds))) ?? [];
   const pickTake = (take) =>
     change((item) => {
@@ -66,6 +98,7 @@ export function rollupInputs({ id, editor, entity, field, change, refresh, probl
   return [
     labeled(id("nguon"), "Tính trên bảng", selectInput(id("nguon"), at < 0 ? "" : String(at), tables, pickSource), { needed: true, problem: problem("rollup") ?? problem("rollup", "table") }),
     labeled(id("cach"), "Cách tính", selectInput(id("cach"), rollup.take, TAKES, pickTake)),
+    source && rollup.match ? pairs() : null,
     rollup.take === "count" ? null : labeled(id("truong-tinh"), "Trường được tính", selectInput(id("truong-tinh"), rollup.field, fields, (name) => set({ field: name })), { needed: true, problem: problem("rollup", "field") }),
     source
       ? h(
@@ -78,6 +111,7 @@ export function rollupInputs({ id, editor, entity, field, change, refresh, probl
             conditions: rollup.where ?? [],
             operands: operandsOf(editor.manifest, source, { links: false }),
             kinds: editor.kinds,
+            moving: false,
             change: (edit, key) =>
               change((item) => {
                 item.rollup.where ??= [];

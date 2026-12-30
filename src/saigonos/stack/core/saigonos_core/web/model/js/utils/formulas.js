@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { dayText } from "../../../shared/js/utils/days.js";
 import { moment } from "../../../shared/js/utils/format.js";
-import { dayText } from "./days.js";
 import { clockSeconds, DAY, dayAt, dayNumber, dayOf, HOUR, momentAt } from "./moments.js";
 
 const DIGITS = 15;
@@ -58,6 +58,8 @@ export function ordered(kind, first, second) {
   switch (kind) {
     case "text":
       return first === second ? 0 : words.compare(first, second) || 1;
+    case "person":
+      return first === second ? 0 : 1;
     case "datetime":
       return Date.parse(first) - Date.parse(second);
     case "time":
@@ -94,6 +96,9 @@ class Reader {
   }
 
   text(node) {
+    if (node.kind === "person") {
+      return this.valueOf(`${node.field}_name`) ?? "";
+    }
     const value = this.raw(node);
     if (value === null) {
       return "";

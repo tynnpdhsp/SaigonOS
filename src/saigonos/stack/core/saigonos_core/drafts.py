@@ -3,12 +3,14 @@ import io
 import json
 import re
 import zipfile
+import zlib
 from contextlib import suppress
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from asyncpg import Connection, Record, UniqueViolationError
 from fastapi import APIRouter, HTTPException, Request
+from fastapi import Path as PathParam
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
@@ -20,6 +22,7 @@ from saigonos_core.console import (
     PART_SIZE,
     Admin,
     Package,
+    content_of,
     declarative,
     name_of,
 )
@@ -30,9 +33,9 @@ from saigonos_core.manifest import (
     MANIFEST,
     NAME_LENGTH,
     NAME_PATTERN,
-    REQUIRED_FILES,
     RESERVED_NAMES,
     RESERVED_PREFIX,
+    WRITTEN,
     Manifest,
     message,
     without_rule_kind,
@@ -42,6 +45,7 @@ from saigonos_core.modeling import Model, described
 from saigonos_core.naming import app_name, renamed
 from saigonos_core.patterns import TEXT_PATTERN, TITLE_LENGTH
 from saigonos_core.plans import version_key
+from saigonos_core.starting import LARGEST
 
 SCHEMA_URL = (
     "https://raw.githubusercontent.com/tynnpdhsp/SaigonOS/main/schemas/saigonos-app.schema.json"
@@ -89,6 +93,16 @@ WHERE app = $1 ORDER BY id DESC
 """
 VERSION = "SELECT manifest FROM core.app_versions WHERE id = $1 AND app = $2"
 
+KEEP_FILE = """
+INSERT INTO core.app_draft_files (draft, name, content) VALUES ($1, $2, $3)
+ON CONFLICT (draft, name) DO UPDATE SET content = excluded.content, updated_at = now()
+"""
+FILE = "SELECT content FROM core.app_draft_files WHERE draft = $1 AND name = $2"
+FROM_SHEET = "rows_from"
+DATA_FOLDER = "data/"
+NO_ROWS = b"[]"
+GZIP = 31
+
 NO_DRAFT = "Không tìm thấy bản nháp. Bản nháp đã được phát hành hoặc đã bị xóa"
 NO_APP = "Không tìm thấy ứng dụng"
 NO_VERSION = "Không tìm thấy phiên bản này của ứng dụng"
@@ -103,10 +117,16 @@ NOT_READY = "Bản nháp còn chỗ chưa đúng nên chưa phát hành được
 NOT_VALID = "Bản nháp còn chỗ chưa đúng nên chưa xem thử được"
 NEEDS_TITLE = "Hãy đặt tên cho ứng dụng"
 NO_ENTITIES = "Ứng dụng chưa có bảng nào."
+NO_FILE = "Không tìm thấy dữ liệu từ Excel của bản nháp"
+NOT_GZIP = "Dữ liệu gửi lên không phải là nội dung nén gzip"
+FILE_TOO_LARGE = "File Excel có quá nhiều dữ liệu. Hãy chia thành nhiều phần"
+NOT_PACKED = "Dữ liệu từ Excel của bảng {title} chưa sẵn sàng. Hãy mở lại mục Phát hành"
 
 Title = Annotated[str, Field(pattern=TEXT_PATTERN, max_length=TITLE_LENGTH)]
 AppName = Annotated[str, Field(pattern=NAME_PATTERN, max_length=NAME_LENGTH)]
 Path = list[str | int]
+FileKind = Literal["sheet", "data"]
+FileName = Annotated[str, PathParam(pattern="^[a-z0-9_-]{1,40}$")]
 
 
 class NewDraft(BaseModel):
@@ -204,16 +224,27 @@ def blank(name: str, title: str) -> dict[str, Any]:
     return {"name": name, "title": title, "version": FIRST_VERSION, "roles": roles, "entities": []}
 
 
+def cleaned(manifest: dict[str, Any]) -> dict[str, Any]:
+    entities = manifest.get("entities")
+    if not isinstance(entities, list):
+        return manifest
+    kept = [
+        {key: value for key, value in entity.items() if key != FROM_SHEET}
+        if isinstance(entity, dict)
+        else entity
+        for entity in entities
+    ]
+    return manifest | {"entities": kept}
+
+
 def problems_of(manifest: dict[str, Any]) -> list[DraftProblem]:
     problems = [
-        DraftProblem(path=[key], message=f"{HAS_CODE}.")
-        for key in REQUIRED_FILES
-        if key in manifest
+        DraftProblem(path=[key], message=f"{HAS_CODE}.") for key in WRITTEN if key in manifest
     ]
     if manifest.get("entities") == []:
         problems.append(DraftProblem(path=["entities"], message=NO_ENTITIES))
     try:
-        Manifest.model_validate(manifest)
+        Manifest.model_validate(cleaned(manifest))
     except ValidationError as error:
         problems += [
             DraftProblem(path=list(without_rule_kind(detail["loc"])), message=message(detail))
@@ -224,7 +255,7 @@ def problems_of(manifest: dict[str, Any]) -> list[DraftProblem]:
 
 def kinds_of(manifest: dict[str, Any]) -> dict[str, str]:
     entities = []
-    for entity in manifest.get("entities", []):
+    for entity in cleaned(manifest).get("entities", []):
         with suppress(ValidationError):
             entities.append(Entity.model_validate(entity))
     model = Model(entities)
@@ -244,12 +275,18 @@ def next_version(installed: str | None) -> str:
     return f"{major}.{minor + 1}.0"
 
 
-def package_of(manifest: dict[str, Any], version: str) -> bytes:
-    checked = Manifest.model_validate(manifest | {"version": version, "$schema": SCHEMA_URL})
+def package_of(
+    manifest: dict[str, Any], version: str, files: dict[str, bytes] | None = None
+) -> bytes:
+    data = DATA_FOLDER if files else None
+    named = cleaned(manifest) | {"version": version, "$schema": SCHEMA_URL, "data": data}
+    checked = Manifest.model_validate(named)
     content = checked.model_dump(mode="json", by_alias=True, exclude_defaults=True)
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(MANIFEST, json.dumps(content, ensure_ascii=False, indent=2) + "\n")
+        for name, rows in (files or {}).items():
+            archive.writestr(f"{DATA_FOLDER}{name}.json", rows)
     return output.getvalue()
 
 
@@ -399,7 +436,7 @@ async def get_model(draft_id: int, request: Request, admin: Admin) -> DraftModel
     manifest = json.loads(row["manifest"])
     if problems_of(manifest):
         raise HTTPException(409, NOT_VALID)
-    entities = MODEL_ENTITIES.validate_python(manifest["entities"])
+    entities = MODEL_ENTITIES.validate_python(cleaned(manifest)["entities"])
     return DraftModel(
         name=manifest["name"],
         title=manifest["title"],
@@ -453,6 +490,56 @@ async def rename_draft(draft_id: int, wanted: NewName, request: Request, admin: 
     return DraftRef(id=draft_id)
 
 
+def unpacked(content: bytes) -> bytes:
+    reader = zlib.decompressobj(wbits=GZIP)
+    try:
+        found = reader.decompress(content, LARGEST + 1)
+    except zlib.error:
+        raise HTTPException(422, NOT_GZIP) from None
+    if len(found) > LARGEST:
+        raise HTTPException(413, FILE_TOO_LARGE)
+    if not reader.eof:
+        raise HTTPException(422, NOT_GZIP)
+    return found
+
+
+@router.put("/drafts/{draft_id}/files/{kind}/{name}", status_code=204)
+async def keep_file(
+    draft_id: int, kind: FileKind, name: FileName, request: Request, admin: Admin
+) -> None:
+    content = await content_of(request, FILE_TOO_LARGE)
+    unpacked(content)
+    async with request.app.state.database.service_session(admin) as connection:
+        await draft_of(connection, draft_id)
+        await connection.execute(KEEP_FILE, draft_id, f"{kind}/{name}", content)
+
+
+@router.get("/drafts/{draft_id}/files/{kind}/{name}")
+async def get_file(
+    draft_id: int, kind: FileKind, name: FileName, request: Request, admin: Admin
+) -> Response:
+    async with request.app.state.database.service_session(admin) as connection:
+        content = await connection.fetchval(FILE, draft_id, f"{kind}/{name}")
+    if content is None:
+        raise HTTPException(404, NO_FILE)
+    return Response(unpacked(content), media_type="application/json")
+
+
+async def starting_files(
+    connection: Connection, draft_id: int, manifest: dict[str, Any]
+) -> dict[str, bytes]:
+    found = {}
+    for entity in manifest["entities"]:
+        if FROM_SHEET in entity:
+            content = await connection.fetchval(FILE, draft_id, f"data/{entity['name']}")
+            if content is None:
+                raise HTTPException(409, NOT_PACKED.format(title=entity["title"]))
+            rows = unpacked(content)
+            if rows != NO_ROWS:
+                found[entity["name"]] = rows
+    return found
+
+
 async def packed(connection: Connection, draft_id: int) -> tuple[str, str, bytes]:
     row = await draft_of(connection, draft_id)
     manifest = json.loads(row["manifest"])
@@ -460,7 +547,8 @@ async def packed(connection: Connection, draft_id: int) -> tuple[str, str, bytes
     if problems_of(manifest):
         raise HTTPException(409, NOT_READY)
     version = next_version(installed["version"] if installed else None)
-    return row["app"], version, package_of(manifest, version)
+    files = await starting_files(connection, draft_id, manifest)
+    return row["app"], version, package_of(manifest, version, files)
 
 
 @router.post("/drafts/{draft_id}/package", status_code=201)

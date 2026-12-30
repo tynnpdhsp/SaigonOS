@@ -5,6 +5,7 @@ import { draftPage } from "../pages/draft.js";
 import { installPage } from "../pages/install.js";
 import { jobPage } from "../pages/job.js";
 import { newPage } from "../pages/new.js";
+import { newUserPage } from "../pages/newuser.js";
 import { systemPage } from "../pages/system.js";
 import { userPage } from "../pages/user.js";
 import { usersPage } from "../pages/users.js";
@@ -23,6 +24,7 @@ const ROUTES = [
   { pattern: /^ban-nhap\/([0-9]+)(?:\/(thong-tin|du-lieu|vai-tro|xem-thu|phat-hanh))?$/, menu: "ung-dung", page: draftPage },
   { pattern: /^yeu-cau\/([0-9]+)$/, menu: "ung-dung", page: jobPage },
   { pattern: /^nguoi-dung$/, menu: "nguoi-dung", page: usersPage },
+  { pattern: /^nguoi-dung\/tao$/, menu: "nguoi-dung", page: newUserPage },
   { pattern: /^nguoi-dung\/([A-Za-z0-9-]+)$/, menu: "nguoi-dung", page: userPage },
   { pattern: /^he-thong$/, menu: "he-thong", page: systemPage },
 ];

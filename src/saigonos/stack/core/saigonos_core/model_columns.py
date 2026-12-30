@@ -2,9 +2,9 @@
 import unicodedata
 from decimal import Decimal
 
-from saigonos_core.conditions import NOW, TODAY
-from saigonos_core.entities import FORMATS, SEARCH_FIELD, Entity, EntityField
-from saigonos_core.expressions import BOOLEAN, DATE, DATETIME, NUMBER, TEXT, TIME, quote
+from saigonos_core.conditions import ME, NOW, TODAY
+from saigonos_core.entities import FORMATS, MOST_FILES, SEARCH_FIELD, Entity, EntityField
+from saigonos_core.expressions import BOOLEAN, DATE, DATETIME, NAMED, NUMBER, TEXT, TIME, quote
 from saigonos_core.modeling import Model
 
 COLUMN_TYPES = {
@@ -19,6 +19,8 @@ COLUMN_TYPES = {
     "choice": "text",
     "multi_choice": "text[]",
     "reference": "bigint",
+    "person": "text",
+    "file": "jsonb",
     "code": "text",
 }
 RESULT_TYPES = {
@@ -32,7 +34,7 @@ RESULT_TYPES = {
 CLOCK = "core.system_timezone()"
 VIETNAMESE = 'COLLATE "vi-x-icu"'
 BYTES = 'COLLATE "C"'
-NAMED = ("text", "code")
+SEARCHED = ("text", "code")
 ACCENTED = "àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ"
 PLAIN = "".join(unicodedata.normalize("NFD", letter)[0] for letter in ACCENTED).replace("đ", "d")
 
@@ -63,6 +65,8 @@ def literal(field: EntityField) -> str | None:
         return f"(now() AT TIME ZONE {CLOCK})::date"
     if (field.type, value) == ("datetime", NOW):
         return "now()"
+    if (field.type, value) == ("person", ME):
+        return "core.uid()"
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, int | float):
@@ -91,6 +95,8 @@ def rules_of(field: EntityField) -> dict[str, str]:
         rules["choice"] = f"{column} IN ({values_in(field)})"
     elif field.type == "multi_choice":
         rules["choice"] = f"{column} <@ ARRAY[{values_in(field)}] AND cardinality({column}) > 0"
+    elif field.type == "file":
+        rules["files"] = f"jsonb_array_length({column}) <= {MOST_FILES if field.many else 1}"
     if field.format is not None:
         rules["format"] = f"{column} ~ {quote(FORMATS[field.format])}"
     bounds = [
@@ -115,7 +121,7 @@ def unique_index(entity: Entity, field: EntityField) -> str:
 
 def column_of(model: Model, entity: Entity, field: EntityField) -> str:
     parts = [quoted(field.name), column_type(model, entity, field)]
-    if field.type in NAMED or (field.type == "formula" and parts[1] == "text"):
+    if field.type in SEARCHED or (field.type == "formula" and parts[1] == "text"):
         parts.append(VIETNAMESE)
     if field.needed:
         parts.append("NOT NULL")
@@ -125,8 +131,21 @@ def column_of(model: Model, entity: Entity, field: EntityField) -> str:
     return " ".join(parts)
 
 
+def name_column(field: EntityField) -> str:
+    return quoted(f"{field.name}{NAMED}")
+
+
+def columns_of(model: Model, entity: Entity, field: EntityField) -> list[str]:
+    own = column_of(model, entity, field)
+    return [own, f"{name_column(field)} text {VIETNAMESE}"] if field.type == "person" else [own]
+
+
 def search_column(entity: Entity) -> str:
-    texts = [quoted(field.name) for field in entity.fields if field.type in NAMED]
+    texts = [
+        name_column(field) if field.type == "person" else quoted(field.name)
+        for field in entity.fields
+        if field.type in (*SEARCHED, "person")
+    ]
     folded = "''::text"
     if texts:
         joined = " || ' ' || ".join(f"coalesce({name}, '')" for name in texts)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { mapNames } from "./formula.js";
+import { kindOf, MAKER, typeOf } from "./types.js";
 
 const find = (manifest, name) => manifest.entities.find((entity) => entity.name === name);
 
@@ -23,6 +24,9 @@ function mapPaths(manifest, change) {
         for (const key of ["link", "field"].filter((name) => field.rollup[name])) {
           field.rollup[key] = change(source, field.rollup[key]);
         }
+        for (const pair of field.rollup.match ?? []) {
+          Object.assign(pair, { field: change(entity, pair.field), to: change(source, pair.to) });
+        }
         mapConditions(field.rollup.where, source, change);
       }
     }
@@ -33,6 +37,9 @@ function mapPaths(manifest, change) {
       for (const key of ["start", "end"].filter((name) => rule[name])) {
         rule[key] = change(entity, rule[key]);
       }
+    }
+    for (const rule of entity.access.filter((item) => item.person)) {
+      rule.person = change(entity, rule.person);
     }
     if (entity.label) {
       entity.label = change(entity, entity.label);
@@ -53,6 +60,11 @@ export function renameField(manifest, target, field, fresh) {
     return tail ? `${head}.${tail}` : head;
   });
   field.name = fresh;
+  const columns = target.rows_from?.columns ?? {};
+  if (old in columns) {
+    columns[fresh] = columns[old];
+    delete columns[old];
+  }
 }
 
 export function renameEntity(manifest, entity, fresh) {
@@ -73,11 +85,36 @@ export function renameEntity(manifest, entity, fresh) {
   }
 }
 
-export function sourcesOf(manifest, entity) {
-  return manifest.entities.flatMap((source) => [
+const PAIRED = new Set(["text", "integer", "boolean", "date", "choice", "reference", "person"]);
+const fieldsIn = (entity) => [...entity.fields.filter((field) => field.title), MAKER];
+
+const titled = (field) => field.title.trim().toLowerCase();
+
+export function sourcesOf(manifest, entity, kinds = {}) {
+  const linked = manifest.entities.flatMap((source) => [
     ...(source.part_of === entity.name ? [{ table: source.name, title: source.title, source }] : []),
     ...source.fields
       .filter((field) => field.entity === entity.name)
       .map((field) => ({ table: source.name, link: field.name, title: `${source.title}, theo ${field.title}`, source })),
   ]);
+  const others = manifest.entities
+    .filter((source) => source !== entity && source.title && pairsOf(entity, source, kinds).length > 0)
+    .map((source) => ({ table: source.name, matched: true, title: `${source.title}, theo giá trị giống nhau`, source }));
+  return [...linked, ...others];
+}
+
+export function pairsOf(entity, source, kinds) {
+  const alike = (field) => (other) =>
+    (PAIRED.has(typeOf(other)) || typeOf(other) === "formula") && kindOf(source, other, kinds) === kindOf(entity, field, kinds) && other.entity === field.entity;
+  return fieldsIn(entity)
+    .filter((field) => PAIRED.has(typeOf(field)))
+    .map((field) => ({ field, matches: fieldsIn(source).filter(alike(field)) }))
+    .filter(({ matches }) => matches.length > 0);
+}
+
+export function firstPair(entity, source, kinds, used = []) {
+  const free = pairsOf(entity, source, kinds).filter(({ field }) => !used.some((pair) => pair.field === field.name));
+  const alike = ({ field, matches }) => field !== MAKER && matches.find((other) => titled(other) === titled(field));
+  const found = free.find(alike) ?? free.find(({ field }) => field.type === "person") ?? free[0];
+  return found ? { field: found.field.name, to: (alike(found) || found.matches[0]).name } : null;
 }

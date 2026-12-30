@@ -9,12 +9,13 @@ import { createRow, linesOf, rowOf, updateRow } from "../services/rows.js";
 import { explained } from "../utils/errors.js";
 import { same, takenFrom } from "../utils/figures.js";
 import { layoutOf } from "../utils/layout.js";
-import { inner } from "../utils/model.js";
+import { inner, isComputed } from "../utils/model.js";
 
 const NOT_ALLOWED = "Tài khoản không có quyền sửa dữ liệu này.";
 const WRONG = "Có ô chưa đúng. Hãy xem lời nhắc dưới từng ô.";
 
-const seenOnNew = (entity) => (field) => field.type !== "code" && (field.type !== "rollup" || entity.parts.includes(field.rollup.table));
+const seenOnNew = (entity) => (field) =>
+  field.type !== "code" && (field.type !== "rollup" || entity.parts.includes(field.rollup.table)) && (isComputed(field) || entity.edits(field));
 
 function formPage({ model, entity, go }, { row = null, lines = [], starts = {}, title, back, store }) {
   const { groups, parts } = layoutOf(entity);

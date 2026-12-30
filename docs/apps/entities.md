@@ -66,7 +66,7 @@ Một ứng dụng có tối đa 40 thực thể.
 |---|---|---|
 | `text` | Một dòng chữ. Đây là kiểu mặc định | `max_length`, mặc định 200, và `format` |
 | `long_text` | Đoạn văn bản nhiều dòng | `max_length`, mặc định 5000 |
-| `integer` | Số nguyên | `min`, `max`, `unit` |
+| `integer` | Số nguyên | `min`, `max`, `unit`, `plain` |
 | `number` | Số có phần thập phân | `min`, `max`, `unit`, `decimals` |
 | `boolean` | Có hoặc không | |
 | `date` | Ngày | |
@@ -75,22 +75,26 @@ Một ứng dụng có tối đa 40 thực thể.
 | `choice` | Một trong các lựa chọn khai ở `choices` | `choices`, bắt buộc |
 | `multi_choice` | Một hoặc nhiều lựa chọn khai ở `choices` | `choices`, bắt buộc |
 | `reference` | Một dòng của thực thể khác, hoặc của chính thực thể đó | `entity`, bắt buộc |
+| `person` | Một [người dùng của ứng dụng](#người-và-file) | `role` |
+| `file` | [File đính kèm](#người-và-file) | `many` |
 | `code` | [Mã tự tăng](entity-logic.md#mã-tự-tăng), ví dụ `DN-2026-0001` | `pattern`, bắt buộc |
-| `formula` | Kết quả của một [công thức](entity-logic.md#công-thức) | `formula`, bắt buộc, `unit`, `decimals` |
-| `rollup` | Số liệu [tính từ các dòng của thực thể khác](entity-logic.md#số-liệu-từ-bảng-khác) | `rollup`, bắt buộc, `unit`, `decimals` |
+| `formula` | Kết quả của một [công thức](entity-logic.md#công-thức) | `formula`, bắt buộc, `unit`, `decimals`, `plain` |
+| `rollup` | Số liệu [tính từ các dòng của thực thể khác](entity-logic.md#số-liệu-từ-bảng-khác) | `rollup`, bắt buộc, `unit`, `decimals`, `plain` |
 
 Mỗi trường có tên cột `name` dài tối đa 26 ký tự, tên hiển thị `title` và các tùy chọn sau:
 
 - `required`: trường phải có giá trị.
-- `unique`: hai dòng không được có cùng giá trị. Tùy chọn này không dùng được với `long_text`, `boolean` và `multi_choice`. Trường `text` có tùy chọn này dài tối đa 500 ký tự.
-- `default`: giá trị mặc định, không dùng được với `reference` và `multi_choice`. Ngày viết theo dạng `2026-12-30`, ngày giờ viết kèm múi giờ như `2026-12-30T08:00:00+07:00`. Giá trị `today` là ngày nhập, `now` là thời điểm nhập.
+- `unique`: hai dòng không được có cùng giá trị. Tùy chọn này không dùng được với `long_text`, `boolean`, `multi_choice` và `file`. Trường `text` có tùy chọn này dài tối đa 500 ký tự.
+- `default`: giá trị mặc định, không dùng được với `reference`, `multi_choice` và `file`. Ngày viết theo dạng `2026-12-30`, ngày giờ viết kèm múi giờ như `2026-12-30T08:00:00+07:00`. Giá trị `today` là ngày nhập, `now` là thời điểm nhập. Với `person`, giá trị `me` là người nhập.
 - `format`: dạng của trường `text`, là `email`, `phone` hoặc `url`.
 - `unit`: đơn vị hiện sau số, ví dụ `đồng` hoặc `%`.
 - `decimals`: số chữ số thập phân.
+- `plain`: hiện số liền, không tách hàng nghìn, dùng cho năm hoặc mã số.
 - `hint`: câu hướng dẫn hiện dưới ô nhập.
 - `group`: tên của một nhóm mới trên form, bắt đầu từ trường này.
 - `wide`: ô nhập rộng cả dòng của form.
 - `show_when`: trường [chỉ hiện khi đạt điều kiện](entity-logic.md#trường-hiện-theo-điều-kiện).
+- `editors`: các role được nhập và sửa trường này, ví dụ chỉ trưởng phòng đổi được trường Kết quả. Người sửa được dòng nhưng không có role này thấy giá trị mà không sửa được.
 
 Ba kiểu `code`, `formula` và `rollup` do cơ sở dữ liệu tính. Người dùng không nhập được, và lời gọi API ghi vào các trường này bị từ chối.
 
@@ -113,12 +117,35 @@ Mỗi lựa chọn của kiểu `choice` và `multi_choice` có giá trị lưu 
 
 Các quy tắc trên được cơ sở dữ liệu kiểm tra, nên lời gọi API trực tiếp cũng phải tuân theo.
 
+## Người và file
+
+Trường `person` lưu mã của một người dùng trong Keycloak. Người chọn được là người có ít nhất một role của ứng dụng. Khi khai `role`, chỉ người có role đó được chọn:
+
+```json
+{ "name": "nguoi_duyet", "title": "Người duyệt", "type": "person", "required": true, "role": "nghi-phep.truong-phong" }
+```
+
+Lõi lưu kèm họ tên lúc chọn trong cột `<trường>_name`. Khi người dùng bị khóa tài khoản, các dòng cũ vẫn giữ họ tên này. Danh sách người, đơn vị và role được lõi đồng bộ từ Keycloak mỗi phút, gồm cả role gán qua nhóm. Ứng dụng chỉ đọc được họ tên và đơn vị của người có role của ứng dụng.
+
+Trường `file` nhận một file, hoặc tối đa 20 file khi `many` là `true`. File được tải lên qua [API file của lõi](files.md) rồi ghi vào trường dưới dạng mảng các mã file:
+
+```json
+{ "giay_to": [{ "id": "0199c0de-0000-7000-8000-000000000001" }] }
+```
+
+- Người dùng chỉ đính kèm được file do chính mình tải lên.
+- Ai xem được dòng thì tải được file của dòng. Người không xem được dòng thì không tải được, kể cả khi biết mã file.
+- Bỏ file khỏi trường hoặc xóa dòng thì file bị xóa.
+
 ## Quyền
 
 Mỗi phần tử của `access` cấp các quyền trong `allow` cho các role trong `roles`:
 
 - `read` là xem, `create` là thêm, `update` là sửa, `delete` là xóa. Quyền `update` và `delete` gồm cả quyền `read`.
 - Khi `own` là `true`, quyền chỉ áp dụng cho các dòng do chính người đó tạo.
+- Khi `unit` là `true`, quyền chỉ áp dụng cho các dòng do người cùng đơn vị tạo. Đơn vị của mỗi người được đặt ở [console](../admin/console.md#quản-lý-người-dùng). Người chưa có đơn vị không có quyền này.
+- Khi khai `person`, quyền chỉ áp dụng cho các dòng ghi chính người đó ở trường `person` này, ví dụ người được giao xử lý.
+- Mỗi phần tử dùng một trong ba giới hạn trên.
 - Một role có thể nằm trong nhiều phần tử. Người dùng có tổng các quyền đó.
 - Role không được khai báo thì không thấy dòng nào. Trong ví dụ trên, nhân viên gửi phiếu báo hỏng và chỉ thấy phiếu của mình, còn quản lý thấy mọi phiếu.
 
@@ -129,8 +156,12 @@ Lõi chuyển các quyền này thành chính sách RLS và lệnh `GRANT` cho r
 Menu có một mục cho mỗi thực thể mà người dùng được xem hoặc được thêm. Các màn hình gồm:
 
 - Danh sách: 20 dòng mỗi trang, hiện trường `label` và tối đa 5 trường khác theo thứ tự khai báo. Bấm vào tên cột để sắp xếp. Danh sách lọc được theo 3 trường `choice` hoặc `boolean` đầu tiên và tìm được trong các trường `text`, gõ có dấu hay không dấu đều được.
-- Chi tiết: mọi trường của dòng, người tạo, thời điểm tạo và sửa, cùng các dòng của thực thể khác đang trỏ tới dòng này.
+- Chi tiết: mọi trường của dòng, người tạo, thời điểm tạo và sửa, cùng các dòng của thực thể khác đang trỏ tới dòng này. File ảnh có hình thu nhỏ. Phần Lịch sử thay đổi ghi ai đã sửa trường nào, vào lúc nào, lấy từ [audit log](../admin/audit-log.md).
 - Thêm và sửa: mỗi trường có ô nhập theo kiểu của trường. Kết quả của công thức hiện ngay khi gõ. Ô của trường `reference` tìm dòng theo các trường `text` và hiện kèm trường `unique` của dòng, ví dụ mã thiết bị. Khi hai người cùng sửa một dòng, người lưu sau nhận thông báo và phải mở lại trang.
+- Nhập từ Excel: đọc file `.xlsx` hoặc `.csv` tối đa 5.000 dòng, ghép cột của file với trường theo tên, kiểm tra từng dòng rồi mới nhập. Dòng sai được bỏ qua, và danh sách các dòng này tải về được kèm lý do. Bảng có bảng con không có màn hình này.
+- Xuất Excel: tải về danh sách đang lọc, tối đa 10.000 dòng.
+
+File Excel được đọc và ghi ngay trên trình duyệt. Mỗi dòng nhập vào đi qua cùng các quy tắc và quyền như khi nhập ở form.
 
 ![Chi tiết một phòng cùng các thiết bị trong phòng](../assets/entities/detail.png)
 
@@ -143,9 +174,9 @@ Lõi tạo sẵn các cột sau trong mỗi bảng. Trường của thực thể
 | Cột | Ý nghĩa |
 |---|---|
 | `id` | Khóa chính, số tăng dần |
-| `owner`, `owner_name` | Mã và họ tên của người tạo |
+| `owner`, `owner_name`, `owner_unit` | Mã, họ tên và đơn vị của người tạo |
 | `created_at`, `updated_at` | Thời điểm tạo và thời điểm sửa gần nhất |
-| `search_text` | Nội dung các trường `text` và `code`, đã bỏ dấu và đổi thành chữ thường, dùng để tìm kiếm |
+| `search_text` | Nội dung các trường `text` và `code`, họ tên ở các trường `person`, đã bỏ dấu và đổi thành chữ thường, dùng để tìm kiếm |
 | `parent`, `position` | Mã của dòng cha và thứ tự trong dòng cha, chỉ có ở bảng con |
 
 API của ứng dụng dùng các bảng này như ở trang [Dữ liệu và API](database.md). Ví dụ, lời gọi sau tìm thiết bị theo tên và lấy kèm tên phòng:
@@ -159,7 +190,22 @@ const query = new URLSearchParams({
 const reply = await fetch(`/apps/thiet-bi/api/thiet_bi?${query}`, { headers });
 ```
 
+API có thêm các hàm `people_<thực thể>_<trường>` để tìm người chọn được ở một trường `person`, và `history_<thực thể>` để đọc lịch sử của một dòng.
+
 Khóa ngoại của trường `reference` có tên `<thực thể>_<trường>_ref`. Lời gọi cần ghi rõ các cột trong `select`, vì `select=*` bị từ chối khi bảng có trường đã ẩn.
+
+## Dữ liệu có sẵn
+
+Ứng dụng có thể kèm các dòng ban đầu, ví dụ danh mục phòng. Khai thư mục ở mục `data` của bản khai báo, trong đó mỗi file `<thực thể>.json` là một mảng các dòng:
+
+```json
+[
+  { "ma": "P101", "ten": "Phòng máy 1", "tang": 1 },
+  { "ma": "P102", "ten": "Phòng máy 2", "tang": 1 }
+]
+```
+
+Các dòng được thêm trong cùng transaction với lệnh tạo bảng. Bảng đã có từ trước thì file của bảng đó được bỏ qua, nên cập nhật ứng dụng không thêm dòng lần nữa. Trường không ghi trong dòng nhận giá trị mặc định. Mỗi bảng nhận tối đa 5.000 dòng. Trường `reference`, `person`, `file`, các trường tự tính và bảng con không nhận dữ liệu có sẵn.
 
 ## Thay đổi mô hình
 
@@ -180,6 +226,7 @@ Kế hoạch cài đặt:
 | Đổi `required`, `unique`, `format`, `max_length`, `min`, `max` hoặc `decimals` | Quy tắc của bảng được đổi. Kế hoạch đếm số dòng không đạt quy tắc mới, và lệnh cài đặt dừng khi còn dòng như vậy |
 | Bỏ một lựa chọn trong `choices` | Khi còn dòng đang chọn giá trị đó, lệnh cài đặt dừng. Để chuyển các dòng này sang lựa chọn khác, khai giá trị cũ ở `replaces` của lựa chọn thay thế |
 | Đổi `formula` hoặc `rollup` | Mọi dòng được tính lại |
+| Đổi `role`, `editors` | Dòng cũ được giữ nguyên. Lần nhập sau theo giá trị mới |
 | Đổi `rules` | Dòng cũ không đạt quy tắc `check` được giữ nguyên. Với `unique` và `no_overlap`, lệnh cài đặt dừng khi còn dòng không đạt |
 | Đổi kiểu | Chỉ đổi được `text` sang `long_text` và `integer` sang `number`. Với kiểu khác, hãy thêm một trường mới |
 | Đổi `name` | Được coi là bỏ trường cũ và thêm trường mới. Để đổi chữ trên màn hình, sửa `title` |

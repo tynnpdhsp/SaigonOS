@@ -4,8 +4,12 @@ const PLAIN = /^-?\d+(?:[.,]\d+)?$/;
 const NBSP = "\u00a0";
 const formatter = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 20 });
 
-export const numberText = (value) => formatter.format(value);
-export const measured = (value, unit) => (unit ? `${numberText(value)}${unit === "%" ? "" : NBSP}${unit}` : numberText(value));
+export const numberText = (value, plain = false) => (plain ? String(value).replace(".", ",") : formatter.format(value));
+
+export function measured(value, unit, plain = false) {
+  const text = numberText(value, plain);
+  return unit ? `${text}${unit === "%" ? "" : NBSP}${unit}` : text;
+}
 
 export function numberIn(text) {
   const typed = text.replace(/\s/g, "");

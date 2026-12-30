@@ -53,7 +53,7 @@ def test_script_imports_existing_files_and_names(path):
         assert site_of(source) in (site_of(path), SHARED), target
         exported = source.read_text(encoding="utf-8")
         for name in filter(None, (item.strip() for item in names.split(","))):
-            pattern = rf"^export (?:async )?(?:function|const|class) {name}\b"
+            pattern = rf"^export (?:async )?(?:function\*?|const|class) {name}\b"
             assert re.search(pattern, exported, re.MULTILINE), f"{target} không có {name}"
             assert len(re.findall(rf"\b{name}\b", text)) > 1, f"{name} không được dùng"
 
@@ -65,7 +65,9 @@ def test_file_follows_policy_of_page(path):
     assert f"{LICENCE}: Apache-2.0" in text.splitlines()[0]
     assert "data:" not in re.sub(r"\bdata: [a-z]+\b", "", text)
     assert "eval(" not in text
-    assert not re.search(r"https?://(?!www\.w3\.org/|example\.com/)[a-z]", text)
+    assert not re.search(
+        r"https?://(?!www\.w3\.org/|schemas\.openxmlformats\.org/|example\.com/)[a-z]", text
+    )
     assert text.count("innerHTML") == (1 if path.name == "dom.js" else 0)
 
 

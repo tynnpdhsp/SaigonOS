@@ -2,10 +2,11 @@
 import { h } from "../../../shared/js/components/dom.js";
 import { link, outside } from "../../../shared/js/components/link.js";
 import { tag } from "../../../shared/js/components/panel.js";
+import { dayText } from "../../../shared/js/utils/days.js";
 import { moment } from "../../../shared/js/utils/format.js";
-import { dayText } from "./days.js";
-import { alias, kindOf } from "./model.js";
-import { measured } from "./numbers.js";
+import { measured } from "../../../shared/js/utils/numbers.js";
+import { fileList } from "../components/files.js";
+import { alias, kindOf, nameOf } from "./model.js";
 
 const HIDDEN = "Không có quyền xem";
 const NUMERIC = new Set(["number", "date", "datetime", "time"]);
@@ -36,7 +37,7 @@ function chosen(field, value) {
 export function valueText(field, value) {
   switch (kindOf(field)) {
     case "number":
-      return measured(value, field.unit);
+      return measured(value, field.unit, field.plain);
     case "boolean":
       return value ? "Có" : "Không";
     case "date":
@@ -62,6 +63,10 @@ export function shown(model, field, row, detailed = false) {
       return h("span", { class: "tags" }, field.choices.filter((choice) => value.includes(choice.value)).map((choice) => chosen(field, choice.value)));
     case "reference":
       return reference(model, field, row, detailed);
+    case "person":
+      return row[nameOf(field)] ?? "Không rõ";
+    case "file":
+      return detailed ? fileList(value) : `${value.length} file`;
     default:
       return field.format ? CONTACTS[field.format](value) : valueText(field, value);
   }

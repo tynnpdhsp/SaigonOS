@@ -5,7 +5,7 @@ import { button } from "../../../../shared/js/components/link.js";
 import { operandsOf } from "../../model/formula.js";
 import { addRule, dropRule, sayRule } from "../../model/manifest.js";
 import { said } from "../../model/problems.js";
-import { kindOf, typeOf } from "../../model/types.js";
+import { kindOf, MAKER, typeOf } from "../../model/types.js";
 import { conditionList } from "./conditions.js";
 import { focusOn } from "./focus.js";
 
@@ -16,8 +16,8 @@ const KINDS = [
   { kind: "no_overlap", title: "Không trùng thời gian", about: "Hai lượt đặt cùng phòng không trùng giờ" },
 ];
 const COMPARED = {
-  unique: new Set(["text", "integer", "number", "boolean", "date", "datetime", "time", "choice", "reference", "code"]),
-  no_overlap: new Set(["text", "integer", "boolean", "date", "choice", "reference", "code"]),
+  unique: new Set(["text", "integer", "number", "boolean", "date", "datetime", "time", "choice", "reference", "person", "code"]),
+  no_overlap: new Set(["text", "integer", "boolean", "date", "choice", "reference", "person", "code"]),
 };
 
 export function rulesEditor(editor, at, refresh) {
@@ -47,6 +47,7 @@ export function rulesEditor(editor, at, refresh) {
           conditions: rule[part] ?? [],
           operands: operandsOf(editor.manifest, entity, { links }),
           kinds: editor.kinds,
+          moving: rule.kind === "check",
           change: (edit, key) =>
             change((item) => {
               item[part] ??= [];
@@ -61,7 +62,7 @@ export function rulesEditor(editor, at, refresh) {
       );
 
     function comparedFields() {
-      const usable = entity.fields.filter((field) => field.title && COMPARED[rule.kind].has(typeOf(field)));
+      const usable = [...entity.fields, MAKER].filter((field) => field.title && COMPARED[rule.kind].has(typeOf(field)));
       const toggle = (name, checked) => change((item) => (item.fields = checked ? [...item.fields, name] : item.fields.filter((other) => other !== name)));
       return h(
         "div",

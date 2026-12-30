@@ -7,7 +7,7 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from pydantic_core import PydanticCustomError
 
-from saigonos_core.conditions import NOW, OPERATORS, TODAY, Condition
+from saigonos_core.conditions import ME, NOW, OPERATORS, TODAY, Condition
 from saigonos_core.expressions import LONGEST as LONGEST_FORMULA
 from saigonos_core.patterns import SQL_NAME_PATTERN, TEXT_PATTERN, TITLE_LENGTH, RoleName
 
@@ -27,13 +27,17 @@ MESSAGE_LENGTH = 200
 UNIT_LENGTH = 20
 DECIMALS = 6
 MONEY_DECIMALS = 2
+MOST_FILES = 20
 SEARCH_FIELD = "search_text"
 PARENT = "parent"
 POSITION = "position"
+OWNER = "owner"
+UNIT = "owner_unit"
 SYSTEM_FIELDS = (
     "id",
-    "owner",
+    OWNER,
     "owner_name",
+    UNIT,
     "created_at",
     "updated_at",
     SEARCH_FIELD,
@@ -63,6 +67,8 @@ TYPES = {
     "choice": "một trong các lựa chọn",
     "multi_choice": "một hoặc nhiều lựa chọn",
     "reference": "một dòng của thực thể khác",
+    "person": "một người dùng của ứng dụng",
+    "file": "file đính kèm",
     "code": "mã tự tăng",
     "formula": "kết quả của công thức",
     "rollup": "số liệu tính từ các dòng của thực thể khác",
@@ -77,22 +83,30 @@ CODE_PART = re.compile(r"\{(?:(year|month)|number:([1-9]))\}")
 CODE_TEXT = re.compile(r"[A-Za-z0-9./_-]*")
 CODE_LENGTH = 40
 TYPED = ("text", "long_text", "integer", "number", "boolean", "date", "datetime", "time")
+CHOSEN = ("choice", "multi_choice", "reference", "person", "file")
 OPTIONS = {
-    "required": (*TYPED, "choice", "multi_choice", "reference"),
+    "required": (*TYPED, *CHOSEN),
     "max_length": ("text", "long_text"),
     "format": ("text",),
     "min": ("integer", "number"),
     "max": ("integer", "number"),
     "unit": ("integer", "number", "formula", "rollup"),
     "decimals": ("number", "formula", "rollup"),
+    "plain": ("integer", "formula", "rollup"),
     "choices": ("choice", "multi_choice"),
     "entity": ("reference",),
-    "unique": ("text", "integer", "number", "date", "datetime", "time", "choice", "reference"),
-    "default": (*TYPED, "choice"),
+    "unique": (
+        *("text", "integer", "number", "date", "datetime", "time"),
+        *("choice", "reference", "person"),
+    ),
+    "default": (*TYPED, "choice", "person"),
+    "role": ("person",),
+    "many": ("file",),
+    "editors": (*TYPED, *CHOSEN),
     "pattern": ("code",),
     "formula": ("formula",),
     "rollup": ("rollup",),
-    "show_when": (*TYPED, "choice", "multi_choice", "reference"),
+    "show_when": (*TYPED, *CHOSEN),
 }
 NEEDED = {
     "choice": "choices",
@@ -117,6 +131,7 @@ TITLE_RULE = (
     "Giá trị không được để trống, không có khoảng trắng ở đầu hoặc cuối "
     "và không chứa ký tự điều khiển."
 )
+ROLE_RULE = "Tên role có dạng <tên ứng dụng>.<vai trò>. Ví dụ: thiet-bi.quan-ly."
 ENTITY_RULES = {
     ("entities", "name"): NAME_RULE.format(example="thiet_bi"),
     ("entities", "title"): TITLE_RULE,
@@ -129,6 +144,10 @@ ENTITY_RULES = {
     ("entities", "fields", "choices", "title"): TITLE_RULE,
     ("entities", "fields", "choices", "replaces"): NAME_RULE.format(example="con_dung"),
     ("entities", "fields", "group"): TITLE_RULE,
+    ("entities", "fields", "role"): ROLE_RULE,
+    ("entities", "fields", "editors"): ROLE_RULE,
+    ("entities", "fields", "rollup", "match", "field"): NAME_RULE.format(example="nguoi"),
+    ("entities", "fields", "rollup", "match", "to"): NAME_RULE.format(example="owner"),
     ("entities", "fields", "unit"): TITLE_RULE,
     ("entities", "fields", "formula"): TITLE_RULE,
     ("entities", "fields", "pattern"): TITLE_RULE,
@@ -149,9 +168,8 @@ ENTITY_RULES = {
     ("entities", "rules", "when", "other"): PATH_RULE,
     ("entities", "rules", "check", "field"): PATH_RULE,
     ("entities", "rules", "check", "other"): PATH_RULE,
-    ("entities", "access", "roles"): (
-        "Tên role có dạng <tên ứng dụng>.<vai trò>. Ví dụ: thiet-bi.quan-ly."
-    ),
+    ("entities", "access", "roles"): ROLE_RULE,
+    ("entities", "access", "person"): NAME_RULE.format(example="nguoi_xu_ly"),
 }
 ENTITY_LITERALS = {
     ("entities", "fields", "type"): f"Kiểu của trường phải là {', '.join(TYPES)}.",
@@ -189,6 +207,7 @@ ENTITY_ERRORS = frozenset(
         "entity_itself",
         "entity_role",
         "entity_access",
+        "entity_scope",
         "entity_part",
         "field_decimals",
         "field_pattern",
@@ -215,6 +234,8 @@ FieldType = Literal[
     "choice",
     "multi_choice",
     "reference",
+    "person",
+    "file",
     "code",
     "formula",
     "rollup",
@@ -249,6 +270,18 @@ class Choice(BaseModel):
     )
 
 
+class Match(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    field: FieldName = Field(description="Trường của thực thể này. Ví dụ: nguoi.")
+    to: FieldName = Field(
+        description=(
+            "Trường của thực thể được tính, có cùng giá trị với field. Với kiểu person, owner là "
+            "người tạo dòng."
+        )
+    )
+
+
 class Rollup(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -257,7 +290,15 @@ class Rollup(BaseModel):
         None,
         description=(
             "Trường reference của thực thể đó trỏ về thực thể này. Bỏ qua khi thực thể đó là "
-            "bảng con."
+            "bảng con hoặc khi dùng match."
+        ),
+    )
+    match: list[Match] = Field(
+        default_factory=list,
+        max_length=3,
+        description=(
+            "Các cặp trường có cùng giá trị, dùng khi hai thực thể không liên kết với nhau. "
+            "Ví dụ: cùng người và cùng năm."
         ),
     )
     take: Take = Field(
@@ -294,6 +335,8 @@ def default_problem(field: "EntityField") -> str | None:
         ):
             return "Giá trị mặc định nằm ngoài khoảng từ min đến max."
         return None
+    if kind == "person":
+        return None if value == ME else "Giá trị mặc định của kiểu person phải là me."
     if not isinstance(value, str) or value != value.strip() or not value:
         return "Giá trị mặc định phải là một chuỗi không trống, không có khoảng trắng ở hai đầu."
     if kind == "choice" and value not in {choice.value for choice in field.choices or []}:
@@ -372,6 +415,9 @@ class EntityField(BaseModel):
             f"{MONEY_DECIMALS} chữ số."
         ),
     )
+    plain: StrictBool = Field(
+        False, description="Hiện số liền, không tách hàng nghìn. Dùng cho năm hoặc mã số."
+    )
     choices: list[Choice] | None = Field(
         None,
         min_length=1,
@@ -386,7 +432,19 @@ class EntityField(BaseModel):
         description=(
             "Giá trị mặc định. Trường bắt buộc thêm vào thực thể đã có phải khai giá trị này, "
             "để các dòng cũ có giá trị. Với date, today là ngày nhập. Với datetime, now là thời "
-            "điểm nhập."
+            "điểm nhập. Với person, me là người nhập."
+        ),
+    )
+    role: RoleName | None = Field(
+        None, description="Role mà người được chọn ở kiểu person phải có. Ví dụ: don-tu.duyet."
+    )
+    many: StrictBool = Field(
+        False, description=f"Kiểu file nhận nhiều file, tối đa {MOST_FILES} file."
+    )
+    editors: list[RoleName] = Field(
+        default_factory=list,
+        description=(
+            "Các role được nhập và sửa trường này. Bỏ trống thì ai sửa được dòng đều sửa được."
         ),
     )
     pattern: Annotated[str, Field(pattern=TEXT_PATTERN, max_length=CODE_LENGTH)] | None = Field(
@@ -514,6 +572,23 @@ class EntityAccess(BaseModel):
         ),
     )
     own: StrictBool = Field(False, description="Chỉ áp dụng cho các dòng do chính người đó tạo.")
+    unit: StrictBool = Field(
+        False, description="Chỉ áp dụng cho các dòng do người cùng đơn vị tạo."
+    )
+    person: FieldName | None = Field(
+        None,
+        description=(
+            "Chỉ áp dụng cho các dòng ghi chính người đó ở trường person này. Ví dụ: nguoi_xu_ly."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def has_one_scope(self) -> Self:
+        if self.own + self.unit + (self.person is not None) > 1:
+            raise PydanticCustomError(
+                "entity_scope", "Mỗi mục quyền chỉ dùng một trong own, unit và person."
+            )
+        return self
 
     @property
     def rights(self) -> frozenset[str]:
@@ -611,3 +686,9 @@ class Entity(BaseModel):
 
     def field(self, name: str) -> EntityField | None:
         return next((field for field in self.fields if field.name == name), None)
+
+    def known(self, name: str) -> EntityField | None:
+        return MAKER if name == OWNER else self.field(name)
+
+
+MAKER = EntityField.model_construct(name=OWNER, title="Người tạo", type="person")

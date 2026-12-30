@@ -3,10 +3,10 @@ from collections.abc import Iterable
 from typing import Any, NamedTuple
 
 from saigonos_core.conditions import (
+    FILE,
     LINK,
     LIST,
-    NOW,
-    TODAY,
+    MOVING,
     Condition,
     Subject,
     condition_problem,
@@ -18,7 +18,9 @@ from saigonos_core.expressions import (
     BOOLEAN,
     DATE,
     DATETIME,
+    NAMED,
     NUMBER,
+    PERSON,
     TEXT,
     TIME,
     Formula,
@@ -40,16 +42,20 @@ KINDS = {
     "time": TIME,
     "multi_choice": LIST,
     "reference": LINK,
+    "person": PERSON,
+    "file": FILE,
 }
 MEASURED = (NUMBER, DATE, DATETIME, TIME)
+MATCHED = ("text", "integer", "boolean", "date", "choice", "reference", "person")
 COMPARED = {
-    "unique": ("text", "integer", "number", "boolean", "date", "datetime", "time", "choice"),
-    "no_overlap": ("text", "integer", "boolean", "date", "choice"),
+    "unique": (*MATCHED, "number", "datetime", "time", "code"),
+    "no_overlap": (*MATCHED, "code"),
 }
 LOOP = "Trường {names} tính vòng lẫn nhau."
 LATER = "Điều kiện hiện trường chỉ xét được các trường đứng trước nó trên form."
-MOVING = (
-    "Điều kiện này không dùng được ngày hiện tại, vì kết quả chỉ được tính lại khi dòng thay đổi."
+CHANGING = (
+    "Điều kiện này không dùng được ngày hiện tại và người đang thao tác, vì kết quả chỉ được tính "
+    "lại khi dòng thay đổi."
 )
 OWN_ONLY = "Điều kiện chỉ dùng được trường của chính bảng này."
 
@@ -112,11 +118,11 @@ class Model:
 
     def place(self, entity: Entity, path: str) -> tuple[Entity, EntityField] | None:
         name, _, inner = path.partition(".")
-        field = entity.field(name)
+        field = entity.known(name)
         if field is None or not inner:
             return field and (entity, field)
         target = self.entities.get(field.entity or "")
-        found = target and target.field(inner)
+        found = target and target.known(inner)
         return (target, found) if target is not None and found else None
 
     def subject(self, entity: Entity, path: str) -> Subject | None:
@@ -152,7 +158,8 @@ class Model:
         if field is None:
             return []
         if field.rollup is not None:
-            names = [field.rollup.field, *names_in(field.rollup.where)]
+            pairs = [match.to for match in field.rollup.match]
+            names = [field.rollup.field, *names_in(field.rollup.where), *pairs]
             return [(field.rollup.table, name) for name in names if name]
         if key not in self.formulas:
             return []
@@ -203,12 +210,30 @@ class Operands:
         return Operand(self.model.kind(owner, field), tuple(titles))
 
 
+def match_problem(model: Model, entity: Entity, source: Entity, rollup: Rollup) -> str | None:
+    if rollup.link is not None:
+        return "Số liệu này dùng link hoặc match, không dùng cả hai."
+    for pair in rollup.match:
+        own, other = entity.known(pair.field), source.known(pair.to)
+        if own is None or own.type not in MATCHED:
+            other = None
+        if own is None or other is None or other.type not in (*MATCHED, "formula"):
+            return f"Không ghép được trường {pair.field} với trường {pair.to}."
+        if model.kind(entity, own) != model.kind(source, other) or own.entity != other.entity:
+            return (
+                f"Trường {own.title} và trường {other.title} không cùng loại nên không ghép được."
+            )
+    return None
+
+
 def source_of(
     model: Model, entity: Entity, rollup: Rollup
 ) -> tuple[Entity | None, str, str | None]:
     source = model.entities.get(rollup.table)
     if source is None:
         return None, "", f"Không có bảng {rollup.table} để tính."
+    if rollup.match:
+        return source, "", match_problem(model, entity, source, rollup)
     if rollup.link is None:
         if source.part_of == entity.name:
             return source, PARENT, None
@@ -229,8 +254,8 @@ def own_flaws(model: Model, entity: Entity, conditions: list[Condition]) -> list
         subject = model.subject(entity, condition.field)
         if problem:
             found.append(problem)
-        elif subject and (subject.kind, condition.value) in ((DATE, TODAY), (DATETIME, NOW)):
-            found.append(MOVING)
+        elif subject and (subject.kind, condition.value) in MOVING:
+            found.append(CHANGING)
     return found
 
 
@@ -301,8 +326,8 @@ def rule_flaws(
     except FormulaError:
         return []
     for index, name in enumerate(rule.fields):
-        field = entity.field(name)
-        if field is None or field.type not in (*COMPARED[rule.kind], "reference", "code"):
+        field = entity.known(name)
+        if field is None or field.type not in COMPARED[rule.kind]:
             text = f"Không có trường {name} dùng được cho quy tắc này."
             flaws.append(Flaw("rule_parts", (*path, "fields", index), text))
     if rule.kind == "no_overlap":
@@ -325,6 +350,11 @@ def part_flaws(model: Model, entity: Entity, path: tuple[str | int, ...]) -> lis
         if not entity.access:
             text = "Bảng chưa cấp quyền cho role nào."
             flaws.append(Flaw("entity_access", (*path, "access"), text))
+        for index, access in enumerate(entity.access):
+            field = entity.field(access.person or "")
+            if access.person is not None and (field is None or field.type != "person"):
+                text = f"Bảng không có trường {access.person} kiểu person."
+                flaws.append(Flaw("entity_access", (*path, "access", index, "person"), text))
         if model.parts(entity):
             creators = {
                 role for rule in entity.access if "create" in rule.rights for role in rule.roles
@@ -370,10 +400,16 @@ def model_flaws(entities: list[Entity]) -> list[Flaw]:
     places: dict[Key, tuple[str | int, ...]] = {}
     for index, entity in enumerate(entities):
         flaws += part_flaws(model, entity, (index,))
+        taken = {f"{field.name}{NAMED}" for field in entity.fields if field.type == "person"}
         for place, field in enumerate(entity.fields):
             path = (index, "fields", place)
             found = field_flaws(model, entity, field, path)
             flaws += found
+            if field.name in taken:
+                text = (
+                    f"Lõi dùng tên {field.name} để lưu họ tên của trường person. Hãy đặt tên khác."
+                )
+                flaws.append(Flaw("field_reserved", (*path, "name"), text))
             if field.type in ("formula", "rollup") and not found:
                 places[entity.name, field.name] = path
         names: set[str] = set()
@@ -404,6 +440,7 @@ def described_field(model: Model, entity: Entity, field: EntityField) -> dict[st
 def described_entity(model: Model, entity: Entity) -> dict[str, Any]:
     access = [
         {"roles": rule.roles, "allow": sorted(rule.rights), "own": rule.own}
+        | {"unit": rule.unit, "person": rule.person}
         for rule in entity.access
     ]
     rules = [

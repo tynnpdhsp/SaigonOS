@@ -11,6 +11,7 @@ from typing import NamedTuple
 from saigonos_core.app_database import (
     ApplyError,
     UnreachableError,
+    admin_connection,
     app_state,
     apply_database,
     installed_apps,
@@ -28,6 +29,7 @@ from saigonos_core.app_processes import (
     suspend_processes,
 )
 from saigonos_core.manifest import NAME_PATTERN, Manifest, Problem, check_app, schema_text
+from saigonos_core.people import refresh
 from saigonos_core.plans import plan_of, steps_of
 
 APPS = Path("/apps")
@@ -195,6 +197,11 @@ def configure_services(
     return changed
 
 
+async def refresh_people(keycloak: Keycloak) -> None:
+    async with admin_connection() as admin:
+        await refresh(admin, keycloak)
+
+
 def install(name: str, services: Services | None, say: Say) -> bool:
     folder = APPS / name
     if not folder.is_dir():
@@ -212,9 +219,12 @@ def install(name: str, services: Services | None, say: Say) -> bool:
         )
         return False
     changed: list[bool] = []
+    fresh = services is not None
     try:
         services = services or admin_settings()
         check_services(services, manifest)
+        if not fresh:
+            asyncio.run(refresh_people(services.keycloak))
         finished = asyncio.run(
             apply_database(
                 manifest,
@@ -246,6 +256,7 @@ def apply_all() -> int:
     try:
         services = admin_settings()
         names = asyncio.run(installed_apps())
+        asyncio.run(refresh_people(services.keycloak))
     except ApplyError as error:
         print(error)
         return 1

@@ -40,6 +40,7 @@ from saigonos_core.patterns import (
     TITLE_LENGTH,
     RoleName,
 )
+from saigonos_core.starting import starts_in
 
 MANIFEST = "saigonos-app.json"
 DIALECT = "https://json-schema.org/draft/2020-12/schema"
@@ -162,7 +163,9 @@ REQUIRED_FILES = {
     "database": ("*.sql", "không có file .sql nào"),
     "processes": ("*.bpmn", "không có file .bpmn nào"),
     "ui": ("index.html", "không có file index.html"),
+    "data": ("*.json", "không có file .json nào"),
 }
+WRITTEN = ("database", "processes", "ui")
 TEXT_RULE = (
     "Giá trị không được để trống, không có khoảng trắng ở đầu hoặc cuối "
     "và không chứa ký tự điều khiển."
@@ -778,6 +781,13 @@ class Manifest(BaseModel):
             "Thư mục chứa giao diện, tính từ thư mục ứng dụng. Thư mục phải có file index.html."
         ),
     )
+    data: Folder | None = Field(
+        None,
+        description=(
+            "Thư mục chứa các dòng có sẵn, tính từ thư mục ứng dụng. File <tên thực thể>.json là "
+            "một mảng các dòng, được thêm vào bảng khi bảng được tạo."
+        ),
+    )
     access: list[AccessRule] = Field(
         default_factory=list,
         max_length=ACCESS_RULES,
@@ -1145,6 +1155,13 @@ def check_app(folder: Path) -> Checked:
         report = check_processes(folder / processes, app, roles)
         problems += [process_problem(processes, finding) for finding in report.problems]
         warnings += [process_problem(processes, finding) for finding in report.warnings]
+    if manifest is not None and "data" in folders:
+        found = starts_in(folder / folders["data"], manifest.entities)
+        problems += [
+            Problem("data", f"File {name}: {text}")
+            for name, text in found.items()
+            if isinstance(text, str)
+        ]
     if manifest is not None:
         warnings += [
             Problem(f"services[{index}].url", PLAIN_HTTP)

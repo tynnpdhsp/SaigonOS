@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import gzip
 import io
 import json
 import zipfile
@@ -49,6 +50,8 @@ CALLS = [
     ("POST", "drafts/1/name"),
     ("POST", "drafts/1/package"),
     ("GET", "drafts/1/package"),
+    ("PUT", "drafts/1/files/sheet/abc"),
+    ("GET", "drafts/1/files/sheet/abc"),
     ("GET", "apps/don-tu/package"),
     ("GET", "apps/don-tu/versions"),
 ]
@@ -58,6 +61,7 @@ class FakeDrafts:
     def __init__(self):
         self.drafts = {}
         self.packages = {}
+        self.files = {}
         self.apps = {
             "don-tu": {"version": "1.2.0", "manifest": json.dumps(OLD), "removed": False},
             "viet-tay": {"version": "0.3.0", "manifest": json.dumps(CODED), "removed": False},
@@ -119,6 +123,8 @@ class FakeDrafts:
             return next((d["id"] for d in self.kept() if d["app"] == values[0]), None)
         if query == drafts.VERSION:
             return self.versions.get(values[0]) if values[1] == "don-tu" else None
+        if query == drafts.FILE:
+            return self.files.get(values)
         if query == console.ADD_PACKAGE:
             package_id = uuid4()
             self.packages[package_id] = {"name": values[0], "size": values[1], "parts": {}}
@@ -139,6 +145,8 @@ class FakeDrafts:
     async def execute(self, query, *values):
         if query == console.ADD_PART:
             self.packages[values[0]]["parts"][values[1]] = values[2]
+        elif query == drafts.KEEP_FILE:
+            self.files[values[:2]] = values[2]
         elif query == drafts.REPLACE:
             draft = self.drafts[values[0]]
             draft.update(manifest=values[1], revision=draft["revision"] + 1)
@@ -466,3 +474,64 @@ def test_kinds_of_computed_fields_are_told_even_when_another_table_is_wrong(call
     assert saved["kinds"]["de_nghi.han"] == "date"
     assert "de_nghi.sai" not in saved["kinds"]
     assert line["fields"][2]["formula"] == "mat_hang.don_gia"
+
+
+ROWS = [{"ten": "Đơn xin nghỉ"}, {"ten": "Đơn đề nghị"}]
+
+
+def with_sheet(call):
+    draft = new(call, title="Đơn mới")
+    table = OLD["entities"][0] | {
+        "access": [{"roles": ["don-moi.nhan-vien"], "allow": ["read"]}],
+        "rows_from": {"sheet": "abc", "file": "don.xlsx", "count": 2, "columns": {"ten": 0}},
+    }
+    manifest = draft["manifest"] | {"entities": [table]}
+    saved = call("PUT", f"drafts/{draft['id']}", json={"revision": 1, "manifest": manifest})
+    assert (saved.status_code, saved.json()["problems"]) == (200, [])
+    return draft["id"]
+
+
+def test_rows_of_sheet_go_into_package_with_their_table(call):
+    draft = with_sheet(call)
+    path = f"drafts/{draft}"
+
+    assert refused(call("GET", f"{path}/package")) == (
+        409,
+        "Dữ liệu từ Excel của bảng Loại đơn chưa sẵn sàng. Hãy mở lại mục Phát hành",
+    )
+    sent = call(
+        "PUT", f"{path}/files/data/loai_don", content=gzip.compress(json.dumps(ROWS).encode())
+    )
+    assert sent.status_code == 204
+    package = zipfile.ZipFile(io.BytesIO(call("GET", f"{path}/package").content))
+    assert json.loads(package.read("data/loai_don.json")) == ROWS
+    manifest = json.loads(package.read(MANIFEST))
+    assert manifest["data"] == "data/"
+    assert "rows_from" not in manifest["entities"][0]
+    assert call("GET", f"{path}/model").json()["entities"][0]["name"] == "loai_don"
+
+    call("PUT", f"{path}/files/data/loai_don", content=gzip.compress(b"[]"))
+    package = zipfile.ZipFile(io.BytesIO(call("GET", f"{path}/package").content))
+    assert package.namelist() == [MANIFEST]
+    assert "data" not in json.loads(package.read(MANIFEST))
+
+
+def test_sheet_is_kept_with_draft_and_read_back(call, monkeypatch):
+    path = f"drafts/{with_sheet(call)}/files/sheet"
+    rows = [[2, ["Đơn xin nghỉ", None]]]
+
+    assert call("PUT", f"{path}/abc", content=gzip.compress(json.dumps(rows).encode())).is_success
+    assert call("GET", f"{path}/abc").json() == rows
+    assert refused(call("GET", f"{path}/khac")) == (
+        404,
+        "Không tìm thấy dữ liệu từ Excel của bản nháp",
+    )
+    assert refused(call("PUT", "drafts/99/files/sheet/abc", content=gzip.compress(b"[]")))[0] == 404
+    assert call("PUT", f"{path}/A..b", content=gzip.compress(b"[]")).status_code == 422
+    for content in (b"[]", gzip.compress(b"[]")[:-6], b""):
+        assert refused(call("PUT", f"{path}/abc", content=content)) == (422, drafts.NOT_GZIP)
+    monkeypatch.setattr(drafts, "LARGEST", 100)
+    large = gzip.compress(b" " * 101)
+    assert refused(call("PUT", f"{path}/abc", content=large)) == (413, drafts.FILE_TOO_LARGE)
+    monkeypatch.setattr(console, "PART_SIZE", 10)
+    assert refused(call("PUT", f"{path}/abc", content=large)) == (413, drafts.FILE_TOO_LARGE)

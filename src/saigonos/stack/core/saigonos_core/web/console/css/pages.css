@@ -1,8 +1,4 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-.lead {
-  margin: 0 0 16px;
-}
-
 .file-input {
   display: none;
 }
@@ -68,4 +64,35 @@
   gap: 16px;
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
+}
+
+.account-actions {
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+
+.col-unit {
+  min-width: 132px;
+}
+
+.col-email {
+  min-width: 200px;
+}
+
+form > .account-actions {
+  margin-top: 24px;
+}
+
+.secret {
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  font-size: 15px;
+  user-select: all;
+  white-space: nowrap;
+}
+
+.with-list {
+  display: block;
 }

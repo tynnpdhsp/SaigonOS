@@ -26,6 +26,10 @@ const EITHER = [
   ["=", "là"],
   ["!=", "không là"],
 ];
+const SAME_PERSON = [
+  ["=", "là"],
+  ["!=", "không là"],
+];
 const WORDS = {
   number: ORDERED,
   date: IN_TIME,
@@ -37,13 +41,15 @@ const WORDS = {
     ["=", "có chọn"],
     ["!=", "không chọn"],
   ],
+  person: SAME_PERSON,
   link: [],
+  file: [],
 };
 const ALWAYS = [
   ["filled", "có giá trị"],
   ["empty", "để trống"],
 ];
-const NOW = { date: ["today", "hôm nay"], datetime: ["now", "lúc này"] };
+const NOW = { date: ["today", "hôm nay"], datetime: ["now", "lúc này"], person: ["me", "người đang nhập"] };
 const YES_NO = [
   { value: "true", title: "Có" },
   { value: "false", title: "Không" },
@@ -57,10 +63,10 @@ function firstValue(kind, field) {
   if (field.choices) {
     return field.choices[0]?.value;
   }
-  return kind === "boolean" ? true : undefined;
+  return { boolean: true, person: "me" }[kind];
 }
 
-export function conditionList({ id, conditions, operands, kinds, change, problemOf, refresh, more = "Thêm điều kiện" }) {
+export function conditionList({ id, conditions, operands, kinds, change, problemOf, refresh, more = "Thêm điều kiện", moving = true }) {
   const kindFor = (name) => {
     const found = operands.find((item) => item.name === name);
     return found ? kindOf(found.entity, found.field, kinds) : null;
@@ -97,8 +103,8 @@ export function conditionList({ id, conditions, operands, kinds, change, problem
   function sideOf(condition, kind, place) {
     const box = `${id}-${place}`;
     const like = operands.filter((item) => item.name !== condition.field && kindFor(item.name) === kind && !item.field.choices);
-    const now = NOW[kind];
-    const sides = [["value", "giá trị"], ...(now ? [now] : []), ...(like.length > 0 && WORDS[kind] !== EITHER && kind !== "boolean" ? [["other", "trường khác"]] : [])];
+    const now = moving || condition.value === NOW[kind]?.[0] ? NOW[kind] : null;
+    const sides = [...(kind === "person" ? [] : [["value", "giá trị"]]), ...(now ? [now] : []), ...(like.length > 0 && WORDS[kind] !== EITHER && kind !== "boolean" ? [["other", "trường khác"]] : [])];
     const side = condition.other !== undefined ? "other" : now && condition.value === now[0] ? now[0] : "value";
     const set = (key, value) =>
       change((list) => {
@@ -106,10 +112,13 @@ export function conditionList({ id, conditions, operands, kinds, change, problem
         list[place] = { field, op, ...(value === undefined || value === "" ? {} : { [key]: value }) };
       }, `${box}-${key}`);
     const turn = (to) => set(to === "other" ? "other" : "value", to === "other" ? like[0].name : to === "value" ? undefined : to);
+    if (sides.length === 0) {
+      return null;
+    }
     const { field } = operands.find((item) => item.name === condition.field);
     return [
-      sides.length > 1 ? selectInput(`${box}-ve`, side, items(sides), turn, { "aria-label": "So sánh với" }) : null,
-      side === "value" ? valueInput(`${box}-gia-tri`, condition, kind, field, (value) => set("value", value)) : null,
+      sides.length > 1 || kind === "person" ? selectInput(`${box}-ve`, side, items(sides), turn, { "aria-label": "So sánh với" }) : null,
+      side === "value" && kind !== "person" ? valueInput(`${box}-gia-tri`, condition, kind, field, (value) => set("value", value)) : null,
       side === "other" ? selectInput(`${box}-truong-khac`, condition.other, like.map((item) => ({ value: item.name, title: item.title })), (name) => set("other", name), { "aria-label": "Trường khác" }) : null,
     ];
   }

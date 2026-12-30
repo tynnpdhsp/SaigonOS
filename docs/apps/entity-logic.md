@@ -18,6 +18,7 @@ Trường kiểu `formula` là kết quả của một công thức viết như 
 - Số viết với dấu chấm thập phân, ví dụ `0.1`. Chữ nằm trong dấu `"`. Khi so sánh với một lựa chọn, dùng `title` hoặc `value` của lựa chọn đó.
 - Ngày cộng hoặc trừ một số là ngày sau hoặc trước đó số ngày này. Hai ngày trừ nhau là số ngày.
 - `phong.suc_chua` là trường `suc_chua` của dòng mà trường liên kết `phong` đang trỏ tới.
+- Trường `person` cho ra họ tên của người đó. `owner` là người tạo dòng.
 
 | Hàm | Kết quả |
 |---|---|
@@ -46,12 +47,35 @@ Trường kiểu `rollup` đếm hoặc tính trên các dòng của một thự
 | Trường của `rollup` | Ý nghĩa |
 |---|---|
 | `table` | Thực thể có các dòng cần tính |
-| `link` | Trường `reference` của thực thể đó trỏ về thực thể này. Bỏ qua khi đó là bảng con |
+| `link` | Trường `reference` của thực thể đó trỏ về thực thể này. Bỏ qua khi đó là bảng con hoặc khi dùng `match` |
+| `match` | Các [cặp trường có cùng giá trị](#số-liệu-theo-người), dùng khi hai thực thể không liên kết với nhau |
 | `take` | `count` là đếm, `sum` là cộng, `avg` là trung bình, `min` là nhỏ nhất, `max` là lớn nhất |
 | `field` | Trường được tính, không dùng với `count` |
 | `where` | Các [điều kiện](#điều-kiện) để chọn dòng được tính |
 
 Số liệu được tính lại trong cùng transaction với lần sửa. Khi nhiều người cùng sửa, các lần ghi lần lượt chạy nên tổng luôn đúng. Số liệu tính trên mọi dòng, kể cả các dòng mà người xem không có quyền xem.
+
+### Số liệu theo người
+
+Khi hai thực thể không trỏ tới nhau, `match` ghép các dòng có cùng giá trị. Ví dụ sau tính số ngày đã nghỉ của từng người trong từng năm, từ các đơn nghỉ đã được đồng ý:
+
+```json
+{
+  "name": "da_nghi",
+  "title": "Đã nghỉ",
+  "type": "rollup",
+  "unit": "ngày",
+  "rollup": {
+    "table": "don_nghi",
+    "match": [{ "field": "nguoi", "to": "owner" }, { "field": "nam", "to": "nam" }],
+    "take": "sum",
+    "field": "so_ngay_nghi",
+    "where": [{ "field": "ket_qua", "value": "dong_y" }]
+  }
+}
+```
+
+Trong mỗi cặp, `field` là trường của thực thể này và `to` là trường của thực thể được tính. Hai trường phải cùng loại. Với trường `person`, `owner` là người tạo dòng. Mỗi số liệu có tối đa 3 cặp.
 
 ## Mã tự tăng
 
@@ -113,7 +137,7 @@ Các mục `check`, `when`, `where` và `show_when` là danh sách điều kiệ
 |---|---|
 | `field` | Trường cần xét, hoặc trường của dòng liên kết như `phong.suc_chua` |
 | `op` | `=`, `!=`, `<`, `<=`, `>`, `>=`, `filled` là có giá trị, `empty` là để trống. Mặc định là `=` |
-| `value` | Giá trị để so sánh. Với ngày, `today` là ngày hiện tại. Với ngày giờ, `now` là thời điểm hiện tại |
+| `value` | Giá trị để so sánh. Với ngày, `today` là ngày hiện tại. Với ngày giờ, `now` là thời điểm hiện tại. Với `person`, `me` là người đang thao tác |
 | `other` | Trường khác để so sánh, dùng thay cho `value` |
 
 Với `multi_choice`, `=` là có chọn và `!=` là không chọn giá trị đó.
@@ -149,6 +173,7 @@ Mỗi quy tắc trong `rules` có tên `name`, loại `kind` và câu báo lỗi
 | `no_overlap` | Không có dòng khác cùng `fields` mà trùng khoảng từ `start` đến `end` | `fields`, `start`, `end` |
 
 - `when` giới hạn các dòng phải xét. Ví dụ trên bỏ qua các lượt đặt đã hủy.
+- `owner` dùng được trong `fields`, để một người không có hai đơn trùng ngày, và trong điều kiện, để người duyệt phải khác người làm đơn.
 - Quy tắc `check` được xét khi thêm dòng và khi một trường trong quy tắc thay đổi. Nhờ đó, dòng cũ có ngày đã qua vẫn sửa được các trường khác.
 - Quy tắc dùng số liệu `rollup` được xét sau khi mọi dòng con đã lưu. Quy tắc `so_dong >= 1` ở dòng cha buộc phải có ít nhất một dòng con.
 - Để không xuất quá tồn kho, đặt quy tắc `con_lai >= 0` ở mặt hàng, với `con_lai` là công thức tính từ `rollup`. Khi nhiều người cùng xuất, chỉ những lần còn đủ hàng được lưu.

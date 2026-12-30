@@ -2,7 +2,7 @@
 import { h, icon } from "../../../shared/js/components/dom.js";
 import { button } from "../../../shared/js/components/link.js";
 import { panel } from "../../../shared/js/components/panel.js";
-import { inner, kindOf } from "../utils/model.js";
+import { inner, isComputed, kindOf } from "../utils/model.js";
 import { rowForm } from "./rowform.js";
 
 const WORDY = new Set(["text", "link", "list"]);
@@ -18,7 +18,7 @@ function fitting(box, fields) {
 
 export function linesForm(part, rows, totals, changed) {
   const name = inner(part.title);
-  const fields = part.fields.filter((field) => field.type !== "code" || rows.length > 0);
+  const fields = part.fields.filter((field) => (field.type !== "code" || rows.length > 0) && (rows.length > 0 || isComputed(field) || part.edits(field)));
   const list = h("ol", { class: "line-list" });
   const empty = h("p", { class: "empty" }, `Chưa có ${name} nào.`);
   let forms = [];

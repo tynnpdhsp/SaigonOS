@@ -93,7 +93,7 @@ Các mã lỗi của hai lời gọi:
 
 ## Chia sẻ file
 
-Chủ file chia sẻ quyền đọc file cho một người dùng hoặc cho mọi người có một realm role. Người được chia sẻ xem được thông tin của file, tìm thấy file và xin được đường dẫn tải về. Họ không gửi được nội dung và không chia sẻ tiếp được.
+File ở [trường `file`](entities.md#người-và-file) của mô hình dữ liệu có quyền theo dòng, không cần chia sẻ. Với các file khác, chủ file chia sẻ quyền đọc file cho một người dùng hoặc cho mọi người có một realm role. Người được chia sẻ xem được thông tin của file, tìm thấy file và xin được đường dẫn tải về. Họ không gửi được nội dung và không chia sẻ tiếp được.
 
 | Lời gọi | Việc |
 |---|---|

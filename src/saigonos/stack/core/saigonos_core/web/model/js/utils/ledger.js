@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { allHold } from "./conditions.js";
-import { changedIn, figures, shownPart, takenFrom } from "./figures.js";
+import { changedIn, figures, same, shownPart, takenFrom } from "./figures.js";
 import { ordered } from "./formulas.js";
-import { kindOf } from "./model.js";
-import { dayOf } from "./moments.js";
+import { kindOf, nameOf } from "./model.js";
+import { dayOf, defaultOf } from "./moments.js";
 
 const PASSES = 20;
 const STOPS = { check: [400, "23514"], unique: [409, "23505"], no_overlap: [400, "23P01"] };
+
+const GONE = "insert or update on table";
 
 const namesIn = (conditions) => conditions.flatMap(({ field, other }) => (other === undefined ? [field] : [field, other]));
 
@@ -15,13 +17,14 @@ function codeOf(pattern, number, day) {
   return pattern.replace(/\{number:(\d)\}/, (_, digits) => String(number).padStart(Number(digits), "0")).replace("{year}", year).replace("{month}", month);
 }
 
-export function ledger(model, tables, refuse) {
+export function ledger(model, tables, refuse, crowd = []) {
   const rowsOf = (entity) => (tables[entity.name] ??= []);
   const linkedOf = (entity, row) => (name) => rowsOf(model.entity(entity.field(name).entity)).find((item) => item.id === row[name]) ?? null;
 
   function readerOf(entity, row) {
     const linked = linkedOf(entity, row);
     return {
+      me: entity.person.id,
       kindOf: (path) => entity.kindAt(path),
       valueOf: (path) => (path.includes(".") ? (linked(path.split(".")[0])?.[path.split(".")[1]] ?? null) : (row[path] ?? null)),
     };
@@ -36,11 +39,12 @@ export function ledger(model, tables, refuse) {
 
   function taken(entity, field, row) {
     const source = model.entity(field.rollup.table);
-    const link = field.rollup.link ?? "parent";
+    const { match } = field.rollup;
+    const pairs = match.length > 0 ? match.map((pair) => [pair.to, row[pair.field]]) : [[field.rollup.link ?? "parent", row.id]];
     return takenFrom(
       field,
       rowsOf(source)
-        .filter((item) => item[link] === row.id)
+        .filter((item) => pairs.every(([name, value]) => value !== null && item[name] === value))
         .map((item) => readerOf(source, item)),
     );
   }
@@ -126,7 +130,28 @@ export function ledger(model, tables, refuse) {
     }
   }
 
+  function choose(entity, before, row) {
+    for (const field of entity.fields.filter((item) => item.type === "person" && changedIn(entity, [item.name], before, row))) {
+      const id = row[field.name] ?? null;
+      const found = crowd.find((person) => person.id === id);
+      if (id !== null && !found) {
+        refuse(409, "23503", `${GONE} "${entity.name}" violates foreign key constraint "${entity.name}_${field.name}_ref"`);
+      }
+      row[nameOf(field)] = found?.full_name ?? null;
+    }
+  }
+
+  function guard(entity, before, row) {
+    for (const field of entity.fields.filter((item) => !entity.edits(item))) {
+      if (!same(field, row[field.name], before ? before[field.name] : defaultOf(field, entity.person))) {
+        refuse(403, "42501", `Vai trò của bạn không được nhập hoặc sửa trường ${field.title}.`);
+      }
+    }
+  }
+
   function put(entity, before, row) {
+    guard(entity, before, row);
+    choose(entity, before, row);
     const { hidden, values } = shownPart(entity, row, linkedOf(entity, row));
     for (const field of entity.fields.filter(({ name }) => hidden.has(name))) {
       row[field.name] = values[field.name];
@@ -151,12 +176,18 @@ export function ledger(model, tables, refuse) {
     }
   }
 
+  function started(entity, values) {
+    const missing = entity.fields.filter((field) => !(field.name in values) && defaultOf(field, entity.person) !== null);
+    return { ...values, ...Object.fromEntries(missing.map((field) => [field.name, defaultOf(field, entity.person)])) };
+  }
+
   return {
     fill() {
       for (const entity of model.entities) {
         for (const row of rowsOf(entity)) {
           number(entity, row);
           Object.assign(row, shownPart(entity, row, linkedOf(entity, row)).values);
+          choose(entity, null, row);
         }
       }
       for (let pass = 0; pass < 3; pass += 1) {
@@ -170,7 +201,7 @@ export function ledger(model, tables, refuse) {
       const { person } = entity;
       const blank = Object.fromEntries(entity.fields.map((field) => [field.name, field.type === "rollup" && ["count", "sum"].includes(field.rollup.take) ? 0 : null]));
       const id = Math.max(0, ...rowsOf(entity).map((item) => item.id)) + 1;
-      const row = { id, owner: person.id, owner_name: person.name, created_at: now, updated_at: now, ...blank, ...values };
+      const row = { id, owner: person.id, owner_name: person.name, owner_unit: person.unit, created_at: now, updated_at: now, ...blank, ...started(entity, values) };
       number(entity, row);
       put(entity, null, row);
       rowsOf(entity).push(row);

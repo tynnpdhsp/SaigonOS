@@ -592,6 +592,50 @@ textarea.input {
   font-size: 14px;
 }
 
+.lead {
+  margin: 0 0 16px;
+}
+
+.file-picker {
+  position: relative;
+  display: inline-block;
+}
+
+.file-picker input {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.file-picker input:focus-visible + .button {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.text-button:hover {
+  text-decoration: underline;
+}
+
+.icon-button.small {
+  width: 32px;
+  height: 32px;
+}
+
+.icon-button.small svg {
+  width: 17px;
+  height: 17px;
+}
+
 @media (max-width: 640px) {
   .toolbar,
   .toolbar input {

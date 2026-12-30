@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 MANIFEST = "saigonos-app.json"
-FOLDER_KEYS = ("database", "processes", "ui")
+FOLDER_KEYS = ("database", "processes", "ui", "data")
 NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 FOLDER = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*/?")
 LOCK_FILE = Path("apps", ".lock")

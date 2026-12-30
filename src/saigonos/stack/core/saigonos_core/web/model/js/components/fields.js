@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { h, icon } from "../../../shared/js/components/dom.js";
+import { dayIn, dayText, localText, momentIn, timeIn } from "../../../shared/js/utils/days.js";
 import { fromLocal, toLocal } from "../../../shared/js/utils/format.js";
-import { dayIn, dayText, localText, momentIn, timeIn } from "../utils/days.js";
-import { formatProblem, tooManyDecimals } from "../utils/errors.js";
-import { decimalsOf, measured, numberIn, numberText } from "../utils/numbers.js";
-import { valueText } from "../utils/values.js";
-import { picker } from "./picker.js";
+import { formatProblem, FORMATS, tooManyDecimals } from "../../../shared/js/utils/formats.js";
+import { decimalsOf, measured, numberIn, numberText } from "../../../shared/js/utils/numbers.js";
+import { shown, valueText } from "../utils/values.js";
+import { fileBox } from "./files.js";
+import { peopleOf, picker, rowsOf } from "./picker.js";
 
 const NEEDED = "Hãy nhập giá trị.";
 const NOT_CHOSEN = "Hãy chọn một giá trị.";
 const LATER = "Tính khi lưu";
+const SENDING = "File đang tải lên. Hãy đợi ít giây rồi lưu lại.";
 const YES_NO = [{ value: "true", title: "Có" }, { value: "false", title: "Không" }];
-const FORMATS = {
-  email: /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/,
-  phone: /^\+?[0-9][0-9 .()-]{5,18}[0-9]$/,
-  url: /^https?:\/\/\S+$/,
-};
 const MODES = { email: "email", phone: "tel", url: "url" };
 const MOMENTS = {
   date: { native: "date", shape: "ngày/tháng/năm", wrong: "Hãy nhập ngày theo dạng 31/12/2026.", read: dayIn, show: dayText, start: (value) => value },
@@ -30,7 +27,7 @@ const MOMENTS = {
   },
   time: { native: "time", shape: "giờ:phút", wrong: "Hãy nhập giờ theo dạng 08:30.", read: timeIn, show: (value) => value, start: (value) => value.slice(0, 5) },
 };
-const CHOSEN = new Set(["boolean", "choice", "multi_choice", "reference"]);
+const CHOSEN = new Set(["boolean", "choice", "multi_choice", "reference", "person"]);
 
 class InvalidValue extends Error {}
 
@@ -65,10 +62,10 @@ function numberBox(field, id, value) {
     type: "text",
     inputmode: whole ? "numeric" : "decimal",
     autocomplete: "off",
-    value: value === null ? null : numberText(value),
+    value: value === null ? null : numberText(value, field.plain),
     onblur: () => {
       const typed = numberIn(input.value);
-      input.value = typed === null ? input.value : numberText(typed);
+      input.value = typed === null ? input.value : numberText(typed, field.plain);
     },
   });
   function read() {
@@ -157,6 +154,17 @@ function choicesBox(field, id, value) {
   return { input: boxes[0], node, read };
 }
 
+function attached(field, id, value) {
+  const box = fileBox(field, id, value);
+  function read() {
+    if (box.busy()) {
+      throw new InvalidValue(SENDING);
+    }
+    return box.read();
+  }
+  return { ...box, read };
+}
+
 function boxOf(entity, field, id, value, linked) {
   switch (field.type) {
     case "integer":
@@ -172,7 +180,11 @@ function boxOf(entity, field, id, value, linked) {
     case "multi_choice":
       return choicesBox(field, id, value);
     case "reference":
-      return picker(entity.model.entity(field.entity), id, linked, entity.columnsFor(field));
+      return picker(rowsOf(entity.model.entity(field.entity), entity.columnsFor(field)), id, linked);
+    case "person":
+      return picker(peopleOf(entity, field), id, linked);
+    case "file":
+      return attached(field, id, value);
     default:
       return textBox(field, id, value);
   }
@@ -215,7 +227,7 @@ export function control(entity, field, value, { linked = null, prefix = "o" } = 
     try {
       const found = box.read();
       if (found === null && field.required) {
-        throw new InvalidValue(CHOSEN.has(field.type) ? NOT_CHOSEN : NEEDED);
+        throw new InvalidValue(field.type === "file" ? "Hãy chọn file." : CHOSEN.has(field.type) ? NOT_CHOSEN : NEEDED);
       }
       return { ok: true, value: found };
     } catch (error) {
@@ -237,6 +249,15 @@ export function control(entity, field, value, { linked = null, prefix = "o" } = 
     problem,
   );
   return { field, node, read, peek, fail, linked: box.linked ?? (() => null), focus: () => box.input.focus() };
+}
+
+export function fixed(entity, field, row) {
+  return h(
+    "div",
+    { class: placeOf(field) },
+    h("span", { class: "field-label" }, field.title),
+    h("div", { class: "result" }, shown(entity.model, field, row, true) ?? h("span", { class: "muted" }, "Chưa có")),
+  );
 }
 
 export function result(field, prefix = "o") {

@@ -316,6 +316,108 @@
   border-top: 1px solid var(--line);
 }
 
+.files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+
+.file .field-problem {
+  margin: 0;
+}
+
+.file-name {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.thumb {
+  width: 56px;
+  height: 56px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.event:first-child {
+  padding-top: 0;
+}
+
+.event:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.event p {
+  margin: 0;
+  font-weight: 500;
+}
+
+.event ul,
+.import-problems {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.event li {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.event strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.import-problems {
+  margin: 0 0 16px;
+}
+
+.import-problems li {
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+}
+
+.import-actions {
+  margin-top: 20px;
+}
+
+.import-actions p {
+  margin: 0;
+}
+
+.sheet-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sheet-choice .input {
+  width: auto;
+}
+
 @media (max-width: 640px) {
   .line {
     padding: 16px 56px 16px 16px;

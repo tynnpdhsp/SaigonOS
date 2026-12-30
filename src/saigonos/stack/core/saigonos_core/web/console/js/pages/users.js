@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { h } from "../../../shared/js/components/dom.js";
-import { button, link, outside } from "../../../shared/js/components/link.js";
+import { button, link } from "../../../shared/js/components/link.js";
 import { panel, tag } from "../../../shared/js/components/panel.js";
 import { lines, row, table } from "../../../shared/js/components/table.js";
 import { api } from "../../../shared/js/services/api.js";
 import { countUsers, rolesOf, users } from "../services/keycloak.js";
 import { fullName } from "../../../shared/js/utils/format.js";
+import { unitOf } from "../utils/people.js";
 
 const PAGE_SIZE = 20;
-const KEYCLOAK = "/auth/admin/saigonos/console/#/saigonos/users";
-const HEADERS = [["Người dùng"], ["Email"], ["Vai trò"], ["Tài khoản"], [""]];
+const HEADERS = [["Người dùng"], ["Đơn vị", "col-unit"], ["Email", "col-email"], ["Vai trò"], ["Tài khoản"], [""]];
 
 function userRow(person, roles, known) {
   const mine = roles.map((role) => role.name).filter((name) => name === "admin" || known.has(name));
   return row(
     lines(link(`nguoi-dung/${person.id}`, fullName(person)), person.username),
+    h("td", { class: "wrap" }, unitOf(person)),
     h("td", { class: "wrap" }, person.email ?? ""),
     h("div", { class: "tags" }, mine.length > 0 ? mine.map((name) => tag(name, name === "admin" ? "gold" : "blue")) : "Chưa có"),
-    person.enabled ? tag("Đang bật", "green") : tag("Đã tắt", "gray"),
-    h("td", { class: "end" }, link(`nguoi-dung/${person.id}`, "Chọn vai trò")),
+    person.enabled ? tag("Đang dùng", "green") : tag("Đã khóa", "gray"),
+    h("td", { class: "end" }, link(`nguoi-dung/${person.id}`, "Mở")),
   );
 }
 
@@ -64,8 +65,8 @@ export async function usersPage({ query, signal, go }) {
       : null;
   return {
     title: "Người dùng",
-    text: "Chọn vai trò của từng người ở từng ứng dụng.",
-    tools: [outside(KEYCLOAK, "Tạo tài khoản ở Keycloak", "button button-secondary")],
+    text: "Tạo tài khoản, đặt đơn vị và chọn vai trò của từng người ở từng ứng dụng.",
+    tools: [button("Tạo tài khoản", () => go("nguoi-dung/tao"), { symbol: "plus" })],
     content: [
       panel("Danh sách người dùng", [table(HEADERS, rows, search ? "Không tìm thấy người dùng nào." : "Chưa có người dùng nào."), pager], {
         tools: form,

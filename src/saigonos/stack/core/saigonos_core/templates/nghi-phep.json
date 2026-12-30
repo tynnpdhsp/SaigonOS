@@ -1,0 +1,445 @@
+{
+  "title": "Nghỉ phép",
+  "description": "Đơn nghỉ có người duyệt và người nhận bàn giao. Số ngày phép còn lại của từng người được tính sẵn.",
+  "manifest": {
+    "name": "nghi-phep",
+    "title": "Nghỉ phép",
+    "version": "1.0.0",
+    "roles": [
+      {
+        "name": "nghi-phep.nhan-vien",
+        "description": "Nhân viên"
+      },
+      {
+        "name": "nghi-phep.truong-phong",
+        "description": "Trưởng phòng"
+      },
+      {
+        "name": "nghi-phep.nhan-su",
+        "description": "Nhân sự"
+      }
+    ],
+    "entities": [
+      {
+        "name": "don_nghi",
+        "title": "Đơn nghỉ",
+        "label": "so_don",
+        "fields": [
+          {
+            "name": "so_don",
+            "title": "Số đơn",
+            "type": "code",
+            "pattern": "NP-{year}-{number:4}"
+          },
+          {
+            "name": "loai_nghi",
+            "title": "Loại nghỉ",
+            "type": "choice",
+            "required": true,
+            "default": "phep_nam",
+            "choices": [
+              {
+                "value": "phep_nam",
+                "title": "Phép năm",
+                "color": "blue"
+              },
+              {
+                "value": "nghi_om",
+                "title": "Nghỉ ốm",
+                "color": "gold"
+              },
+              {
+                "value": "viec_rieng",
+                "title": "Việc riêng"
+              },
+              {
+                "value": "khong_luong",
+                "title": "Không lương"
+              }
+            ]
+          },
+          {
+            "name": "tu_ngay",
+            "title": "Từ ngày",
+            "type": "date",
+            "required": true
+          },
+          {
+            "name": "den_ngay",
+            "title": "Đến ngày",
+            "type": "date",
+            "required": true
+          },
+          {
+            "name": "so_ngay_nghi",
+            "title": "Số ngày nghỉ",
+            "type": "number",
+            "required": true,
+            "min": 0.5,
+            "decimals": 1,
+            "unit": "ngày",
+            "hint": "Không tính ngày nghỉ hằng tuần và ngày lễ."
+          },
+          {
+            "name": "nam",
+            "title": "Năm",
+            "type": "formula",
+            "formula": "YEAR(tu_ngay)",
+            "decimals": 0,
+            "plain": true
+          },
+          {
+            "name": "ly_do",
+            "title": "Lý do",
+            "type": "long_text",
+            "required": true,
+            "max_length": 1000
+          },
+          {
+            "name": "nguoi_nhan_ban_giao",
+            "title": "Người nhận bàn giao",
+            "type": "person",
+            "group": "Bàn giao và duyệt"
+          },
+          {
+            "name": "nguoi_duyet",
+            "title": "Người duyệt",
+            "type": "person",
+            "required": true,
+            "role": "nghi-phep.truong-phong"
+          },
+          {
+            "name": "giay_to_kem_theo",
+            "title": "Giấy tờ kèm theo",
+            "type": "file",
+            "many": true
+          },
+          {
+            "name": "ket_qua",
+            "title": "Kết quả",
+            "type": "choice",
+            "required": true,
+            "default": "cho_duyet",
+            "editors": [
+              "nghi-phep.truong-phong"
+            ],
+            "choices": [
+              {
+                "value": "cho_duyet",
+                "title": "Chờ duyệt",
+                "color": "gold"
+              },
+              {
+                "value": "dong_y",
+                "title": "Đồng ý",
+                "color": "green"
+              },
+              {
+                "value": "tu_choi",
+                "title": "Từ chối",
+                "color": "red"
+              }
+            ]
+          },
+          {
+            "name": "ly_do_tu_choi",
+            "title": "Lý do từ chối",
+            "type": "long_text",
+            "max_length": 1000,
+            "editors": [
+              "nghi-phep.truong-phong"
+            ],
+            "show_when": [
+              {
+                "field": "ket_qua",
+                "value": "tu_choi"
+              }
+            ]
+          }
+        ],
+        "rules": [
+          {
+            "name": "den_ngay_khong_duoc_truoc",
+            "kind": "check",
+            "message": "Đến ngày không được trước từ ngày.",
+            "check": [
+              {
+                "field": "den_ngay",
+                "op": ">=",
+                "other": "tu_ngay"
+              }
+            ]
+          },
+          {
+            "name": "trung_ngay",
+            "kind": "no_overlap",
+            "message": "Bạn đã có đơn nghỉ trong khoảng ngày này.",
+            "fields": [
+              "owner"
+            ],
+            "start": "tu_ngay",
+            "end": "den_ngay",
+            "when": [
+              {
+                "field": "ket_qua",
+                "op": "!=",
+                "value": "tu_choi"
+              }
+            ]
+          },
+          {
+            "name": "nguoi_duyet_khac",
+            "kind": "check",
+            "message": "Người duyệt phải khác người làm đơn.",
+            "check": [
+              {
+                "field": "nguoi_duyet",
+                "op": "!=",
+                "other": "owner"
+              }
+            ]
+          }
+        ],
+        "access": [
+          {
+            "roles": [
+              "nghi-phep.nhan-vien",
+              "nghi-phep.truong-phong"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update",
+              "delete"
+            ],
+            "own": true
+          },
+          {
+            "roles": [
+              "nghi-phep.nhan-vien"
+            ],
+            "allow": [
+              "read"
+            ],
+            "person": "nguoi_nhan_ban_giao"
+          },
+          {
+            "roles": [
+              "nghi-phep.truong-phong"
+            ],
+            "allow": [
+              "read",
+              "update"
+            ],
+            "unit": true
+          },
+          {
+            "roles": [
+              "nghi-phep.nhan-su"
+            ],
+            "allow": [
+              "read"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "ngay_phep_nam",
+        "title": "Ngày phép năm",
+        "fields": [
+          {
+            "name": "nguoi",
+            "title": "Người",
+            "type": "person",
+            "required": true
+          },
+          {
+            "name": "nam",
+            "title": "Năm",
+            "type": "integer",
+            "required": true,
+            "min": 2000,
+            "max": 2100,
+            "plain": true
+          },
+          {
+            "name": "duoc_nghi",
+            "title": "Được nghỉ",
+            "type": "number",
+            "required": true,
+            "default": 12,
+            "min": 0,
+            "decimals": 1,
+            "unit": "ngày"
+          },
+          {
+            "name": "da_nghi",
+            "title": "Đã nghỉ",
+            "type": "rollup",
+            "unit": "ngày",
+            "decimals": 1,
+            "rollup": {
+              "table": "don_nghi",
+              "match": [
+                {
+                  "field": "nguoi",
+                  "to": "owner"
+                },
+                {
+                  "field": "nam",
+                  "to": "nam"
+                }
+              ],
+              "take": "sum",
+              "field": "so_ngay_nghi",
+              "where": [
+                {
+                  "field": "loai_nghi",
+                  "value": "phep_nam"
+                },
+                {
+                  "field": "ket_qua",
+                  "value": "dong_y"
+                }
+              ]
+            }
+          },
+          {
+            "name": "con_lai",
+            "title": "Còn lại",
+            "type": "formula",
+            "formula": "duoc_nghi - da_nghi",
+            "decimals": 1,
+            "unit": "ngày"
+          }
+        ],
+        "rules": [
+          {
+            "name": "nguoi_nay_da_co",
+            "kind": "unique",
+            "message": "Người này đã có số ngày phép của năm đó.",
+            "fields": [
+              "nguoi",
+              "nam"
+            ]
+          },
+          {
+            "name": "vuot_qua_so_ngay",
+            "kind": "check",
+            "message": "Số ngày nghỉ vượt quá số ngày phép còn lại của năm.",
+            "check": [
+              {
+                "field": "con_lai",
+                "op": ">=",
+                "value": 0
+              }
+            ]
+          }
+        ],
+        "access": [
+          {
+            "roles": [
+              "nghi-phep.nhan-su"
+            ],
+            "allow": [
+              "read",
+              "create",
+              "update",
+              "delete"
+            ]
+          },
+          {
+            "roles": [
+              "nghi-phep.nhan-vien",
+              "nghi-phep.truong-phong"
+            ],
+            "allow": [
+              "read"
+            ],
+            "person": "nguoi"
+          }
+        ]
+      }
+    ]
+  },
+  "samples": {
+    "don_nghi": [
+      {
+        "loai_nghi": "phep_nam",
+        "tu_ngay": "2027-01-11",
+        "den_ngay": "2027-01-12",
+        "so_ngay_nghi": 2,
+        "ly_do": "Về quê có việc gia đình.",
+        "nguoi_nhan_ban_giao": "nguoi-7",
+        "nguoi_duyet": "nguoi-4",
+        "ket_qua": "cho_duyet"
+      },
+      {
+        "loai_nghi": "nghi_om",
+        "tu_ngay": "2027-01-05",
+        "den_ngay": "2027-01-05",
+        "so_ngay_nghi": 1,
+        "ly_do": "Khám bệnh định kỳ.",
+        "nguoi_nhan_ban_giao": "nguoi-1",
+        "nguoi_duyet": "nguoi-7",
+        "ket_qua": "dong_y"
+      },
+      {
+        "loai_nghi": "phep_nam",
+        "tu_ngay": "2027-01-18",
+        "den_ngay": "2027-01-20",
+        "so_ngay_nghi": 3,
+        "ly_do": "Nghỉ phép năm.",
+        "nguoi_nhan_ban_giao": "nguoi-6",
+        "nguoi_duyet": "nguoi-5",
+        "ket_qua": "dong_y"
+      },
+      {
+        "loai_nghi": "phep_nam",
+        "tu_ngay": "2027-02-01",
+        "den_ngay": "2027-02-02",
+        "so_ngay_nghi": 1.5,
+        "ly_do": "Đưa con đi khám.",
+        "nguoi_nhan_ban_giao": "nguoi-1",
+        "nguoi_duyet": "nguoi-4",
+        "ket_qua": "dong_y"
+      },
+      {
+        "loai_nghi": "viec_rieng",
+        "tu_ngay": "2027-01-25",
+        "den_ngay": "2027-01-25",
+        "so_ngay_nghi": 1,
+        "ly_do": "Làm thủ tục nhà đất.",
+        "nguoi_nhan_ban_giao": "toi",
+        "nguoi_duyet": "nguoi-7",
+        "ket_qua": "tu_choi",
+        "ly_do_tu_choi": "Phòng có đợt quyết toán trong ngày này."
+      },
+      {
+        "loai_nghi": "khong_luong",
+        "tu_ngay": "2027-03-01",
+        "den_ngay": "2027-03-05",
+        "so_ngay_nghi": 5,
+        "ly_do": "Đi học lớp ngắn hạn.",
+        "nguoi_nhan_ban_giao": "nguoi-6",
+        "nguoi_duyet": "nguoi-5",
+        "ket_qua": "cho_duyet"
+      }
+    ],
+    "ngay_phep_nam": [
+      {
+        "nguoi": "toi",
+        "nam": 2027
+      },
+      {
+        "nguoi": "nguoi-4",
+        "nam": 2027,
+        "duoc_nghi": 14
+      },
+      {
+        "nguoi": "nguoi-3",
+        "nam": 2027
+      }
+    ]
+  }
+}

@@ -6,14 +6,27 @@ from typing import Annotated, Any, Literal, NamedTuple, Self
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from pydantic_core import PydanticCustomError
 
-from saigonos_core.expressions import BOOLEAN, DATE, DATETIME, NUMBER, TEXT, TIME, ZONE, quote
+from saigonos_core.expressions import (
+    BOOLEAN,
+    DATE,
+    DATETIME,
+    NUMBER,
+    PERSON,
+    TEXT,
+    TIME,
+    ZONE,
+    quote,
+)
 from saigonos_core.patterns import SQL_NAME_PATTERN
 
 VALUE_LENGTH = 500
 TODAY = "today"
 NOW = "now"
+ME = "me"
 LIST = "list"
 LINK = "link"
+FILE = "file"
+MOVING = ((DATE, TODAY), (DATETIME, NOW), (PERSON, ME))
 OPERATORS = ("=", "!=", "<", "<=", ">", ">=", "filled", "empty")
 ORDERED = (NUMBER, DATE, DATETIME, TIME)
 UNARY = ("filled", "empty")
@@ -52,7 +65,7 @@ class Condition(BaseModel):
         None,
         description=(
             "Giá trị để so sánh. Với ngày, today là ngày hiện tại. Với ngày giờ, now là "
-            "thời điểm hiện tại."
+            "thời điểm hiện tại. Với người, me là người đang thao tác."
         ),
     )
     other: FieldPath | None = Field(
@@ -78,6 +91,8 @@ def value_problem(condition: Condition, subject: Subject) -> str | None:
         return None if good else "một số"
     if kind == BOOLEAN:
         return None if isinstance(value, bool) else "true hoặc false"
+    if kind == PERSON:
+        return None if value == ME else "người đang thao tác"
     if not isinstance(value, str):
         return "một chuỗi"
     if subject.choices:
@@ -105,14 +120,15 @@ def condition_problem(condition: Condition, subjects: Subjects) -> str | None:
     if condition.op not in ("=", "!=") and subject.kind not in ORDERED:
         return f"Trường {subject.title} chỉ xét được bằng hoặc khác, có giá trị hoặc để trống."
     if condition.other is None:
-        if subject.kind == LINK:
+        if subject.kind in (LINK, FILE):
             return f"Trường {subject.title} chỉ xét được có giá trị hoặc để trống."
         wanted = value_problem(condition, subject)
         return wanted and f"Giá trị so sánh với trường {subject.title} phải là {wanted}."
     other = subjects(condition.other)
     if other is None:
         return f"Không có trường {condition.other} để xét điều kiện."
-    if other.kind != subject.kind or subject.kind == LIST or other.entity != subject.entity:
+    alike = other.kind == subject.kind and other.entity == subject.entity
+    if not alike or subject.kind in (LIST, FILE):
         return f"Không so sánh được trường {subject.title} với trường {other.title}."
     return None
 
@@ -123,6 +139,8 @@ def literal(condition: Condition, kind: str) -> str:
         return f"(now() AT TIME ZONE {ZONE})::date"
     if kind == DATETIME and value == NOW:
         return "now()"
+    if kind == PERSON:
+        return "(SELECT core.uid())"
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, int | float):

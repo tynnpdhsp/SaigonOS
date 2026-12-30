@@ -6,8 +6,8 @@ import { DESCRIBED, WEB } from "./env.mjs";
 const { Model } = await import(`${WEB}model/js/utils/model.js`);
 const { figures, same, takenFrom } = await import(`${WEB}model/js/utils/figures.js`);
 const { layoutOf } = await import(`${WEB}model/js/utils/layout.js`);
-const { decimalsOf, measured, numberIn } = await import(`${WEB}model/js/utils/numbers.js`);
-const { dayIn, momentIn, timeIn } = await import(`${WEB}model/js/utils/days.js`);
+const { decimalsOf, measured, numberIn } = await import(`${WEB}shared/js/utils/numbers.js`);
+const { dayIn, momentIn, timeIn } = await import(`${WEB}shared/js/utils/days.js`);
 
 const model = new Model(DESCRIBED.shop, { sub: "toi", realm_access: { roles: ["mua-sam.quan-ly"] } });
 const [order, line] = [model.entity("de_nghi"), model.entity("dong_hang")];

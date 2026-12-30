@@ -1,28 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 import { freeName, slug } from "../../../shared/js/utils/names.js";
-import { renameEntity, renameField, sourcesOf } from "./places.js";
-import { keptOptions, NAMING } from "./types.js";
+import { choicesIn } from "./guess.js";
+import { firstPair, renameEntity, renameField, sourcesOf } from "./places.js";
+import { keptOptions, NAMING, takes, typeOf } from "./types.js";
 
 export const ENTITY_LIMIT = 40;
 export const FIELD_LIMIT = 60;
 const RIGHTS = ["read", "create", "update", "delete"];
+const SEEING = ["read", "update", "delete"];
 const ENTITY = { length: 28, fallback: "bang" };
 const FIELD = { length: 26, fallback: "truong" };
 const CHOICE = { length: 26, fallback: "lua_chon" };
 const ROLE = { length: 31, fallback: "vai-tro", mark: "-" };
 const RULE = { length: 26, fallback: "quy_tac" };
 const USED_BY_CORE = [
-  ...["id", "owner", "owner_name", "created_at", "updated_at", "search_text", "parent", "position"],
+  ...["id", "owner", "owner_name", "owner_unit", "created_at", "updated_at", "search_text", "parent", "position"],
   ...["select", "order", "limit", "offset", "columns", "on_conflict", "and", "or", "not"],
 ];
 
+const ALL = ["all"];
+const OWN = ["own"];
+const TOGETHER = ["own", "unit"];
 export const LEVELS = [
   { level: "none", title: "Không được xem", rights: {} },
-  { level: "read", title: "Chỉ xem", rights: { read: "all" } },
-  { level: "own", title: "Dòng của mình", rights: { read: "own", create: "all", update: "own", delete: "own" } },
-  { level: "read-own", title: "Xem hết, sửa dòng của mình", rights: { read: "all", create: "all", update: "own", delete: "own" } },
-  { level: "all", title: "Toàn quyền", rights: { read: "all", create: "all", update: "all", delete: "all" } },
+  { level: "read", title: "Chỉ xem", rights: { read: ALL } },
+  { level: "own", title: "Dòng của mình", rights: { read: OWN, create: ALL, update: OWN, delete: OWN } },
+  { level: "unit", title: "Dòng của đơn vị mình", rights: { read: TOGETHER, create: ALL, update: TOGETHER, delete: TOGETHER } },
+  { level: "read-own", title: "Xem hết, sửa dòng của mình", rights: { read: ALL, create: ALL, update: OWN, delete: OWN } },
+  { level: "all", title: "Toàn quyền", rights: { read: ALL, create: ALL, update: ALL, delete: ALL } },
 ];
+export const YEAR = /^năm(?!\p{L})/iu;
 
 export function complete(manifest) {
   manifest.entities?.forEach((entity) => (entity.access ??= []));
@@ -91,6 +98,27 @@ export function addEntity(manifest, published, title) {
   return entity;
 }
 
+export function tableFromSheet(manifest, published, { title, file, sheet, count, columns }) {
+  const entity = addEntity(manifest, published, title);
+  entity.fields = [];
+  const places = {};
+  for (const { at, title: name, type, cells, format, unique, max_length, naming, required } of columns) {
+    const field = addField(manifest, entity, published, type);
+    if (type === "choice") {
+      choicesIn(cells).forEach((text) => addChoice(field, text));
+    }
+    Object.assign(field, { required, default: undefined, format, unique, max_length });
+    retitleField(manifest, entity, published, field, name.trim());
+    tidy(field);
+    places[field.name] = at;
+    if (naming && entity.fields.some((other) => other !== field && NAMING.has(typeOf(other)))) {
+      entity.label = field.name;
+    }
+  }
+  entity.rows_from = { sheet, file, count, columns: places };
+  return entity;
+}
+
 export const mayHold = (manifest, entity) =>
   manifest.entities.some((item) => item.part_of === entity.name) ? [] : manifest.entities.filter((item) => item !== entity && !item.part_of);
 
@@ -98,6 +126,7 @@ export function putInside(manifest, entity, parent) {
   if (parent) {
     entity.part_of = parent;
     entity.access = [];
+    delete entity.rows_from;
   } else {
     delete entity.part_of;
     entity.access = firstAccess(manifest);
@@ -139,10 +168,17 @@ function firstOptions(manifest, entity, type) {
   }
   if (type === "rollup") {
     const [source] = sourcesOf(manifest, entity);
-    return { rollup: source ? { table: source.table, ...(source.link ? { link: source.link } : {}), take: "count" } : { table: "", take: "count" } };
+    return { rollup: source ? sourceIn(entity, source) : { table: "", take: "count" } };
   }
   return type === "formula" ? { formula: "" } : {};
 }
+
+export const sourceIn = (entity, { table, link, matched, source }, kinds = {}) => ({
+  table,
+  ...(link ? { link } : {}),
+  ...(matched ? { match: [firstPair(entity, source, kinds)] } : {}),
+  take: "count",
+});
 
 const initials = (title) => slug(title).split("_").filter(Boolean).map((word) => word[0]).join("").slice(0, 3).toUpperCase() || "M";
 
@@ -154,6 +190,9 @@ export function addField(manifest, entity, published, type) {
 }
 
 export function retitleField(manifest, entity, published, field, title) {
+  if (takes(typeOf(field), "plain") && YEAR.test(title) && !YEAR.test(field.title)) {
+    field.plain = true;
+  }
   field.title = title;
   if (!published.field(entity.name, field.name)) {
     renameField(manifest, entity, field, fieldName(entity, published, title, field));
@@ -162,7 +201,13 @@ export function retitleField(manifest, entity, published, field, title) {
 
 export function dropField(entity, field) {
   entity.fields = entity.fields.filter((item) => item !== field);
-  if (entity.label === field.name) {
+  forget(entity, field.name);
+}
+
+function forget(entity, name) {
+  delete entity.rows_from?.columns[name];
+  entity.access = entity.access.filter((rule) => rule.person !== name);
+  if (entity.label === name) {
     delete entity.label;
   }
 }
@@ -175,15 +220,20 @@ export function retypeField(manifest, entity, field, type) {
     delete field[key];
   }
   Object.assign(field, { name, title: title || first.title || "", ...(type === "text" ? {} : { type }) }, { ...first, title: title || first.title || "" }, kept);
+  if (type !== "person") {
+    entity.access = entity.access.filter((rule) => rule.person !== name);
+  }
   if (entity.label === name && !NAMING.has(type)) {
     delete entity.label;
   }
   tidy(field);
 }
 
+const LISTS = new Set(["show_when", "editors"]);
+
 export function tidy(field) {
   for (const [key, value] of Object.entries(field)) {
-    if (value === undefined || value === null || value === false || value === "" || (key === "show_when" && value.length === 0)) {
+    if (value === undefined || value === null || value === false || value === "" || (LISTS.has(key) && value.length === 0)) {
       if (key !== "title" && key !== "formula" && !(key === "default" && value === false)) {
         delete field[key];
       }
@@ -292,6 +342,13 @@ function replaceRole(manifest, old, fresh) {
       rule.roles = rule.roles.flatMap((role) => (role === old ? (fresh ?? []) : role));
     }
   }
+  for (const field of manifest.entities.flatMap((entity) => entity.fields)) {
+    if (field.role === old) {
+      field.role = fresh;
+    }
+    field.editors &&= field.editors.flatMap((role) => (role === old ? (fresh ?? []) : role));
+    tidy(field);
+  }
 }
 
 export function describeRole(manifest, published, role, description) {
@@ -313,6 +370,18 @@ export function dropRole(manifest, role) {
   }
 }
 
+const scopeOf = (rule) => (rule.own ? "own" : rule.unit ? "unit" : rule.person ? `person:${rule.person}` : "all");
+const partsOfScope = (scope) => (scope === "all" ? {} : scope.startsWith("person:") ? { person: scope.slice(7) } : { [scope]: true });
+
+export const scopesOf = (entity) => [
+  { scope: "all", title: "Mọi dòng", short: "Mọi dòng" },
+  { scope: "own", title: "Dòng của mình", short: "Của mình" },
+  { scope: "unit", title: "Dòng của người cùng đơn vị", short: "Cùng đơn vị" },
+  ...entity.fields
+    .filter((field) => field.type === "person")
+    .map((field) => ({ scope: `person:${field.name}`, title: `Dòng có mình ở ${field.title}`, short: `Mình ở ${field.title}` })),
+];
+
 export function rightsOf(entity, role) {
   const found = {};
   for (const rule of entity.access.filter((item) => item.roles.includes(role))) {
@@ -321,35 +390,52 @@ export function rightsOf(entity, role) {
       allowed.add("read");
     }
     for (const right of allowed) {
-      found[right] = rule.own && right !== "create" && found[right] !== "all" ? "own" : "all";
+      const scope = right === "create" && rule.own ? "all" : scopeOf(rule);
+      found[right] = [...new Set([...(found[right] ?? []), scope])];
     }
   }
-  return found;
+  return widest(entity, found);
+}
+
+function widest(entity, rights) {
+  const order = scopesOf(entity).map(({ scope }) => scope);
+  const found = Object.entries(rights).filter(([, scopes]) => scopes?.length > 0);
+  return Object.fromEntries(found.map(([right, scopes]) => [right, scopes.includes("all") ? ALL : order.filter((scope) => scopes.includes(scope))]));
+}
+
+export function changedRights(entity, rights, right, scope, checked) {
+  const next = Object.fromEntries(RIGHTS.map((name) => [name, new Set(rights[name])]));
+  if (checked) {
+    next[right].add(scope);
+  } else {
+    (right === "read" ? SEEING : [right]).forEach((name) => next[name].delete(scope));
+  }
+  if (!next.read.has("all")) {
+    SEEING.forEach((name) => next[name].forEach((item) => next.read.add(item)));
+  }
+  return widest(entity, Object.fromEntries(RIGHTS.map((name) => [name, [...next[name]]])));
 }
 
 export function levelOf(rights) {
-  return LEVELS.find((item) => RIGHTS.every((right) => item.rights[right] === rights[right]))?.level ?? "custom";
+  return LEVELS.find((item) => RIGHTS.every((right) => item.rights[right]?.join() === rights[right]?.join()))?.level ?? "custom";
 }
 
 export function giveRights(manifest, entity, role, rights) {
   const rules = [];
   for (const { name } of manifest.roles) {
     const given = name === role ? rights : rightsOf(entity, name);
-    const own = RIGHTS.filter((right) => given[right] === "own");
-    let all = RIGHTS.filter((right) => given[right] === "all");
-    if (own.length > 0 && all.length === 1 && all[0] === "create") {
-      own.splice(own[0] === "read" ? 1 : 0, 0, "create");
-      all = [];
+    const groups = scopesOf(entity).map(({ scope }) => ({ scope, allow: RIGHTS.filter((right) => given[right]?.includes(scope)) }));
+    const [all, own] = groups;
+    if (own.allow.length > 0 && all.allow.join() === "create") {
+      own.allow = RIGHTS.filter((right) => right === "create" || own.allow.includes(right));
+      all.allow = [];
     }
-    for (const [allow, mine] of [[all, false], [own, true]]) {
-      if (allow.length === 0) {
-        continue;
-      }
-      const same = rules.find((rule) => Boolean(rule.own) === mine && rule.allow.join() === allow.join());
+    for (const { scope, allow } of groups.filter((group) => group.allow.length > 0)) {
+      const same = rules.find((rule) => scopeOf(rule) === scope && rule.allow.join() === allow.join());
       if (same) {
         same.roles.push(name);
       } else {
-        rules.push({ roles: [name], allow, ...(mine ? { own: true } : {}) });
+        rules.push({ roles: [name], allow, ...partsOfScope(scope) });
       }
     }
   }

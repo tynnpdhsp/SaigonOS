@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import gzip
 import io
 import json
 import re
@@ -286,12 +287,101 @@ def test_package_of_built_app_installs_with_command(stack, console, tmp_path):
     assert console.app("thiet-bi-moi")["editable"] is True
 
 
+ASSETS = {
+    "name": "tai_san",
+    "title": "Tài sản",
+    "fields": [
+        {"name": "ma", "title": "Mã", "required": True, "unique": True},
+        {"name": "ten", "title": "Tên", "required": True},
+        {"name": "so_luong", "title": "Số lượng", "type": "integer", "default": 2},
+        {"name": "gap_doi", "title": "Gấp đôi", "type": "formula", "formula": "so_luong * 2"},
+    ],
+    "access": [{"roles": ["tai-san-moi.quan-ly"], "allow": ["read", "create"]}],
+    "rows_from": {"sheet": "abc", "file": "tai-san.xlsx", "count": 1000, "columns": {"ma": 0}},
+}
+
+
+def test_app_is_built_from_sheet_together_with_its_rows(stack, console):
+    rows = [{"ma": f"TS-{number:04}", "ten": f"{ODD} {number}"} for number in range(1000)]
+    rows[0]["so_luong"] = 7
+    draft = console.draft(title="Tài sản mới")
+    draft["manifest"]["entities"] = [ASSETS]
+    files = f"drafts/{draft['id']}/files"
+    for name in ("sheet/abc", "data/tai_san"):
+        content = gzip.compress(json.dumps(rows).encode())
+        assert console.call("PUT", f"{files}/{name}", content=content).status == 204
+    assert console.json("GET", f"{files}/sheet/abc") == rows
+
+    plan = console.publish(draft)
+    table = "tai_san_moi.tai_san"
+    first = stack.sql(f"SELECT ma, so_luong, gap_doi FROM {table} ORDER BY id LIMIT 2")
+    logged = "SELECT count(*) FROM core.audit_log WHERE table_schema = 'tai_san_moi'"
+
+    assert plan["model"] == [
+        "Thêm bảng Tài sản (tai_san) có 4 trường.",
+        "Thêm 1.000 dòng có sẵn vào bảng Tài sản.",
+    ]
+    assert [[ma, int(count), float(double)] for ma, count, double in first] == [
+        ["TS-0000", 7, 14.0],
+        ["TS-0001", 2, 4.0],
+    ]
+    assert stack.sql(logged) == [["1000"]]
+
+    again = console.draft(app="tai-san-moi")
+    again["manifest"]["entities"][0]["fields"][1]["title"] = "Tên tài sản"
+    console.publish(again)
+    assert stack.sql(f"SELECT count(*) FROM {table}") == [["1000"]]
+
+
+def test_rows_that_break_a_rule_leave_no_table_behind(stack, console):
+    draft = console.draft(title="Tài sản sai")
+    rule = {
+        **{"name": "it_nhat", "kind": "check", "message": "Mỗi tài sản có ít nhất một cái."},
+        "check": [{"field": "so_luong", "op": ">=", "value": 1}],
+    }
+    access = [{"roles": ["tai-san-sai.quan-ly"], "allow": ["read"]}]
+    draft["manifest"]["entities"] = [ASSETS | {"rules": [rule], "access": access}]
+    rows = [{"ma": "TS-1", "ten": "Bàn"}, {"ma": "TS-2", "ten": "Ghế", "so_luong": 0}]
+    path = f"drafts/{draft['id']}"
+    content = gzip.compress(json.dumps(rows).encode())
+    assert console.call("PUT", f"{path}/files/data/tai_san", content=content).status == 204
+    console.json("PUT", path, {"revision": 1, "manifest": draft["manifest"]})
+    package = console.json("POST", f"{path}/package")["id"]
+    assert console.run(action="check", package_id=package)["plan"]["problems"] == []
+
+    job = console.run(action="install", package_id=package)
+
+    assert job["status"] == "failed"
+    assert job["lines"][-1].startswith(
+        "Dòng 2 (TS-2) không thêm được vào bảng Tài sản: Mỗi tài sản có ít nhất một cái."
+    )
+    assert stack.sql("SELECT to_regclass('tai_san_sai.tai_san') IS NULL") == [["t"]]
+    assert console.call("DELETE", path).status == 204
+
+
+def test_account_made_on_console_is_known_to_core(stack, console):
+    name = f"tk-{secrets.token_hex(4)}"
+    account = {
+        **{"username": name, "firstName": "Hà", "lastName": "Đặng Thị Thu", "enabled": True},
+        "attributes": {"unit": ["Phòng Kế toán"]},
+        "credentials": [{"type": "password", "value": "Kt7v-Gq4w-Ck7h", "temporary": True}],
+    }
+    made = stack.call("POST", f"{stack.url}{USERS}", token=console.token, body=account)
+    asked = console.call("POST", "people/sync")
+    query = f"SELECT full_name, unit, active FROM core.people WHERE username = '{name}'"
+
+    assert (made.status, asked.status) == (201, 202)
+    known = [["Đặng Thị Thu Hà", "Phòng Kế toán", "t"]]
+    wait_for(lambda: stack.sql(query) == known, "Chưa đồng bộ tài khoản mới", timeout=20)
+    assert "Phòng Kế toán" in console.json("GET", "units")
+
+
 def test_drafts_stay_out_of_reach_of_others(stack, console):
     url = f"{stack.url}/console/api/drafts"
 
     assert stack.call("GET", url, token=console.without_otp).status == 403
     assert stack.call("POST", url, token=stack.token(stack.new_user()), body={}).status == 403
-    for table in ("app_drafts", "app_versions"):
+    for table in ("app_drafts", "app_draft_files", "app_versions"):
         query = f"SELECT has_table_privilege('authenticated', 'core.{table}', 'SELECT')"
         assert stack.sql(query) == [["f"]]
 

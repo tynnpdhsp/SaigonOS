@@ -4,14 +4,16 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
-NUMBER, TEXT, DATE, DATETIME, TIME, BOOLEAN = (
+NUMBER, TEXT, DATE, DATETIME, TIME, BOOLEAN, PERSON = (
     "number",
     "text",
     "date",
     "datetime",
     "time",
     "boolean",
+    "person",
 )
+NAMED = "_name"
 KINDS = {
     NUMBER: "số",
     TEXT: "chữ",
@@ -19,8 +21,10 @@ KINDS = {
     DATETIME: "ngày giờ",
     TIME: "giờ",
     BOOLEAN: "có hoặc không",
+    PERSON: "người",
     "link": "liên kết",
     "list": "nhiều lựa chọn",
+    "file": "file",
 }
 MOMENTS = (DATE, DATETIME)
 LONGEST = 1000
@@ -289,7 +293,7 @@ def part(name: str, kinds: list[str], nodes: list[Node]) -> str:
 
 def joinable(*kinds: str) -> None:
     for kind in kinds:
-        if kind not in (NUMBER, TEXT, DATE, DATETIME, TIME, BOOLEAN):
+        if kind not in (NUMBER, TEXT, DATE, DATETIME, TIME, BOOLEAN, PERSON):
             raise FormulaError(
                 f"Không ghép được trường {KINDS[kind]} vào chữ. Với trường liên kết, hãy dùng một "
                 "trường của bảng được liên kết, ví dụ phong.ten."
@@ -374,6 +378,8 @@ class Writer:
             )
             return f"CASE {column} {cases} END"
         kind = kind_of(node)
+        if kind == PERSON:
+            return self.column(f"{node['field']}{NAMED}")
         return self.raw(node) if kind == TEXT else SHOWN[kind].format(self.raw(node))
 
     def write(self, node: Node) -> str:

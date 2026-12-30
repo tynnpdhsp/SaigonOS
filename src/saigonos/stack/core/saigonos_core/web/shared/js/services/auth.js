@@ -106,6 +106,8 @@ export async function signIn() {
   return claimsOf(session.token);
 }
 
+export const signedIn = () => claimsOf(session.token).sub;
+
 export async function accessToken() {
   if (Date.now() > session.expires - REFRESH_MARGIN && !(await renew())) {
     sessionStorage.removeItem(TOKENS);

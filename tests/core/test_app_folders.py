@@ -23,6 +23,7 @@ APP = Manifest.model_validate(
         "roles": [{"name": "don-tu.can-bo", "description": "Xử lý đơn"}],
         "database": "database",
         "ui": "web/dist/",
+        "data": "data/",
     }
 )
 
@@ -38,6 +39,7 @@ def source(tmp_path, text):
     folder = tmp_path / f"goi-{text}"
     (folder / "database").mkdir(parents=True)
     (folder / "web" / "dist").mkdir(parents=True)
+    (folder / "data").mkdir()
     (folder / MANIFEST).write_text(text, encoding="utf-8")
     (folder / "web" / "dist" / "index.html").write_text(text, encoding="utf-8")
     (folder / "ghi-chu.txt").write_text("không chép", encoding="utf-8")
@@ -58,6 +60,7 @@ def test_only_manifest_and_declared_folders_are_put_in_place(tmp_path, apps):
 
     assert names(apps) == [
         "don-tu",
+        "don-tu/data",
         "don-tu/database",
         f"don-tu/{MANIFEST}",
         "don-tu/web",

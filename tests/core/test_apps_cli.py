@@ -177,6 +177,10 @@ class FakeApply:
         self.removed = False
         self.finished = True
         self.changes = True
+        self.refreshed = 0
+
+    async def people(self, keycloak):
+        self.refreshed += 1
 
     async def database(self, manifest, folder, say, before_finish):
         self.calls.append((manifest.name, folder))
@@ -235,6 +239,7 @@ def applied(monkeypatch):
     fake = FakeApply()
     for name, value in SETTINGS.items():
         monkeypatch.setenv(name, value)
+    monkeypatch.setattr(apps, "refresh_people", fake.people)
     monkeypatch.setattr(apps, "apply_database", fake.database)
     monkeypatch.setattr(apps, "check_names", fake.check_names)
     monkeypatch.setattr(apps, "apply_keycloak", fake.apply_keycloak)
@@ -435,6 +440,7 @@ def test_apply_all_reapplies_installed_apps_with_their_names(folder, applied, ca
         "don-tu: Không có gì thay đổi.\n"
         "khong-co: Không tìm thấy thư mục khong-co trong thư mục apps.\n"
     )
+    assert applied.refreshed == 1
 
 
 def test_apply_all_without_installed_app(folder, applied, capsys, monkeypatch):

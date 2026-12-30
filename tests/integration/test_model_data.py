@@ -19,6 +19,7 @@ CASES = json.loads((Path(__file__).parents[1] / "formulas.json").read_text(encod
 SQL_TYPES = {
     **{"number": "numeric", "text": "text", "date": "date", "datetime": "timestamptz"},
     **{"time": "time", "boolean": "boolean", "list": "text[]", "link": "bigint"},
+    "person": "text",
 }
 APP = "mua-sam"
 MANAGER = "mua-sam.quan-ly"

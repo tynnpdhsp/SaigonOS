@@ -18,6 +18,8 @@ const TICKS = [{ value: "true", title: "Có" }, { value: "false", title: "Không
 const NOW = { date: { value: "today", title: "Ngày nhập" }, datetime: { value: "now", title: "Lúc nhập" } };
 const FIXED = { value: "fixed", title: "Một ngày cố định" };
 const ANY = { value: "", title: "Không giới hạn" };
+const ANYONE = { value: "", title: "Mọi người dùng của ứng dụng" };
+const ENTERING = { value: "me", title: "Người nhập" };
 const DECIMALS = [0, 1, 2, 3, 4, 5, 6].map((count) => ({ value: String(count), title: count === 0 ? "Không có" : `${count} chữ số` }));
 const expanded = new Set();
 
@@ -143,6 +145,9 @@ export function fieldEditor(editor, at, index, refresh) {
     if (type in NOW) {
       return momentDefault(box, more);
     }
+    if (type === "person") {
+      return labeled(box, "Giá trị mặc định", selectInput(box, field.default ?? "", [EMPTY, ENTERING], (value) => put("default", value)), more);
+    }
     if (type === "time") {
       return labeled(box, "Giá trị mặc định", h("input", { id: box, type: "time", class: "input", value: field.default ?? "", onchange: (event) => put("default", event.target.value) }), more);
     }
@@ -157,8 +162,19 @@ export function fieldEditor(editor, at, index, refresh) {
   const numberInput = (part, title, more = {}) =>
     labeled(id(part), title, textInput(id(part), numberText(field[part]), (typed) => put(part, numberOf(typed)), { inputmode: "decimal", onblur: refresh, ...more }), { problem: problem(part) });
 
+  function personRole() {
+    const roles = editor.manifest.roles.filter((role) => role.description).map((role) => ({ value: role.name, title: role.description }));
+    return labeled(id("role"), "Chọn trong số", selectInput(id("role"), field.role ?? "", [ANYONE, ...roles], (value) => put("role", value)), {
+      problem: problem("role"),
+      hint: "Người có vai trò nào thì chọn được ở trường này.",
+    });
+  }
+
+  const measured = () => !computed || (editor.kinds[`${entity.name}.${field.name}`] ?? "number") === "number";
+  const plainTick = () => tick(id("so-lien"), "Hiện số liền, không tách hàng nghìn", field.plain, (checked) => put("plain", checked));
+
   function measures() {
-    const number = !["count"].includes(field.rollup?.take) && (!computed || (editor.kinds[`${entity.name}.${field.name}`] ?? "number") === "number");
+    const number = field.rollup?.take !== "count" && measured();
     return [
       takes(type, "min") ? [numberInput("min", "Nhỏ nhất"), numberInput("max", "Lớn nhất")] : null,
       takes(type, "unit") && (number || field.unit)
@@ -183,7 +199,7 @@ export function fieldEditor(editor, at, index, refresh) {
 
   function shownWhen() {
     const before = { ...entity, fields: entity.fields.slice(0, index).filter((item) => !isComputed(item)) };
-    const operands = operandsOf(editor.manifest, before);
+    const operands = operandsOf(editor.manifest, before, { maker: false });
     const none = operands.length === 0 ? "Trường đầu tiên luôn hiện. Hãy kéo trường này xuống dưới trường cần xét." : "Trường luôn hiện trên form.";
     return h(
       "div",
@@ -207,8 +223,21 @@ export function fieldEditor(editor, at, index, refresh) {
     );
   }
 
+  function editors() {
+    const chosen = field.editors ?? [];
+    const toggle = (name, checked) => put("editors", checked ? [...chosen, name] : chosen.filter((role) => role !== name));
+    return h(
+      "div",
+      { class: "field field-wide", "data-key": id("vai-tro-sua") },
+      h("span", { class: "field-label" }, "Chỉ các vai trò sau được nhập và sửa"),
+      h("div", { class: "choices" }, editor.manifest.roles.filter((role) => role.description).map((role, place) => tick(id(`vai-tro-sua-${place}`), role.description, chosen.includes(role.name), (checked) => toggle(role.name, checked)))),
+      problem("editors") ? h("p", { class: "field-problem" }, problem("editors")) : null,
+      h("p", { class: "field-hint" }, "Không chọn vai trò nào thì ai sửa được dòng đều sửa được trường này."),
+    );
+  }
+
   function moreOptions() {
-    const set = [field.hint, field.group, field.wide, field.show_when?.length].filter(Boolean).length;
+    const set = [field.hint, field.group, field.wide, field.show_when?.length, field.editors?.length].filter(Boolean).length;
     const key = `${entity.name}-${index}`;
     return h(
       "details",
@@ -223,6 +252,7 @@ export function fieldEditor(editor, at, index, refresh) {
           hint: "Trường này và các trường sau nằm trong khung mang tên nhóm.",
         }),
         takes(type, "show_when") ? shownWhen() : null,
+        takes(type, "editors") ? editors() : null,
       ),
       type === "long_text" ? null : tick(id("rong"), "Ô nhập rộng cả dòng", field.wide, (checked) => put("wide", checked)),
     );
@@ -258,6 +288,7 @@ export function fieldEditor(editor, at, index, refresh) {
             problem: problem("entity") ?? problem(),
           })
         : null,
+      type === "person" ? personRole() : null,
       type === "choice" || type === "multi_choice" ? choices() : null,
       type === "code" ? codeInputs({ id, field, put, refresh, problem }) : null,
       type === "formula"
@@ -278,12 +309,16 @@ export function fieldEditor(editor, at, index, refresh) {
       defaultInput(),
     ),
     computed
-      ? null
+      ? measured() && takes(type, "plain")
+        ? h("div", { class: "field-ticks" }, plainTick())
+        : null
       : h(
           "div",
           { class: "field-ticks" },
           tick(id("bat-buoc"), "Bắt buộc nhập", field.required, (checked) => put("required", checked)),
           takes(type, "unique") ? tick(id("khong-trung"), "Không được trùng", field.unique, (checked) => put("unique", checked)) : null,
+          takes(type, "many") ? tick(id("nhieu-file"), "Nhận nhiều file", field.many, (checked) => put("many", checked)) : null,
+          takes(type, "plain") ? plainTick() : null,
           problem("required") ? h("p", { class: "field-problem" }, problem("required")) : null,
         ),
     moreOptions(),
@@ -309,5 +344,6 @@ export function fieldTags(field) {
     field.required ? h("span", { class: "tag tag-gray" }, "Bắt buộc") : null,
     field.unique ? h("span", { class: "tag tag-gray" }, "Không trùng") : null,
     field.show_when?.length ? h("span", { class: "tag tag-gray" }, "Hiện có điều kiện") : null,
+    field.editors?.length ? h("span", { class: "tag tag-gray" }, "Giới hạn người sửa") : null,
   ];
 }

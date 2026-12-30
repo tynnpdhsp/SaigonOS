@@ -4,7 +4,7 @@ import json
 import secrets
 import string
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -13,6 +13,7 @@ import asyncpg
 
 from saigonos_core.manifest import Manifest
 from saigonos_core.model_sql import STORED, Change, Stored, model_change
+from saigonos_core.starting import Start, fresh_starts
 
 LOCK = "SELECT pg_advisory_lock('core.apps'::regclass::oid::bigint)"
 PREPARE = "SELECT core.prepare_app($1)"
@@ -118,6 +119,12 @@ async def counted(admin: asyncpg.Connection, change: Change | None) -> Counted:
     return found
 
 
+NOT_ADDED = (
+    "Dòng {number}{name} không thêm được vào bảng {title}: {reason} "
+    "Mọi thay đổi của mô hình đã được hủy."
+)
+
+
 def changed_file(name: str) -> str:
     return (
         f"File {name} đã được chạy trước đó nhưng nội dung đã thay đổi. "
@@ -200,13 +207,29 @@ def model_failure(error: asyncpg.PostgresError) -> str:
     return f"Không đổi được mô hình dữ liệu: {reason} Mọi thay đổi của mô hình đã được hủy."
 
 
-async def run_model(connection: asyncpg.Connection, change: Change) -> None:
+async def add_rows(connection: asyncpg.Connection, start: Start) -> None:
+    with suppress(asyncpg.PostgresError):
+        async with connection.transaction():
+            await connection.execute(start.query, json.dumps(start.rows))
+        return
+    for number, row in enumerate(start.rows, 1):
+        try:
+            async with connection.transaction():
+                await connection.execute(start.query, json.dumps([row]))
+        except asyncpg.PostgresError as error:
+            place = {"number": number, "name": start.name_of(row), "title": start.entity.title}
+            raise ApplyError(NOT_ADDED.format(**place, reason=explained(error))) from error
+
+
+async def run_model(connection: asyncpg.Connection, change: Change, starts: list[Start]) -> None:
     state = STORED.dump_json(change.state, exclude_defaults=True).decode()
     try:
         async with connection.transaction():
             if change.statements:
                 await connection.execute(RUN, ";\n".join(change.statements) + ";")
             await connection.execute(SECURE)
+            for start in starts:
+                await add_rows(connection, start)
             await connection.execute(RECORD_MODEL, state)
     except asyncpg.PostgresError as error:
         raise ApplyError(model_failure(error)) from error
@@ -216,6 +239,7 @@ async def run_as_app(
     admin: asyncpg.Connection,
     app: str,
     change: Change | None,
+    starts: list[Start],
     lines: list[str],
     files: list[SqlFile],
     say: Callable[[str], None],
@@ -226,8 +250,8 @@ async def run_as_app(
         connection = await connect(schema_of(app), password, schema_of(app))
         try:
             if change is not None:
-                await run_model(connection, change)
-                for line in [*change.lines, *lines]:
+                await run_model(connection, change, starts)
+                for line in [*change.lines, *lines, *(start.line for start in starts)]:
                     say(line)
             for file in files:
                 await run_file(connection, file)
@@ -271,7 +295,10 @@ async def apply_database(
             if applied.get(file.name, file.checksum) != file.checksum:
                 raise ApplyError(changed_file(file.name))
         pending = [file for file in files if file.name not in applied]
-        change = change_of(manifest, await stored_model(admin, app))
+        stored = await stored_model(admin, app)
+        change = change_of(manifest, stored)
+        known = {item.entity.name for item in stored}
+        starts = fresh_starts(folder, manifest.data, manifest.entities, known)
         found = await counted(admin, change)
         problems = [*(change.problems if change else []), *found.problems]
         if problems:
@@ -279,7 +306,7 @@ async def apply_database(
         for line in found.warnings:
             say(line)
         if pending or change is not None:
-            await run_as_app(admin, app, change, found.lines, pending, say)
+            await run_as_app(admin, app, change, starts, found.lines, pending, say)
         wanted = json.dumps([table.model_dump() for table in manifest.search])
         searched = await admin.fetchval(SEARCH, app, wanted) or []
         for line in searched:

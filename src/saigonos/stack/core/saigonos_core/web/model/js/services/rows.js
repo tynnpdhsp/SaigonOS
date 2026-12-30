@@ -15,6 +15,11 @@ export function listRows(model, entity, { words = [], filters = [], sort = null,
 export const rowOf = (model, entity, id, signal) => source.rowOf(model, entity, id, signal);
 export const linesOf = (model, entity, id, signal) => source.linesOf(model, entity, id, signal);
 export const options = (entity, typed, columns, signal) => source.options(entity, typed, columns, signal);
+export const people = (entity, field, typed, signal, most = 20) => source.people(entity, field, typed, signal, most);
+export const historyOf = (entity, id, signal) => source.historyOf(entity, id, signal);
+export const uploadFile = (file) => source.uploadFile(file);
+export const fileUrl = (file) => source.fileUrl(file);
+export const addRows = (entity, rows) => source.addRows(entity, rows);
 export const createRow = (entity, values, lines) => source.createRow(entity, values, lines);
 export const updateRow = (entity, row, values, lines) => source.updateRow(entity, row, values, lines);
 export const deleteRow = (entity, row) => source.deleteRow(entity, row);
