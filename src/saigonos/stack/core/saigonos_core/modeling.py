@@ -30,7 +30,7 @@ from saigonos_core.expressions import (
     Operand,
     read_formula,
 )
-from saigonos_core.screens import Block, MenuItem, View
+from saigonos_core.screens import Block, MenuItem, View, printed_names
 from saigonos_core.workflows import STATE, Workflow
 
 KINDS = {
@@ -179,6 +179,7 @@ class Model:
         names += [name for rule in entity.rules for name in names_in([*rule.when, *rule.check])]
         actions = entity.workflow.actions if entity.workflow else []
         names += [name for action in actions for name in names_in(action.when)]
+        names += [name for item in entity.prints for name in printed_names(item)]
         found: dict[str, list[str]] = {}
         for name in names:
             link, _, inner = name.partition(".")

@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
 from collections.abc import Iterable, Iterator
 
 from saigonos_core.conditions import DATE, DATETIME, Condition, Subject, condition_problem
 from saigonos_core.entities import Entity, EntityField
 from saigonos_core.expressions import NUMBER, FormulaError
 from saigonos_core.modeling import Flaw, Model
-from saigonos_core.screens import Block, MenuItem, Print, PrintBlock, Side, Sort, View
+from saigonos_core.screens import PRINTED, Block, MenuItem, Print, PrintBlock, Side, Sort, View
 
-PRINTED = re.compile(r"\{([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?)(?::(chu))?\}")
 GROUPED = ("choice", "boolean", "reference", "person", "text", "integer", "date", "datetime")
 UNSORTED = ("file", "multi_choice", "long_text")
 

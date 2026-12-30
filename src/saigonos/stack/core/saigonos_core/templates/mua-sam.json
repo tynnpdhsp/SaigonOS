@@ -450,6 +450,182 @@
               }
             ]
           }
+        ],
+        "views": [
+          {
+            "name": "so_de_nghi",
+            "title": "Sổ đề nghị",
+            "columns": [
+              "so",
+              "state",
+              "owner",
+              "owner_unit",
+              "tong_tien",
+              "ngay_can"
+            ],
+            "totals": [
+              "tong_tien"
+            ]
+          },
+          {
+            "name": "theo_buoc",
+            "title": "Theo bước xử lý",
+            "kind": "board",
+            "by": {
+              "field": "state"
+            },
+            "columns": [
+              "owner_unit",
+              "tong_tien",
+              "due_at"
+            ],
+            "where": [
+              {
+                "field": "state",
+                "op": "!=",
+                "value": "da_huy"
+              }
+            ]
+          },
+          {
+            "name": "lich_can_hang",
+            "title": "Lịch cần hàng",
+            "kind": "calendar",
+            "date": "ngay_can",
+            "by": {
+              "field": "state"
+            }
+          },
+          {
+            "name": "tien_theo_thang",
+            "title": "Tiền theo tháng",
+            "kind": "report",
+            "roles": [
+              "mua-sam.truong-phong",
+              "mua-sam.hoi-dong",
+              "mua-sam.mua-hang"
+            ],
+            "where": [
+              {
+                "field": "state",
+                "value": "da_mua"
+              }
+            ],
+            "by": {
+              "field": "owner_unit"
+            },
+            "split": {
+              "field": "ngay_mua",
+              "each": "month"
+            },
+            "take": "sum",
+            "field": "tong_tien",
+            "date": "ngay_mua"
+          }
+        ],
+        "tabs": [
+          {
+            "title": "Nội dung",
+            "parts": [
+              "fields",
+              "lines"
+            ]
+          },
+          {
+            "title": "Trao đổi",
+            "parts": [
+              "comments"
+            ]
+          },
+          {
+            "title": "Quá trình",
+            "parts": [
+              "steps",
+              "history"
+            ]
+          }
+        ],
+        "prints": [
+          {
+            "name": "phieu_de_nghi",
+            "title": "Phiếu đề nghị mua sắm",
+            "blocks": [
+              {
+                "kind": "head",
+                "agency": "{owner_unit}",
+                "number": "Số: {so}",
+                "date": "created_at"
+              },
+              {
+                "kind": "title",
+                "text": "PHIẾU ĐỀ NGHỊ MUA SẮM",
+                "sub": "{noi_dung}"
+              },
+              {
+                "kind": "text",
+                "text": "Người đề nghị: {owner}\nCần trước ngày: {ngay_can}\nGhi chú: {ghi_chu}",
+                "align": "left"
+              },
+              {
+                "kind": "lines",
+                "table": "dong_hang",
+                "columns": [
+                  "mat_hang",
+                  "so_luong",
+                  "don_gia",
+                  "thanh_tien"
+                ]
+              },
+              {
+                "kind": "text",
+                "text": "Tổng cộng: {tong_tien}",
+                "align": "right",
+                "bold": true
+              },
+              {
+                "kind": "text",
+                "text": "Bằng chữ: {tong_tien:chu}.",
+                "align": "left",
+                "italic": true
+              },
+              {
+                "kind": "signs",
+                "signs": [
+                  {
+                    "title": "NGƯỜI ĐỀ NGHỊ",
+                    "note": "(Ký, ghi rõ họ tên)",
+                    "name": "{owner}"
+                  },
+                  {
+                    "title": "TRƯỞNG PHÒNG",
+                    "note": "(Ký, ghi rõ họ tên)"
+                  },
+                  {
+                    "title": "NGƯỜI PHÊ DUYỆT",
+                    "note": "(Ký, ghi rõ họ tên)"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "phieu_theo_doi",
+            "title": "Phiếu theo dõi phê duyệt",
+            "blocks": [
+              {
+                "kind": "title",
+                "text": "QUÁ TRÌNH PHÊ DUYỆT ĐỀ NGHỊ {so}",
+                "sub": "{noi_dung}"
+              },
+              {
+                "kind": "text",
+                "text": "Người đề nghị: {owner}, {owner_unit}. Tổng tiền: {tong_tien}. Trạng thái hiện tại: {state}."
+              },
+              {
+                "kind": "steps"
+              }
+            ]
+          }
         ]
       },
       {
@@ -548,9 +724,143 @@
               "read"
             ]
           }
+        ],
+        "views": [
+          {
+            "name": "danh_muc",
+            "title": "Danh mục",
+            "columns": [
+              "don_vi_tinh",
+              "don_gia",
+              "da_dat"
+            ],
+            "sort": [
+              {
+                "field": "ten"
+              }
+            ],
+            "edit": true
+          }
         ]
       }
-    ]
+    ],
+    "home": [
+      {
+        "kind": "text",
+        "text": "Đề nghị trên 5 triệu đồng cần thêm ba phiếu đồng ý của hội đồng mua sắm. Hãy gửi trước ngày cần hàng ít nhất một tuần."
+      },
+      {
+        "kind": "number",
+        "title": "Đang chờ duyệt",
+        "table": "de_nghi",
+        "view": "theo_buoc",
+        "where": [
+          {
+            "field": "state",
+            "value": [
+              "cho_cap_1",
+              "cho_cap_2"
+            ]
+          }
+        ]
+      },
+      {
+        "kind": "number",
+        "title": "Đã duyệt, chờ mua",
+        "table": "de_nghi",
+        "where": [
+          {
+            "field": "state",
+            "value": "da_duyet"
+          }
+        ]
+      },
+      {
+        "kind": "number",
+        "title": "Tiền đã mua tháng này",
+        "table": "de_nghi",
+        "where": [
+          {
+            "field": "state",
+            "value": "da_mua"
+          }
+        ],
+        "take": "sum",
+        "field": "tong_tien",
+        "date": "ngay_mua",
+        "period": "this_month"
+      },
+      {
+        "kind": "chart",
+        "title": "Tiền đã mua theo tháng",
+        "table": "de_nghi",
+        "where": [
+          {
+            "field": "state",
+            "value": "da_mua"
+          }
+        ],
+        "take": "sum",
+        "field": "tong_tien",
+        "by": {
+          "field": "ngay_mua",
+          "each": "month"
+        }
+      },
+      {
+        "kind": "chart",
+        "title": "Đề nghị theo trạng thái",
+        "table": "de_nghi",
+        "by": {
+          "field": "state"
+        },
+        "chart": "pie"
+      },
+      {
+        "kind": "list",
+        "title": "Đề nghị chờ mua",
+        "table": "de_nghi",
+        "view": "so_de_nghi",
+        "where": [
+          {
+            "field": "state",
+            "value": "da_duyet"
+          }
+        ]
+      }
+    ],
+    "menu": [
+      {
+        "show": "home"
+      },
+      {
+        "show": "waiting"
+      },
+      {
+        "table": "de_nghi",
+        "icon": "cart",
+        "group": "Mua sắm"
+      },
+      {
+        "table": "de_nghi",
+        "view": "lich_can_hang",
+        "icon": "calendar"
+      },
+      {
+        "table": "mat_hang",
+        "icon": "box"
+      },
+      {
+        "show": "watch",
+        "group": "Quản lý"
+      },
+      {
+        "table": "de_nghi",
+        "view": "tien_theo_thang",
+        "icon": "chart"
+      }
+    ],
+    "color": "brown"
   },
   "samples": {
     "mat_hang": [

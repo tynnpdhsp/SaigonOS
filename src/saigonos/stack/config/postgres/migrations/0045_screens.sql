@@ -36,9 +36,10 @@ BEGIN
         RETURN cell || ' IS NOT NULL';
     ELSIF value IS NULL OR kind = 'jsonb' THEN
         RAISE EXCEPTION 'Điều kiện lọc không hợp lệ' USING ERRCODE = 'PT422';
-    ELSIF op = 'in' THEN
+    ELSIF op IN ('in', 'out') THEN
         RETURN pg_catalog.format(
-            CASE WHEN many THEN '%s && %L::text[]' ELSE '%s::text = ANY (%L::text[])' END, cell,
+            CASE WHEN many THEN '%scoalesce(%s && %L::text[], false)' ELSE '%scoalesce(%s::text = ANY (%L::text[]), false)' END,
+            CASE op WHEN 'out' THEN 'NOT ' END, cell,
             ARRAY(SELECT pg_catalog.jsonb_array_elements_text(item -> 'value'))
         );
     ELSIF many THEN

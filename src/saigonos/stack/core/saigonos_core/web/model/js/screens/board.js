@@ -24,7 +24,7 @@ const TARGET = "chuyen-sang";
 function keysOf(entity, screen, counts) {
   const { field: name } = screen.by;
   const limits = screen.where.filter(({ field }) => field === name);
-  const choices = entity.shown(name).choices.filter(({ value }) => limits.every(({ op, value: wanted }) => (op === "=" ? value === wanted : op !== "!=" || value !== wanted)));
+  const choices = entity.shown(name).choices.filter(({ value }) => limits.every(({ op, value: wanted }) => (op === "=" ? [wanted].flat().includes(value) : op !== "!=" || ![wanted].flat().includes(value))));
   return [...choices, ...(counts.has(null) ? [{ value: null, title: NOTHING, color: "gray" }] : [])];
 }
 

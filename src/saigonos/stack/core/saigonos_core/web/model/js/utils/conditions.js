@@ -30,6 +30,12 @@ export function holds(condition, row, unknown = false) {
     return (value === null) === (condition.op === "empty");
   }
   const kind = kindOf(condition.field);
+  if (Array.isArray(condition.value)) {
+    if (value === null && kind !== "list") {
+      return condition.op === "!=" || unknown;
+    }
+    return [value ?? []].flat().some((item) => condition.value.includes(item)) === (condition.op === "=");
+  }
   const second = wanted(condition, kind, row);
   if (kind === "list" || kind === "people") {
     return (value ?? []).includes(second) === (condition.op === "=");

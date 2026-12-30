@@ -5,7 +5,7 @@ import { measured } from "../../../shared/js/utils/numbers.js";
 import { choicesOf } from "./groups.js";
 import { periodOf } from "./periods.js";
 
-const SIGNS = { gte: "từ", lte: "đến", gt: "trên", lt: "dưới", neq: "khác" };
+const SIGNS = { gte: "từ", lte: "đến", gt: "trên", lt: "dưới", neq: "khác", out: "khác" };
 const IN_TIME = { gte: "từ", lte: "đến", gt: "sau", lt: "trước", neq: "khác" };
 
 // Câu đọc được của một bộ lọc, ví dụ Ngày mua: tháng này

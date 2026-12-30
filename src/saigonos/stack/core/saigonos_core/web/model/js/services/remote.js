@@ -22,6 +22,9 @@ export function limitQuery(entity, [name, op, value]) {
   if (op === "null" || op === "set") {
     return [name, op === "null" ? "is.null" : "not.is.null"];
   }
+  if (op === "out") {
+    return ["or", isList(entity.field(name)) ? `(${name}.is.null,${name}.not.ov.{${value.join(",")}})` : `(${name}.is.null,${name}.not.in.(${inList(value)}))`];
+  }
   if (!isList(entity.field(name))) {
     return [name, op === "in" ? `in.(${inList(value)})` : `${op === "neq" ? "isdistinct" : op}.${value}`];
   }

@@ -12,17 +12,21 @@
   flex-shrink: 0;
   margin-bottom: -1px;
   padding: 8px 0 10px;
+  border: 0;
   border-bottom: 2px solid transparent;
+  background: none;
   color: var(--muted);
   text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
 }
 
 .tab:hover {
   color: var(--text);
 }
 
-.tab[aria-current="page"] {
+.tab[aria-current="page"],
+.tab[aria-selected="true"] {
   border-bottom-color: var(--primary);
   color: var(--primary);
   font-weight: 500;

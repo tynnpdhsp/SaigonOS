@@ -590,11 +590,18 @@
               "type": "string"
             },
             {
+              "items": {
+                "maxLength": 500,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
               "type": "null"
             }
           ],
           "default": null,
-          "description": "Giá trị để so sánh. Với ngày, today là ngày hiện tại. Với ngày giờ, now là thời điểm hiện tại. Với người, me là người đang thao tác."
+          "description": "Giá trị để so sánh. Với ngày, today là ngày hiện tại. Với ngày giờ, now là thời điểm hiện tại. Với người, me là người đang thao tác. Với trường có các lựa chọn và phép = hoặc !=, một mảng nghĩa là một trong các giá trị."
         },
         "other": {
           "anyOf": [

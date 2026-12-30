@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
+import re
+from collections.abc import Iterator
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from pydantic_core import PydanticCustomError
 
-from saigonos_core.conditions import Condition
+from saigonos_core.conditions import Condition, names_in
 from saigonos_core.patterns import (
     SQL_NAME_PATTERN,
     TEXT_PATTERN,
@@ -31,6 +33,7 @@ SHOWN_ROWS = 5
 PRINTED_LENGTH = 2000
 LINE_LENGTH = 200
 TABLE_LENGTH = 28
+PRINTED = re.compile(r"\{([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?)(?::(chu))?\}")
 PARTS = ("fields", "lines", "links", "comments", "steps", "history")
 COLORS = ("green", "teal", "blue", "brown", "red", "gray")
 ICONS = (
@@ -326,6 +329,17 @@ class PrintBlock(BaseModel):
     def parts_fit_kind(self) -> Self:
         check_parts(self, self.kind, PRINT_OPTIONS, PRINT_NEEDS.get(self.kind, ()))
         return self
+
+
+def texts_of(block: PrintBlock) -> Iterator[str]:
+    signs = [text for sign in block.signs for text in (sign.title, sign.note, sign.name)]
+    own = (block.text, block.sub, block.over, block.agency, block.number, block.place)
+    yield from (text for text in (*own, *block.receivers, *signs) if text is not None)
+
+
+def printed_names(item: "Print") -> list[str]:
+    texts = [text for block in item.blocks for text in texts_of(block)]
+    return [found[0] for text in texts for found in PRINTED.findall(text)] + names_in(item.when)
 
 
 class Print(BaseModel):

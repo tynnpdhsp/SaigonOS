@@ -110,6 +110,8 @@
     { "where": [["loai", "eq", "don"]], "query": "loai=eq.don", "found": [2, 1] },
     { "where": [["loai", "neq", "don"]], "query": "loai=isdistinct.don", "found": [5, 4, 3] },
     { "where": [["loai", "in", ["thu", "khac"]]], "query": "loai=in.(\"thu\",\"khac\")", "found": [4, 3] },
+    { "where": [["loai", "out", ["don", "khac"]]], "query": "or=(loai.is.null,loai.not.in.(\"don\",\"khac\"))", "found": [5, 3] },
+    { "where": [["nhan", "out", ["gap"]]], "query": "or=(nhan.is.null,nhan.not.ov.{gap})", "found": [5, 4, 3] },
     { "where": [["ten", "in", ["Báo giá 100% \"đợt 1\", (sửa)", "Giấy giới thiệu"]]], "query": "ten=in.(\"Báo giá 100% \\\"đợt 1\\\", (sửa)\",\"Giấy giới thiệu\")", "found": [5, 4] },
     { "where": [["loai", "null", null]], "query": "loai=is.null", "found": [5] },
     { "where": [["so_tien", "set", null]], "query": "so_tien=not.is.null", "found": [4, 2, 1] },
@@ -148,6 +150,8 @@
     { "ask": { "by": [{ "field": "nguoi" }], "take": [{ "take": "count" }, { "take": "max", "field": "nguoi_name" }] }, "found": [["@dat", 2, "Lê Quốc Đạt"], ["@ha", 1, "Phạm Thu Hà"], [null, 2, null]] },
     { "ask": { "words": ["don"], "take": [{ "take": "sum", "field": "so_tien" }] }, "found": [[1500000]] },
     { "ask": { "filters": [["nhan", "in", ["mat"]]], "take": [{ "take": "count" }] }, "found": [[2]] },
+    { "ask": { "filters": [["loai", "out", ["don", "khac"]]] }, "found": [[2]] },
+    { "ask": { "filters": [["nhan", "out", ["mat"]]] }, "found": [[3]] },
     { "ask": { "filters": [["loai", "eq", "khong-co"]], "take": [{ "take": "count" }, { "take": "sum", "field": "so_tien" }] }, "found": [[0, null]] },
     { "ask": { "by": [{ "field": "loai" }], "filters": [["loai", "eq", "khong-co"]] }, "found": [] }
   ],

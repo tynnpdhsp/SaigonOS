@@ -18,7 +18,7 @@ const SEARCHED = new Set(["text", "code"]);
 const NAME = "ten-bo-loc";
 
 function quickFields(entity, screen) {
-  const fixed = new Set(screen.where.filter(({ op }) => op === "=").map(({ field }) => field));
+  const fixed = new Set(screen.where.filter(({ op, value }) => op === "=" && !Array.isArray(value)).map(({ field }) => field));
   return [entity.flow?.field, ...entity.fields].filter((field) => field && choicesOf(field) && !fixed.has(field.name)).slice(0, QUICK);
 }
 

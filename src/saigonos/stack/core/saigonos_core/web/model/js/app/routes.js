@@ -3,13 +3,14 @@ import { delegationsPage } from "../pages/delegations.js";
 import { editPage, newPage } from "../pages/form.js";
 import { blocksFor, homePage } from "../pages/home.js";
 import { importPage } from "../pages/import.js";
+import { printPage } from "../pages/print.js";
 import { rowPage } from "../pages/row.js";
 import { rowsPage } from "../pages/rows.js";
 import { waitingPage } from "../pages/waiting.js";
 import { watchPage } from "../pages/watch.js";
 import { pathFor } from "../utils/asked.js";
 
-const PATH = /^du-lieu\/([a-z0-9_]+)(?:\/(?:(them)|(nhap)|([0-9]+)(?:\/(sua))?))?$/;
+const PATH = /^du-lieu\/([a-z0-9_]+)(?:\/(?:(them)|(nhap)|([0-9]+)(?:\/(?:(sua)|in\/([a-z0-9_]+)))?))?$/;
 const HOME = "trang-chu";
 const WATCH = "theo-doi";
 
@@ -69,7 +70,7 @@ export function routesOf(model) {
     if (own) {
       return { page: (context) => own.page({ ...context, model }), menu: own.menu };
     }
-    const [, name, creating, importing, id, editing] = PATH.exec(path) ?? [];
+    const [, name, creating, importing, id, editing, print] = PATH.exec(path) ?? [];
     const entity = model.entity(name);
     if (!entity || entity.whole) {
       return null;
@@ -79,9 +80,9 @@ export function routesOf(model) {
       page = importPage;
     }
     if (id) {
-      page = editing ? editPage : rowPage;
+      page = editing ? editPage : print ? printPage : rowPage;
     }
-    return { page: (context) => page({ ...context, model, entity, id }), menu: menuFor(entity) };
+    return { page: (context) => page({ ...context, model, entity, id, print }), menu: menuFor(entity) };
   }
 
   return { items, find, home: ready.home ? HOME : items.find((item) => item.table)?.path };
