@@ -6,6 +6,7 @@ from pydantic_core import InitErrorDetails, PydanticCustomError
 
 from saigonos_core.entities import LABELS, Entity
 from saigonos_core.modeling import model_flaws
+from saigonos_core.workflow_checks import workflow_flaws
 
 
 def problem(
@@ -36,6 +37,12 @@ def roles_in(entity: Entity) -> list[tuple[tuple[str | int, ...], str]]:
         found += [
             (("fields", place, "editors", position), role)
             for position, role in enumerate(field.editors)
+        ]
+    for place, action in enumerate(entity.workflow.actions if entity.workflow else []):
+        found += [
+            (("workflow", "actions", place, "by", index, "roles", position), role)
+            for index, doer in enumerate(action.by)
+            for position, role in enumerate(doer.roles)
         ]
     return found
 
@@ -112,5 +119,5 @@ def entity_errors(entities: list[Entity], roles: set[str] | None) -> list[InitEr
         return errors
     return [
         problem(flaw.kind, "{problem}", flaw.path, None, problem=flaw.message)
-        for flaw in model_flaws(entities)
+        for flaw in [*model_flaws(entities), *workflow_flaws(entities)]
     ]

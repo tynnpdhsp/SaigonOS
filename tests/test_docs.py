@@ -37,7 +37,6 @@ from saigonos_core.entities import (
     CONDITIONS,
     ENTITIES,
     ENTITY_LENGTH,
-    FIELD_LENGTH,
     FIELDS,
     LONG_TEXT_LENGTH,
     LONGEST_UNIQUE,
@@ -92,7 +91,7 @@ from saigonos_core.manifest import (
 )
 from saigonos_core.notifications import Notification
 from saigonos_core.outbound import CONNECT_TIMEOUT, REPLY_TIMEOUT
-from saigonos_core.patterns import ROLE_LENGTH, TITLE_LENGTH
+from saigonos_core.patterns import FIELD_LENGTH, ROLE_LENGTH, TITLE_LENGTH
 from saigonos_core.processes import rules_of
 from saigonos_core.smtp import NONE, PORTS, STARTTLS, TLS
 from saigonos_core.starting import MOST_ROWS

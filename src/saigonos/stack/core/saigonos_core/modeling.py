@@ -20,6 +20,7 @@ from saigonos_core.expressions import (
     DATETIME,
     NAMED,
     NUMBER,
+    PEOPLE,
     PERSON,
     TEXT,
     TIME,
@@ -28,6 +29,7 @@ from saigonos_core.expressions import (
     Operand,
     read_formula,
 )
+from saigonos_core.workflows import STATE, Workflow
 
 KINDS = {
     "text": TEXT,
@@ -104,7 +106,7 @@ class Model:
             self.formulas[entity.name, field.name] = formula
             return formula.kind
         if field.rollup is None:
-            return KINDS[field.type]
+            return PEOPLE if field.type == "person" and field.many else KINDS[field.type]
         if field.rollup.take in ("min", "max"):
             source = self.entities.get(field.rollup.table)
             found = source and field.rollup.field and source.field(field.rollup.field)
@@ -215,9 +217,9 @@ def match_problem(model: Model, entity: Entity, source: Entity, rollup: Rollup) 
         return "Số liệu này dùng link hoặc match, không dùng cả hai."
     for pair in rollup.match:
         own, other = entity.known(pair.field), source.known(pair.to)
-        if own is None or own.type not in MATCHED:
+        if own is None or own.type not in MATCHED or own.many:
             other = None
-        if own is None or other is None or other.type not in (*MATCHED, "formula"):
+        if own is None or other is None or other.many or other.type not in (*MATCHED, "formula"):
             return f"Không ghép được trường {pair.field} với trường {pair.to}."
         if model.kind(entity, own) != model.kind(source, other) or own.entity != other.entity:
             return (
@@ -305,6 +307,7 @@ def field_flaws(
     before = [
         other.name for other in entity.fields[: entity.fields.index(field)] if not other.computed
     ]
+    before += [STATE] if entity.workflow is not None else []
     flaws += [
         Flaw("condition", (*path, "show_when", index), LATER)
         for index, condition in enumerate(field.show_when)
@@ -327,7 +330,7 @@ def rule_flaws(
         return []
     for index, name in enumerate(rule.fields):
         field = entity.known(name)
-        if field is None or field.type not in COMPARED[rule.kind]:
+        if field is None or field.many or field.type not in COMPARED[rule.kind]:
             text = f"Không có trường {name} dùng được cho quy tắc này."
             flaws.append(Flaw("rule_parts", (*path, "fields", index), text))
     if rule.kind == "no_overlap":
@@ -437,6 +440,21 @@ def described_field(model: Model, entity: Entity, field: EntityField) -> dict[st
     return found
 
 
+def described_flow(flow: Workflow) -> dict[str, Any]:
+    states = [
+        state.model_dump(include={"name", "title", "color", "editable", "handover"})
+        | {"deadline": state.deadline and state.deadline.model_dump(exclude_none=True)}
+        | {"end": flow.ends(state)}
+        for state in flow.states
+    ]
+    actions = [
+        action.model_dump(exclude={"when", "style"})
+        | {"when": conditions_of(action.when), "style": action.shown_style}
+        for action in flow.actions
+    ]
+    return {"states": states, "actions": actions}
+
+
 def described_entity(model: Model, entity: Entity) -> dict[str, Any]:
     access = [
         {"roles": rule.roles, "allow": sorted(rule.rights), "own": rule.own}
@@ -458,6 +476,7 @@ def described_entity(model: Model, entity: Entity) -> dict[str, Any]:
         "fields": [described_field(model, entity, field) for field in entity.fields],
         "rules": rules,
         "access": access,
+        "workflow": entity.workflow and described_flow(entity.workflow),
     }
 
 

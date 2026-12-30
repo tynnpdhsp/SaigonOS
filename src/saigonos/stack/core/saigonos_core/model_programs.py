@@ -6,7 +6,9 @@ from saigonos_core.conditions import all_sql, names_in
 from saigonos_core.entities import PARENT, Entity, EntityField, EntityRule, Rollup
 from saigonos_core.expressions import DATETIME, NAMED, NUMBER, ZONE, formula_sql, quote
 from saigonos_core.model_columns import CLOCK, literal, name_column, quoted
+from saigonos_core.model_workflow import ACT_TAKES, ACTING, FlowPrograms
 from saigonos_core.modeling import Model, source_of
+from saigonos_core.workflows import STATE
 
 RECALCULATING = "saigonos.recalculating"
 MODE = f"coalesce(current_setting('{RECALCULATING}', true), '')"
@@ -39,6 +41,13 @@ TAKES_OF = {
     "seen": "(bigint)",
     "history": "(bigint)",
     "people": "(text, integer)",
+    "moves": "(bigint)",
+    "doers": "(bigint)",
+    "act": f"({ACT_TAKES})",
+    "turns": "(bigint)",
+    "waiting": "()",
+    "steps": "(bigint)",
+    "pass": "(bigint, text, text)",
 }
 NOT_EDITOR = "Vai trò của bạn không được nhập hoặc sửa trường {field}."
 AFTER_START = "{end} phải sau {start}."
@@ -59,6 +68,16 @@ def rule_name(entity: str, rule: str) -> str:
 def removal(entity: str, name: str) -> list[str]:
     kind, _, rule = name.partition(".")
     table, called = quoted(entity), quoted(rule_name(entity, rule))
+    if kind == "waiting_for":
+        return [f"DROP FUNCTION IF EXISTS waiting_for({table})"]
+    if kind == "forget":
+        return [f"DROP TRIGGER IF EXISTS forget ON {table}"]
+    if kind == "entered":
+        return [
+            f"DROP TRIGGER IF EXISTS started ON {table}",
+            f"DROP FUNCTION IF EXISTS {quoted(f'{entity}_started')}()",
+            f"DROP FUNCTION IF EXISTS {quoted(f'entered_{entity}')}(bigint, text)",
+        ]
     if kind == "unique":
         return [f"DROP INDEX IF EXISTS {called}"]
     if kind == "no_overlap":
@@ -137,6 +156,9 @@ class Programs:
             "seen": self.seen(entity),
             "history": self.history(entity),
         }
+        if entity.workflow is not None:
+            flow = FlowPrograms(self, entity, entity.workflow)
+            found |= {name: Program(parts) for name, parts in flow.of().items()}
         for field in entity.fields:
             if field.type == "person":
                 found[f"people.{field.name}"] = self.people(entity, field)
@@ -282,11 +304,13 @@ class Programs:
     def coding(self, entity: Entity, field: EntityField) -> str:
         target = f"NEW.{quoted(field.name)}"
         counter = quote(f"{entity.name}.{field.name}")
+        due = "" if field.at is None else f" AND NEW.{STATE} = {quote(field.at)}"
+        moment = "NEW.created_at" if field.at is None else "now()"
         return (
             f"{target} := CASE WHEN TG_OP = 'UPDATE' THEN OLD.{quoted(field.name)} END;\n"
-            f"WHILE {target} IS NULL LOOP\n"
+            f"WHILE {target} IS NULL{due} LOOP\n"
             f"    {target} := core.next_code({counter}, {quote(field.pattern or '')}, "
-            "NEW.created_at);\n"
+            f"{moment});\n"
             f"    IF EXISTS (SELECT FROM {self.table(entity)} AS other "
             f"WHERE other.{quoted(field.name)} = {target}) THEN\n"
             f"        {target} := NULL;\n"
@@ -301,6 +325,7 @@ class Programs:
         before = f"(CASE WHEN TG_OP = 'UPDATE' THEN OLD.{target} ELSE {fresh} END)"
         return (
             f"IF NEW.{target} IS DISTINCT FROM {before}\n"
+            f"    AND coalesce(current_setting('{ACTING}', true), '') = ''\n"
             f"    AND core.uid() IS NOT NULL AND NOT ({allowed}) THEN\n"
             "    RAISE EXCEPTION USING ERRCODE = 'insufficient_privilege', "
             f"MESSAGE = {quote(NOT_EDITOR.format(field=field.title))}, "
@@ -313,9 +338,15 @@ class Programs:
         role = "NULL" if field.role is None else quote(field.role)
         rule = f"{entity.name}_{field.name}_ref"
         text = f'insert or update on table "{entity.name}" violates foreign key constraint "{rule}"'
+        one_each = (
+            f"    NEW.{target} := nullif(ARRAY(SELECT list.id FROM unnest(NEW.{target}) "
+            "WITH ORDINALITY AS list (id, place) GROUP BY list.id ORDER BY min(list.place)), "
+            "'{}');\n"
+        )
+        named = "people_names" if field.many else "person_name"
         return (
-            f"IF {changed([field.name])} THEN\n"
-            f"    NEW.{name} := core.person_name(NEW.{target}, {role});\n"
+            f"IF {changed([field.name])} THEN\n{one_each if field.many else ''}"
+            f"    NEW.{name} := core.{named}(NEW.{target}, {role});\n"
             f"    IF NEW.{target} IS NOT NULL AND NEW.{name} IS NULL THEN\n"
             "        RAISE EXCEPTION USING ERRCODE = 'foreign_key_violation', "
             f"MESSAGE = {quote(text)}, CONSTRAINT = {quote(rule)}, TABLE = {quote(entity.name)};\n"
@@ -363,6 +394,8 @@ class Programs:
     def compute(self, entity: Entity) -> Program | None:
         rules = [rule for rule in entity.rules if not self.model.settled(entity, rule)]
         declared, body, checks = [], "", ""
+        if entity.workflow is not None:
+            body += FlowPrograms(self, entity, entity.workflow).timing()
         for field in entity.fields:
             if field.type == "code":
                 body += self.coding(entity, field)
