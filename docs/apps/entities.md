@@ -152,8 +152,8 @@ Sửa `entities`, tăng `version` rồi cài đặt lại. Lõi so mô hình m�
 ```text
 Kế hoạch cài đặt:
 - Đổi từ phiên bản 0.1.0 sang 0.2.0.
-- Thêm trường so_luong (Số lượng) vào bảng thiet_bi.
-- Ẩn trường ghi_chu của bảng thiet_bi khỏi API, dữ liệu được giữ lại.
+- Thêm trường Số lượng (so_luong) vào bảng Thiết bị.
+- Bỏ trường Ghi chú (ghi_chu) khỏi bảng Thiết bị, dữ liệu đã nhập được giữ lại.
 ```
 
 | Thay đổi | Kết quả |

@@ -50,8 +50,8 @@ def test_new_entity_gets_table_rules_rights_and_triggers():
 
     assert found.problems == []
     assert found.lines == [
-        "Thêm bảng bao_hong (Phòng) có 4 trường.",
-        "Thêm bảng phong (Phòng) có 2 trường.",
+        "Thêm bảng Phòng (bao_hong) có 4 trường.",
+        "Thêm bảng Phòng (phong) có 2 trường.",
     ]
     assert found.state == [Stored(entity=broken), Stored(entity=rooms)]
     for expected in (
@@ -106,13 +106,6 @@ def test_text_in_statements_is_quoted():
     assert """DEFAULT 'Phòng ''A'''::text""" in create
 
 
-def test_changed_title_is_stored_without_statement():
-    found = change([entity()], [entity(title="Phòng học")])
-
-    assert (found.statements, found.lines) == ([], [])
-    assert found.state[0].entity.title == "Phòng học"
-
-
 def test_new_field_is_added_with_its_default_and_enters_search():
     statements, found = altered([field()], [field(), field("mo_ta", required=True, default="Chưa")])
 
@@ -123,15 +116,15 @@ def test_new_field_is_added_with_its_default_and_enters_search():
     assert "phong_mo_ta_text" in statements[1]
     assert statements[2] == 'ALTER TABLE "phong" DROP COLUMN search_text'
     assert """coalesce("ten", '') || ' ' || coalesce("mo_ta", '')""" in statements[3]
-    assert found.lines == ["Thêm trường mo_ta (Tên) vào bảng phong."]
+    assert found.lines == ["Thêm trường Tên (mo_ta) vào bảng Phòng."]
 
 
 def test_required_field_added_to_existing_table_needs_default():
     found = change([entity()], [entity(field(), field("ma", required=True))])
 
     assert found.problems == [
-        "Trường ma là bắt buộc nhưng bảng phong đã có từ trước. "
-        "Hãy khai default cho trường này để các dòng cũ có giá trị."
+        "Trường Tên là bắt buộc nhưng bảng Phòng đã có từ trước. "
+        "Hãy đặt giá trị mặc định cho trường này để các dòng cũ có giá trị."
     ]
 
 
@@ -178,7 +171,7 @@ def test_changed_rules_alter_column(old, new, expected):
 
     assert len(statements) == len(expected)
     assert all(part in statement for part, statement in zip(expected, statements, strict=True))
-    assert found.lines == ["Đổi quy tắc của trường ten trong bảng phong."]
+    assert found.lines == ["Đổi quy tắc của trường Tên (ten) trong bảng Phòng."]
 
 
 def test_field_that_becomes_required_fills_old_rows_first():
@@ -199,7 +192,7 @@ def test_field_that_becomes_required_fills_old_rows_first():
         (
             {"type": "reference", "entity": "phong"},
             {"type": "reference", "entity": "tang"},
-            "đang trỏ tới phong, không đổi được sang tang.",
+            "đang trỏ tới bảng phong, không đổi được sang tang.",
         ),
     ],
     ids=["text-sang-integer", "number-sang-integer", "doi-thuc-the"],
@@ -210,7 +203,7 @@ def test_change_that_loses_data_is_refused(old, new, reason):
     found = change([entity(field(**old)), floors], [entity(field(**new)), floors])
 
     assert len(found.problems) == 1
-    assert found.problems[0].startswith(f"Trường ten của bảng phong {reason}")
+    assert found.problems[0].startswith(f"Trường Tên của bảng Phòng {reason}")
     assert found.problems[0].endswith("Hãy thêm một trường mới.")
 
 
@@ -218,7 +211,9 @@ def test_dropped_field_is_hidden_and_comes_back_with_its_data():
     note = field("ghi_chu", required=True, default="Trống")
     hidden = change([entity(field(), note)], [entity(field())])
 
-    assert hidden.lines == ["Ẩn trường ghi_chu của bảng phong khỏi API, dữ liệu được giữ lại."]
+    assert hidden.lines == [
+        "Bỏ trường Tên (ghi_chu) khỏi bảng Phòng, dữ liệu đã nhập được giữ lại."
+    ]
     assert 'ALTER TABLE "phong" ALTER COLUMN "ghi_chu" DROP NOT NULL' in hidden.statements
     assert not any('DROP COLUMN "' in statement for statement in hidden.statements)
     assert (
@@ -229,7 +224,7 @@ def test_dropped_field_is_hidden_and_comes_back_with_its_data():
 
     shown = model_change("thiet_bi_user", hidden.state, [entity(field(), note)])
 
-    assert shown.lines == ["Hiện lại trường ghi_chu của bảng phong cùng dữ liệu cũ."]
+    assert shown.lines == ["Dùng lại trường Tên (ghi_chu) của bảng Phòng cùng dữ liệu cũ."]
     assert (
         """UPDATE "phong" SET "ghi_chu" = 'Trống'::text WHERE "ghi_chu" IS NULL"""
         in shown.statements
@@ -242,14 +237,14 @@ def test_dropped_field_is_hidden_and_comes_back_with_its_data():
 def test_dropped_entity_is_hidden_and_comes_back_with_its_data():
     hidden = change([entity(), entity(name="tang")], [entity()])
 
-    assert hidden.lines == ["Ẩn bảng tang khỏi API, dữ liệu được giữ lại."]
+    assert hidden.lines == ["Bỏ bảng Phòng (tang), dữ liệu đã nhập được giữ lại."]
     assert hidden.statements[-1] == 'REVOKE ALL ON "tang" FROM "thiet_bi_user"'
     assert not any("DROP TABLE" in statement for statement in hidden.statements)
     assert model_change("thiet_bi_user", hidden.state, [entity()]).state == hidden.state
 
     shown = model_change("thiet_bi_user", hidden.state, [entity(), entity(name="tang")])
 
-    assert shown.lines == ["Hiện lại bảng tang cùng dữ liệu cũ."]
+    assert shown.lines == ["Dùng lại bảng Phòng (tang) cùng dữ liệu cũ."]
     assert 'GRANT SELECT ON "tang" TO "thiet_bi_user"' in shown.statements
     assert not any("CREATE TABLE" in statement for statement in shown.statements)
 
@@ -259,7 +254,7 @@ def test_changed_access_replaces_policies():
 
     found = change([entity()], [entity(access=access)])
 
-    assert found.lines == ["Đổi quyền của bảng phong."]
+    assert found.lines == ["Đổi quyền của bảng Phòng."]
     assert found.statements == [
         *(f'DROP POLICY IF EXISTS model_{right} ON "phong"' for right in ("read", "create")),
         *(f'DROP POLICY IF EXISTS model_{right} ON "phong"' for right in ("update", "delete")),
@@ -267,6 +262,18 @@ def test_changed_access_replaces_policies():
         'CREATE POLICY model_read ON "phong" FOR SELECT '
         f"USING ((SELECT core.has_role('{STAFF}')))",
         'GRANT SELECT ON "phong" TO "thiet_bi_user"',
+    ]
+
+
+def test_changed_words_are_told_and_run_no_statement():
+    choices = [CHOICES[0] | {"color": "green"}, CHOICES[1]]
+    old = entity(field(), field("muc", type="choice", choices=CHOICES))
+    new = entity(field(hint="Tên đầy đủ."), field("muc", type="choice", choices=choices))
+
+    assert change([old], [new]).lines == ["Đổi chữ hiển thị của bảng Phòng."]
+    assert change([old], [new]).statements == []
+    assert change([old], [entity(*old.fields, title="Buồng")]).lines == [
+        "Đổi chữ hiển thị của bảng Buồng."
     ]
 
 
