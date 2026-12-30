@@ -615,8 +615,7 @@
       },
       {
         "table": "cong_viec",
-        "view": "bang_cong_viec",
-        "icon": "table"
+        "view": "bang_cong_viec"
       },
       {
         "table": "cong_viec",

@@ -557,8 +557,7 @@
       },
       {
         "table": "dat_phong",
-        "view": "luot_dat",
-        "icon": "table"
+        "view": "luot_dat"
       },
       {
         "table": "phong",

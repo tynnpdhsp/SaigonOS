@@ -693,7 +693,7 @@
                 "down": true
               },
               {
-                "field": "id",
+                "field": "created_at",
                 "down": true
               }
             ]
@@ -1278,7 +1278,7 @@
                 "down": true
               },
               {
-                "field": "id",
+                "field": "created_at",
                 "down": true
               }
             ]
@@ -1446,11 +1446,6 @@
           {
             "name": "danh_sach_co_quan",
             "title": "Danh sách cơ quan",
-            "columns": [
-              "dia_chi",
-              "dien_thoai",
-              "email"
-            ],
             "sort": [
               {
                 "field": "ten"
@@ -1534,10 +1529,6 @@
           {
             "name": "danh_sach_phong_ban",
             "title": "Danh sách phòng ban",
-            "columns": [
-              "dang_giai_quyet",
-              "da_giai_quyet"
-            ],
             "sort": [
               {
                 "field": "ten"

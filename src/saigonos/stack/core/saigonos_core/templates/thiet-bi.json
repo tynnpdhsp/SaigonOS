@@ -310,10 +310,6 @@
           {
             "name": "danh_sach_phong",
             "title": "Danh sách phòng",
-            "columns": [
-              "ma",
-              "tang"
-            ],
             "sort": [
               {
                 "field": "ma"
