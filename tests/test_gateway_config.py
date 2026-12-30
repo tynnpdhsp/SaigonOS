@@ -315,12 +315,16 @@ def test_console_route_checks_token_then_asks_opa_like_admin_pages():
     core = json.loads((APISIX / "routes" / "core.json").read_text(encoding="utf-8"))
     operaton = json.loads((APISIX / "routes" / "operaton.json").read_text(encoding="utf-8"))
 
+    limited = route["plugins"]["limit-count"]["_meta"]
+
     assert route["uris"] == ["/console", "/console/*"]
     assert route["plugins"] == {
         "openid-connect": core["plugins"]["openid-connect"],
-        "limit-count": core["plugins"]["limit-count"],
+        "limit-count": {"_meta": limited} | core["plugins"]["limit-count"],
         "opa": operaton["plugins"]["opa"],
     }
+    assert matches(limited["filter"], "/console/api/apps")
+    assert not matches(limited["filter"], "/console/assets/console/js/app/main.js")
     assert route["upstream"]["nodes"] == {"core:8000": 1}
 
 
