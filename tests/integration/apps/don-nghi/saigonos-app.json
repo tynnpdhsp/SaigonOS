@@ -17,7 +17,7 @@
         { "name": "tu_ngay", "title": "Từ ngày", "type": "date", "required": true },
         { "name": "den_ngay", "title": "Đến ngày", "type": "date", "required": true },
         { "name": "so_ngay", "title": "Số ngày", "type": "formula", "decimals": 1, "formula": "den_ngay - tu_ngay + 1" },
-        { "name": "nam", "title": "Năm", "type": "formula", "decimals": 0, "formula": "YEAR(tu_ngay)" },
+        { "name": "nam", "title": "Năm", "type": "formula", "decimals": 0, "plain": true, "formula": "YEAR(tu_ngay)" },
         { "name": "ban_giao", "title": "Người nhận bàn giao", "type": "person" },
         { "name": "nguoi_duyet", "title": "Người duyệt", "type": "person", "role": "don-nghi.truong-phong", "required": true },
         { "name": "tom_tat", "title": "Tóm tắt", "type": "formula", "formula": "owner & \" nghỉ từ \" & tu_ngay & \", \" & nguoi_duyet & \" duyệt\"" },
@@ -60,7 +60,7 @@
       "title": "Ngày phép năm",
       "fields": [
         { "name": "nguoi", "title": "Người", "type": "person", "required": true },
-        { "name": "nam", "title": "Năm", "type": "integer", "required": true },
+        { "name": "nam", "title": "Năm", "type": "integer", "plain": true, "required": true },
         { "name": "duoc_nghi", "title": "Được nghỉ", "type": "number", "unit": "ngày", "required": true, "default": 12 },
         {
           "name": "da_nghi",
