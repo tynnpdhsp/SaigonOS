@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { freeName, slug } from "../../../shared/js/utils/names.js";
+import { choicesIn } from "./guess.js";
 import { firstPair, renameEntity, renameField, sourcesOf } from "./places.js";
-import { keptOptions, NAMING } from "./types.js";
+import { keptOptions, NAMING, typeOf } from "./types.js";
 
 export const ENTITY_LIMIT = 40;
 export const FIELD_LIMIT = 60;
@@ -28,7 +29,7 @@ export const LEVELS = [
   { level: "read-own", title: "Xem hết, sửa dòng của mình", rights: { read: ALL, create: ALL, update: OWN, delete: OWN } },
   { level: "all", title: "Toàn quyền", rights: { read: ALL, create: ALL, update: ALL, delete: ALL } },
 ];
-const YEAR = /^năm(?!\p{L})/iu;
+export const YEAR = /^năm(?!\p{L})/iu;
 
 export function complete(manifest) {
   manifest.entities?.forEach((entity) => (entity.access ??= []));
@@ -97,6 +98,27 @@ export function addEntity(manifest, published, title) {
   return entity;
 }
 
+export function tableFromSheet(manifest, published, { title, file, sheet, count, columns }) {
+  const entity = addEntity(manifest, published, title);
+  entity.fields = [];
+  const places = {};
+  for (const { at, title: name, type, cells, format, unique, max_length, naming, required } of columns) {
+    const field = addField(manifest, entity, published, type);
+    if (type === "choice") {
+      choicesIn(cells).forEach((text) => addChoice(field, text));
+    }
+    Object.assign(field, { required, default: undefined, format, unique, max_length });
+    retitleField(manifest, entity, published, field, name.trim());
+    tidy(field);
+    places[field.name] = at;
+    if (naming && entity.fields.some((other) => other !== field && NAMING.has(typeOf(other)))) {
+      entity.label = field.name;
+    }
+  }
+  entity.rows_from = { sheet, file, count, columns: places };
+  return entity;
+}
+
 export const mayHold = (manifest, entity) =>
   manifest.entities.some((item) => item.part_of === entity.name) ? [] : manifest.entities.filter((item) => item !== entity && !item.part_of);
 
@@ -104,6 +126,7 @@ export function putInside(manifest, entity, parent) {
   if (parent) {
     entity.part_of = parent;
     entity.access = [];
+    delete entity.rows_from;
   } else {
     delete entity.part_of;
     entity.access = firstAccess(manifest);
@@ -182,6 +205,7 @@ export function dropField(entity, field) {
 }
 
 function forget(entity, name) {
+  delete entity.rows_from?.columns[name];
   entity.access = entity.access.filter((rule) => rule.person !== name);
   if (entity.label === name) {
     delete entity.label;
@@ -196,8 +220,11 @@ export function retypeField(manifest, entity, field, type) {
     delete field[key];
   }
   Object.assign(field, { name, title: title || first.title || "", ...(type === "text" ? {} : { type }) }, { ...first, title: title || first.title || "" }, kept);
-  if (!(entity.label === name && NAMING.has(type)) && type !== "person") {
-    forget(entity, name);
+  if (type !== "person") {
+    entity.access = entity.access.filter((rule) => rule.person !== name);
+  }
+  if (entity.label === name && !NAMING.has(type)) {
+    delete entity.label;
   }
   tidy(field);
 }

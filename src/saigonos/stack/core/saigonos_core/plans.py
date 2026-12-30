@@ -13,6 +13,7 @@ from saigonos_core.app_database import (
     sql_files,
 )
 from saigonos_core.manifest import Manifest
+from saigonos_core.starting import fresh_starts
 
 OLDER = "Gói này là phiên bản {version}, cũ hơn phiên bản {installed} đang cài đặt."
 NEW_KEY = (
@@ -66,6 +67,8 @@ def plan_of(manifest: Manifest, folder: Path, state: AppState | None) -> Plan:
     applied = state.applied if state else {}
     change = change_of(manifest, state.model if state else [])
     found = state.counted if state else Counted([], [], [])
+    known_tables = {item.entity.name for item in state.model} if state else set()
+    starts = fresh_starts(folder, manifest.data, manifest.entities, known_tables)
     plan = Plan(
         name=manifest.name,
         title=manifest.title,
@@ -83,7 +86,11 @@ def plan_of(manifest: Manifest, folder: Path, state: AppState | None) -> Plan:
             for role in manifest.roles
         ],
         dropped_roles=sorted(known - {role.name for role in manifest.roles}),
-        model=[*(change.lines if change else []), *found.lines],
+        model=[
+            *(change.lines if change else []),
+            *found.lines,
+            *(start.line for start in starts),
+        ],
         sql=[file.name for file in files if file.name not in applied],
         processes=process_files(folder, manifest),
         ui=manifest.has_pages,

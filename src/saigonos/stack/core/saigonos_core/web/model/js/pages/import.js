@@ -7,31 +7,17 @@ import { notice } from "../../../shared/js/components/notice.js";
 import { panel } from "../../../shared/js/components/panel.js";
 import { table } from "../../../shared/js/components/table.js";
 import { readSheets, saveSheet } from "../../../shared/js/sheets/files.js";
+import { cellShown, matched, rowFrom } from "../../../shared/js/sheets/rows.js";
+import { numberText } from "../../../shared/js/utils/numbers.js";
 import { importRows, readColumns } from "../services/sheets.js";
-import { importable, matched, rowFrom } from "../utils/cells.js";
-import { dayText } from "../utils/days.js";
+import { importable } from "../utils/cells.js";
 import { explained } from "../utils/errors.js";
 import { inner } from "../utils/model.js";
-import { numberText } from "../utils/numbers.js";
 
 const MOST = 5000;
 const SHOWN = 10;
 const SKIP = { value: "", title: "Không nhập" };
 const NOT_ALLOWED = "Tài khoản không có quyền thêm dữ liệu.";
-const ISO = /^\d{4}-\d{2}-\d{2}/;
-
-function sampleText(cell, plain) {
-  if (cell === null || cell === undefined) {
-    return "";
-  }
-  if (typeof cell === "number") {
-    return numberText(cell, plain);
-  }
-  if (typeof cell === "boolean") {
-    return cell ? "Có" : "Không";
-  }
-  return ISO.test(cell) ? `${dayText(cell.slice(0, 10))}${cell.slice(10).replace("T", " ")}` : cell;
-}
 
 export async function importPage({ model, entity, signal, go }) {
   if (!entity.can("create") || entity.parts.length > 0) {
@@ -71,7 +57,7 @@ export async function importPage({ model, entity, signal, go }) {
     const places = matched(fields, sheet.titles);
     const result = h("div");
     const columns = [SKIP, ...sheet.titles.map((title, at) => ({ value: String(at), title: title || `Cột ${at + 1}` }))];
-    const example = (field, at) => (at === null ? "" : sampleText(sheet.rows.find(({ cells }) => cells[at] !== null && cells[at] !== undefined)?.cells[at], field.plain));
+    const example = (field, at) => (at === null ? "" : cellShown(sheet.rows.find(({ cells }) => cells[at] !== null && cells[at] !== undefined)?.cells[at], field.plain));
     const lines = fields.map((field, place) => {
       const shown = h("td", { class: "muted wrap" }, example(field, places[place]));
       const pick = selectInput(`cot-${field.name}`, places[place] === null ? "" : String(places[place]), columns, (value) => {
@@ -141,7 +127,7 @@ export async function importPage({ model, entity, signal, go }) {
   function finish(sheet, done, left) {
     const titles = [...sheet.titles.map((title, at) => title || `Cột ${at + 1}`), "Lý do chưa nhập"];
     const columns = titles.map((title) => ({ title, kind: "text", width: 24 }));
-    const rest = () => saveSheet(`${entity.title} chưa nhập`, columns, left.map(({ cells, problems }) => [...sheet.titles.map((_, at) => sampleText(cells[at], true) || null), problems.join(". ")])).catch(fail);
+    const rest = () => saveSheet(`${entity.title} chưa nhập`, columns, left.map(({ cells, problems }) => [...sheet.titles.map((_, at) => cellShown(cells[at], true) || null), problems.join(". ")])).catch(fail);
     chosen.textContent = "";
     steps.replaceChildren(
       panel("Kết quả", [

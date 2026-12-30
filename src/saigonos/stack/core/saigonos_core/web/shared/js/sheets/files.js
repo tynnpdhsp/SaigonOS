@@ -30,7 +30,8 @@ export async function readSheets(file) {
 
 function tidy(name, rows) {
   const blank = (row) => row.every((cell) => cell === null || cell === undefined);
-  const start = rows.findIndex((row) => row.filter((cell) => cell !== null).length > 1 || (row.length === 1 && row[0] !== null));
+  const several = rows.findIndex((row) => row.filter((cell) => cell !== null && cell !== undefined).length > 1);
+  const start = several < 0 ? rows.findIndex((row) => !blank(row)) : several;
   const [head = [], ...rest] = start < 0 ? [] : rows.slice(start);
   const width = Math.max(head.length, ...rest.map((row) => row.length), 0);
   const titles = Array.from({ length: width }, (_, index) => (head[index] === null || head[index] === undefined ? "" : String(head[index]).trim()));

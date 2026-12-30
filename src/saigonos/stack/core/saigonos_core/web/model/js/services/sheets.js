@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { plain } from "../../../shared/js/utils/names.js";
 import { ApiError } from "../../../shared/js/services/api.js";
+import { Names } from "../../../shared/js/sheets/rows.js";
 import { sheetColumns } from "../utils/cells.js";
 import { defaultOf } from "../utils/moments.js";
 import { addRows, listRows, people } from "./rows.js";
@@ -25,15 +25,9 @@ export async function exportedRows(model, entity, asked, signal) {
 }
 
 async function namesOf(model, entity, field, signal) {
-  const found = new Map();
-  const add = (name, id) => {
-    const key = plain(String(name ?? "")).trim();
-    if (key) {
-      found.set(key, [...new Set([...(found.get(key) ?? []), id])]);
-    }
-  };
+  const found = new Names();
   if (field.type === "person") {
-    (await people(entity, field, "", signal, MOST_NAMES)).forEach((person) => add(person.full_name, person.id));
+    (await people(entity, field, "", signal, MOST_NAMES)).forEach((person) => found.add(person.full_name, person.id));
     return found;
   }
   const target = model.entity(field.entity);
@@ -41,8 +35,8 @@ async function namesOf(model, entity, field, signal) {
     const part = await listRows(model, target, { page, size: PAGE }, signal);
     total = part.total;
     for (const row of part.rows) {
-      add(target.nameOf(row), row.id);
-      add(target.codeOf(row), row.id);
+      found.add(target.nameOf(row), row.id);
+      found.add(target.codeOf(row), row.id);
     }
   }
   return found;

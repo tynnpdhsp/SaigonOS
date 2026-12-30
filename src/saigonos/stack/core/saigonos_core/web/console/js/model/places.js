@@ -60,6 +60,11 @@ export function renameField(manifest, target, field, fresh) {
     return tail ? `${head}.${tail}` : head;
   });
   field.name = fresh;
+  const columns = target.rows_from?.columns ?? {};
+  if (old in columns) {
+    columns[fresh] = columns[old];
+    delete columns[old];
+  }
 }
 
 export function renameEntity(manifest, entity, fresh) {

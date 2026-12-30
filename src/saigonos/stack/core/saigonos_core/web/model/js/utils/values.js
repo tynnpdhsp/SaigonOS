@@ -2,11 +2,11 @@
 import { h } from "../../../shared/js/components/dom.js";
 import { link, outside } from "../../../shared/js/components/link.js";
 import { tag } from "../../../shared/js/components/panel.js";
+import { dayText } from "../../../shared/js/utils/days.js";
 import { moment } from "../../../shared/js/utils/format.js";
-import { dayText } from "./days.js";
+import { measured } from "../../../shared/js/utils/numbers.js";
 import { fileList } from "../components/files.js";
 import { alias, kindOf, nameOf } from "./model.js";
-import { measured } from "./numbers.js";
 
 const HIDDEN = "Không có quyền xem";
 const NUMERIC = new Set(["number", "date", "datetime", "time"]);

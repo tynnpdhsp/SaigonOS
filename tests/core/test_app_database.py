@@ -335,6 +335,47 @@ def test_changed_rows_are_counted_before_and_told_after(server, folder):
     ]
 
 
+GIVEN = MODELED | {"data": "data/"}
+INSERT = (
+    'INSERT INTO "nhan" ("ten") SELECT made."ten" '
+    "FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY AS list (given, place) "
+    'CROSS JOIN LATERAL jsonb_populate_record(NULL::"nhan", given) AS made ORDER BY place'
+)
+
+
+def test_given_rows_are_added_in_transaction_that_makes_their_table(server, folder):
+    rows = [{"ten": "Gấp"}, {"ten": "Thường"}]
+    (folder / "data").mkdir()
+    (folder / "data" / "nhan.json").write_text(json.dumps(rows), encoding="utf-8")
+
+    _, said = apply(folder, GIVEN)
+
+    assert server.queries("ghi_chu")[:7] == [
+        *("begin", RUN, SECURE, "begin", INSERT, "commit", RECORD_MODEL)
+    ]
+    assert ("ghi_chu", INSERT, json.dumps(rows)) in server.events
+    assert said[1:3] == [
+        "Thêm bảng Nhãn (nhan) có 1 trường.",
+        "Thêm 2 dòng có sẵn vào bảng Nhãn.",
+    ]
+
+
+def test_given_row_that_breaks_a_rule_is_named_and_nothing_is_kept(server, folder):
+    rows = [{"ten": "Gấp"}, {"ten": "Thường"}]
+    (folder / "data").mkdir()
+    (folder / "data" / "nhan.json").write_text(json.dumps(rows), encoding="utf-8")
+    refusal = postgres_error("P0001", "Nhãn này không được dùng.")
+    server.failures[INSERT, json.dumps(rows)] = refusal
+    server.failures[INSERT, json.dumps(rows[1:])] = refusal
+
+    assert failure_of(folder, GIVEN) == (
+        "Dòng 2 (Thường) không thêm được vào bảng Nhãn: Nhãn này không được dùng. "
+        "Mọi thay đổi của mô hình đã được hủy."
+    )
+    assert server.queries("ghi_chu")[-3:] == ["rollback", "rollback", "close"]
+    assert server.queries("postgres")[-2:] == [CLOSE_LOGIN, "close"]
+
+
 def test_model_that_cannot_change_stops_before_any_file_runs(server, folder):
     old = MODELED["entities"][0] | {"fields": [{"name": "ten", "title": "Tên", "type": "integer"}]}
     server.answers[MODEL] = json.dumps([{"entity": old}])

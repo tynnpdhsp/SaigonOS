@@ -6,9 +6,11 @@ import { notice } from "../../../../shared/js/components/notice.js";
 import { panel } from "../../../../shared/js/components/panel.js";
 import { BASE } from "../../../../shared/js/utils/site.js";
 import { listTemplates, modelOf } from "../../services/drafts.js";
+import { rowsFromSheets } from "../../services/sheets.js";
 import { problemList } from "./problems.js";
 
 const ROLE = "vai-tro-xem";
+const SHOWN = 200;
 const SCREENS = [
   { value: "wide", title: "Máy tính" },
   { value: "narrow", title: "Điện thoại" },
@@ -25,7 +27,8 @@ export function previewView({ editor, signal, open }) {
     }
     const model = await modelOf(editor.id, signal);
     const template = editor.template && (await listTemplates(signal)).find((item) => item.name === editor.template);
-    const samples = template?.samples ?? {};
+    const sheets = await rowsFromSheets(editor, signal, SHOWN);
+    const samples = { ...template?.samples, ...Object.fromEntries(sheets.map(({ name, rows }) => [name, rows])) };
     let role = model.roles[0];
     const frame = h("iframe", { class: "preview", src: `${BASE}xem-thu/`, title: "Màn hình của ứng dụng" });
 

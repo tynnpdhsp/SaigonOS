@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { dayText } from "../../../shared/js/utils/days.js";
 import { moment } from "../../../shared/js/utils/format.js";
-import { dayText } from "./days.js";
 import { clockSeconds, DAY, dayAt, dayNumber, dayOf, HOUR, momentAt } from "./moments.js";
 
 const DIGITS = 15;

@@ -674,3 +674,54 @@ ol.conditions {
 .rule-none {
   margin: 0 0 16px;
 }
+
+.from-sheet {
+  margin: 0;
+  padding: 10px 16px 14px;
+}
+
+.sheet-rows {
+  margin: 20px 0 0;
+}
+
+.sheet-note {
+  margin: 16px 0;
+}
+
+.sheet-actions {
+  margin-top: 20px;
+}
+
+.sheet-columns th,
+.sheet-columns td {
+  padding: 8px 12px 8px 0;
+}
+
+.sheet-columns th:first-child,
+.sheet-columns td:first-child {
+  width: 44px;
+  padding-left: 0;
+}
+
+.sheet-columns td:nth-child(2) {
+  min-width: 200px;
+}
+
+.sheet-columns td:nth-child(3) {
+  min-width: 150px;
+}
+
+.sheet-columns input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+}
+
+.misfit {
+  color: var(--danger);
+  font-size: 14px;
+}
+
+.sheet-name {
+  margin-top: 20px;
+}

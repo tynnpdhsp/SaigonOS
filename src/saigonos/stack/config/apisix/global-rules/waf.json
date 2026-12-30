@@ -5,7 +5,7 @@
         "filter": [
           ["uri", "~~", "^/(api|apps|core|console)(/|$)"],
           ["uri", "!", "~~", "^/core/files/[^/]+/content$"],
-          ["uri", "!", "~~", "^/console/api/packages/[^/]+/parts/[0-9]+$"]
+          ["uri", "!", "~~", "^/console/api/(packages/[^/]+/parts/[0-9]+|drafts/[0-9]+/files/(sheet|data)/[a-z0-9_-]+)$"]
         ]
       },
       "mode": "${SAIGONOS_WAF_MODE}"
@@ -15,7 +15,7 @@
         "filter": [
           ["uri", "~~", "^/(api|apps|core|console)(/|$)"],
           ["uri", "!", "~~", "^/core/files/[^/]+/content$"],
-          ["uri", "!", "~~", "^/console/api/packages/[^/]+/parts/[0-9]+$"]
+          ["uri", "!", "~~", "^/console/api/(packages/[^/]+/parts/[0-9]+|drafts/[0-9]+/files/(sheet|data)/[a-z0-9_-]+)$"]
         ]
       },
       "conf": {

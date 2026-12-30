@@ -1303,6 +1303,20 @@
       "default": null,
       "description": "Thư mục chứa giao diện, tính từ thư mục ứng dụng. Thư mục phải có file index.html."
     },
+    "data": {
+      "anyOf": [
+        {
+          "maxLength": 255,
+          "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*/?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Thư mục chứa các dòng có sẵn, tính từ thư mục ứng dụng. File <tên thực thể>.json là một mảng các dòng, được thêm vào bảng khi bảng được tạo."
+    },
     "access": {
       "description": "Các luật truy cập API của ứng dụng. OPA kiểm tra các luật này ở API Gateway. Lời gọi khớp phương thức và đường dẫn của một luật phải đạt mọi điều kiện của luật.",
       "items": {

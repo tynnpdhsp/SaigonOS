@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { h, icon } from "../../../shared/js/components/dom.js";
+import { dayIn, dayText, localText, momentIn, timeIn } from "../../../shared/js/utils/days.js";
 import { fromLocal, toLocal } from "../../../shared/js/utils/format.js";
-import { dayIn, dayText, localText, momentIn, timeIn } from "../utils/days.js";
-import { formatProblem, tooManyDecimals } from "../utils/errors.js";
-import { FORMATS } from "../utils/formats.js";
-import { decimalsOf, measured, numberIn, numberText } from "../utils/numbers.js";
+import { formatProblem, FORMATS, tooManyDecimals } from "../../../shared/js/utils/formats.js";
+import { decimalsOf, measured, numberIn, numberText } from "../../../shared/js/utils/numbers.js";
 import { shown, valueText } from "../utils/values.js";
 import { fileBox } from "./files.js";
 import { peopleOf, picker, rowsOf } from "./picker.js";

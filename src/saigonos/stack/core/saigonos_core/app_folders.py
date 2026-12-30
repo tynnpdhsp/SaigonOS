@@ -24,7 +24,7 @@ def locked(apps: Path, waiting: Callable[[], None]) -> Iterator[None]:
 def move_app(source: Path, target: Path, manifest: Manifest) -> None:
     target.mkdir(mode=0o755)
     (source / MANIFEST).rename(target / MANIFEST)
-    for value in (manifest.database, manifest.processes, manifest.ui):
+    for value in (manifest.database, manifest.processes, manifest.ui, manifest.data):
         if value is None:
             continue
         relative = value.rstrip("/")
