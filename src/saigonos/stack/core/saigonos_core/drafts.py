@@ -1,0 +1,451 @@
+# SPDX-License-Identifier: Apache-2.0
+import io
+import json
+import re
+import zipfile
+from datetime import datetime
+from typing import Annotated, Any
+
+from asyncpg import Connection, Record, UniqueViolationError
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field, ValidationError
+
+from saigonos_core.app_templates import TEMPLATES
+from saigonos_core.callers import Caller
+from saigonos_core.console import (
+    ADD_PACKAGE,
+    ADD_PART,
+    PART_SIZE,
+    Admin,
+    Package,
+    declarative,
+    name_of,
+)
+from saigonos_core.downloads import attachment
+from saigonos_core.manifest import (
+    MANIFEST,
+    NAME_LENGTH,
+    NAME_PATTERN,
+    REQUIRED_FILES,
+    RESERVED_NAMES,
+    RESERVED_PREFIX,
+    Manifest,
+    message,
+    without_rule_kind,
+)
+from saigonos_core.model_sql import STORED
+from saigonos_core.naming import app_name, renamed
+from saigonos_core.patterns import TEXT_PATTERN, TITLE_LENGTH
+from saigonos_core.plans import version_key
+
+SCHEMA_URL = (
+    "https://raw.githubusercontent.com/tynnpdhsp/SaigonOS/main/schemas/saigonos-app.schema.json"
+)
+FIRST_VERSION = "1.0.0"
+FIRST_ROLES = (("quan-ly", "Quản lý"), ("nhan-vien", "Nhân viên"))
+DRAFTS = """
+SELECT drafts.id, drafts.app, drafts.manifest ->> 'title' AS title, drafts.updated_at,
+    drafts.updated_name, apps.version AS installed
+FROM core.app_drafts AS drafts LEFT JOIN core.apps ON apps.name = drafts.app
+ORDER BY drafts.updated_at DESC, drafts.id DESC
+"""
+FIND = """
+SELECT id, app, manifest, revision, updated_at, updated_name FROM core.app_drafts WHERE id = $1
+"""
+OF_APP = "SELECT id FROM core.app_drafts WHERE app = $1"
+ADD = """
+INSERT INTO core.app_drafts (app, manifest, updated_by, updated_name)
+VALUES ($1, $2::jsonb, $3, $4) RETURNING id
+"""
+SAVE = """
+UPDATE core.app_drafts
+SET app = $3, manifest = $4::jsonb, revision = revision + 1, updated_at = now(),
+    updated_by = $5, updated_name = $6
+WHERE id = $1 AND revision = $2
+RETURNING revision, updated_at
+"""
+REPLACE = """
+UPDATE core.app_drafts
+SET manifest = $2::jsonb, revision = revision + 1, updated_at = now(), updated_by = $3,
+    updated_name = $4
+WHERE id = $1
+"""
+DELETE = "DELETE FROM core.app_drafts WHERE id = $1"
+TAKEN = "SELECT name FROM core.apps UNION SELECT app FROM core.app_drafts"
+INSTALLED = """
+SELECT version, manifest, removed_at IS NOT NULL AS removed FROM core.apps
+WHERE name = $1 AND manifest IS NOT NULL
+"""
+MODEL = "SELECT entities FROM core.app_models WHERE app = $1"
+VERSIONS = """
+SELECT id, version, installed_at, installed_name FROM core.app_versions
+WHERE app = $1 ORDER BY id DESC
+"""
+VERSION = "SELECT manifest FROM core.app_versions WHERE id = $1 AND app = $2"
+
+NO_DRAFT = "Không tìm thấy bản nháp. Bản nháp đã được phát hành hoặc đã bị xóa"
+NO_APP = "Không tìm thấy ứng dụng"
+NO_VERSION = "Không tìm thấy phiên bản này của ứng dụng"
+NO_TEMPLATE = "Không tìm thấy mẫu ứng dụng"
+HAS_CODE = "Ứng dụng có phần viết tay nên chỉ cập nhật được bằng gói"
+HAS_DRAFT = "Ứng dụng đang có một bản nháp"
+CHANGED = "{name} vừa sửa bản nháp này ở nơi khác"
+SOMEONE = "Một quản trị viên khác"
+NAME_FIXED = "Ứng dụng đã phát hành nên không đổi được địa chỉ"
+NAME_TAKEN = "Địa chỉ này đã được dùng. Hãy chọn địa chỉ khác"
+NOT_READY = "Bản nháp còn chỗ chưa đúng nên chưa phát hành được"
+NEEDS_TITLE = "Hãy đặt tên cho ứng dụng"
+NO_ENTITIES = "Ứng dụng chưa có bảng nào."
+
+Title = Annotated[str, Field(pattern=TEXT_PATTERN, max_length=TITLE_LENGTH)]
+AppName = Annotated[str, Field(pattern=NAME_PATTERN, max_length=NAME_LENGTH)]
+Path = list[str | int]
+
+
+class NewDraft(BaseModel):
+    title: Title | None = None
+    template: str | None = None
+    app: AppName | None = None
+    version: int | None = None
+    replace: bool = False
+
+
+class DraftRef(BaseModel):
+    id: int
+
+
+class DraftInfo(DraftRef):
+    app: str
+    title: str | None
+    updated_at: datetime
+    updated_name: str | None
+    installed: str | None
+
+
+class DraftProblem(BaseModel):
+    path: Path
+    message: str
+
+
+class Hidden(BaseModel):
+    entities: list[dict[str, Any]]
+    fields: dict[str, list[dict[str, Any]]]
+
+
+class Published(BaseModel):
+    version: str
+    removed: bool
+    manifest: dict[str, Any]
+    hidden: Hidden
+
+
+class Draft(DraftRef):
+    revision: int
+    manifest: dict[str, Any]
+    problems: list[DraftProblem]
+    updated_at: datetime
+    updated_name: str | None
+    published: Published | None
+
+
+class Change(BaseModel):
+    revision: int
+    manifest: dict[str, Any]
+
+
+class Saved(BaseModel):
+    revision: int
+    updated_at: datetime
+    problems: list[DraftProblem]
+
+
+class NewName(BaseModel):
+    name: AppName
+
+
+class Version(BaseModel):
+    id: int
+    version: str
+    installed_at: datetime
+    installed_name: str | None
+
+
+class TemplateInfo(BaseModel):
+    name: str
+    title: str
+    description: str
+    tables: list[str]
+    samples: dict[str, list[dict[str, Any]]]
+
+
+router = APIRouter(prefix="/console/api", include_in_schema=False)
+
+
+def blank(name: str, title: str) -> dict[str, Any]:
+    roles = [{"name": f"{name}.{role}", "description": text} for role, text in FIRST_ROLES]
+    return {"name": name, "title": title, "version": FIRST_VERSION, "roles": roles, "entities": []}
+
+
+def problems_of(manifest: dict[str, Any]) -> list[DraftProblem]:
+    problems = [
+        DraftProblem(path=[key], message=f"{HAS_CODE}.")
+        for key in REQUIRED_FILES
+        if key in manifest
+    ]
+    if manifest.get("entities") == []:
+        problems.append(DraftProblem(path=["entities"], message=NO_ENTITIES))
+    try:
+        Manifest.model_validate(manifest)
+    except ValidationError as error:
+        problems += [
+            DraftProblem(path=list(without_rule_kind(detail["loc"])), message=message(detail))
+            for detail in error.errors()
+        ]
+    return problems
+
+
+def next_version(installed: str | None) -> str:
+    if installed is None:
+        return FIRST_VERSION
+    major, minor, _ = version_key(installed)
+    return f"{major}.{minor + 1}.0"
+
+
+def package_of(manifest: dict[str, Any], version: str) -> bytes:
+    checked = Manifest.model_validate(manifest | {"version": version, "$schema": SCHEMA_URL})
+    content = checked.model_dump(mode="json", by_alias=True, exclude_defaults=True)
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(MANIFEST, json.dumps(content, ensure_ascii=False, indent=2) + "\n")
+    return output.getvalue()
+
+
+def package_reply(name: str, version: str, content: bytes) -> Response:
+    headers = {"Content-Disposition": attachment(f"{name}-{version}.zip")}
+    return Response(content, media_type="application/zip", headers=headers)
+
+
+async def installed_of(connection: Connection, app: str) -> Record | None:
+    return await connection.fetchrow(INSTALLED, app)
+
+
+async def published_of(connection: Connection, app: str) -> Published | None:
+    row = await installed_of(connection, app)
+    if row is None:
+        return None
+    stored = STORED.validate_json(await connection.fetchval(MODEL, app) or "[]")
+    fields = {
+        item.entity.name: [field.model_dump(exclude_none=True) for field in item.hidden_fields]
+        for item in stored
+        if item.hidden_fields
+    }
+    entities = [item.entity.model_dump(exclude_none=True) for item in stored if item.hidden]
+    return Published(
+        version=row["version"],
+        removed=row["removed"],
+        manifest=json.loads(row["manifest"]),
+        hidden=Hidden(entities=entities, fields=fields),
+    )
+
+
+async def taken_names(connection: Connection) -> set[str]:
+    return {row["name"] for row in await connection.fetch(TAKEN)}
+
+
+async def draft_of(connection: Connection, draft_id: int) -> Record:
+    row = await connection.fetchrow(FIND, draft_id)
+    if row is None:
+        raise HTTPException(404, NO_DRAFT)
+    return row
+
+
+async def app_manifest(connection: Connection, app: str) -> dict[str, Any]:
+    row = await installed_of(connection, app)
+    if row is None:
+        raise HTTPException(404, NO_APP)
+    manifest = json.loads(row["manifest"])
+    if not declarative(manifest):
+        raise HTTPException(409, HAS_CODE)
+    return manifest
+
+
+async def add(connection: Connection, manifest: dict[str, Any], admin: Caller) -> DraftRef:
+    content = json.dumps(manifest)
+    values = (manifest["name"], content, admin.claims["sub"], name_of(admin.claims))
+    return DraftRef(id=await connection.fetchval(ADD, *values))
+
+
+async def edit(connection: Connection, wanted: NewDraft, app: str, admin: Caller) -> DraftRef:
+    manifest = await app_manifest(connection, app)
+    if wanted.version is not None:
+        old = await connection.fetchval(VERSION, wanted.version, app)
+        if old is None:
+            raise HTTPException(404, NO_VERSION)
+        manifest = json.loads(old)
+        if not declarative(manifest):
+            raise HTTPException(409, HAS_CODE)
+    found = await connection.fetchval(OF_APP, app)
+    if found is None:
+        return await add(connection, manifest, admin)
+    if wanted.version is None:
+        return DraftRef(id=found)
+    if not wanted.replace:
+        raise HTTPException(409, HAS_DRAFT)
+    values = (json.dumps(manifest), admin.claims["sub"], name_of(admin.claims))
+    await connection.execute(REPLACE, found, *values)
+    return DraftRef(id=found)
+
+
+@router.get("/templates")
+async def list_templates(admin: Admin) -> list[TemplateInfo]:
+    return [
+        TemplateInfo(
+            name=name,
+            title=template.title,
+            description=template.description,
+            tables=[entity["title"] for entity in template.manifest["entities"]],
+            samples=template.samples,
+        )
+        for name, template in TEMPLATES.items()
+    ]
+
+
+@router.get("/drafts")
+async def list_drafts(request: Request, admin: Admin) -> list[DraftInfo]:
+    async with request.app.state.database.service_session(admin) as connection:
+        return [DraftInfo(**row) for row in await connection.fetch(DRAFTS)]
+
+
+@router.post("/drafts", status_code=201)
+async def add_draft(wanted: NewDraft, request: Request, admin: Admin) -> DraftRef:
+    async with request.app.state.database.service_session(admin) as connection:
+        if wanted.app is not None and wanted.title is None:
+            return await edit(connection, wanted, wanted.app, admin)
+        source = None
+        title = wanted.title
+        if wanted.app is not None:
+            source = await app_manifest(connection, wanted.app)
+        elif wanted.template is not None:
+            template = TEMPLATES.get(wanted.template)
+            if template is None:
+                raise HTTPException(404, NO_TEMPLATE)
+            source, title = template.manifest, title or template.title
+        if title is None:
+            raise HTTPException(422, NEEDS_TITLE)
+        name = app_name(title, await taken_names(connection))
+        manifest = blank(name, title) if source is None else renamed(source, name)
+        fresh = manifest | {"title": title, "version": FIRST_VERSION}
+        return await add(connection, fresh, admin)
+
+
+@router.get("/drafts/{draft_id}")
+async def get_draft(draft_id: int, request: Request, admin: Admin) -> Draft:
+    async with request.app.state.database.service_session(admin) as connection:
+        row = await draft_of(connection, draft_id)
+        published = await published_of(connection, row["app"])
+    manifest = json.loads(row["manifest"])
+    return Draft(
+        id=row["id"],
+        revision=row["revision"],
+        manifest=manifest,
+        problems=problems_of(manifest),
+        updated_at=row["updated_at"],
+        updated_name=row["updated_name"],
+        published=published,
+    )
+
+
+async def store(
+    connection: Connection, row: Record, revision: int, manifest: dict[str, Any], admin: Caller
+) -> Saved:
+    content = json.dumps(manifest)
+    claims = admin.claims
+    values = (row["id"], revision, manifest["name"], content, claims["sub"], name_of(claims))
+    try:
+        saved = await connection.fetchrow(SAVE, *values)
+    except UniqueViolationError:
+        raise HTTPException(409, NAME_TAKEN) from None
+    if saved is None:
+        raise HTTPException(409, CHANGED.format(name=row["updated_name"] or SOMEONE))
+    return Saved(**saved, problems=problems_of(manifest))
+
+
+@router.put("/drafts/{draft_id}")
+async def save_draft(draft_id: int, change: Change, request: Request, admin: Admin) -> Saved:
+    async with request.app.state.database.service_session(admin) as connection:
+        row = await draft_of(connection, draft_id)
+        manifest = change.manifest | {"name": row["app"]}
+        return await store(connection, row, change.revision, manifest, admin)
+
+
+@router.delete("/drafts/{draft_id}", status_code=204)
+async def delete_draft(draft_id: int, request: Request, admin: Admin) -> None:
+    async with request.app.state.database.service_session(admin) as connection:
+        await connection.execute(DELETE, draft_id)
+
+
+@router.post("/drafts/{draft_id}/name")
+async def rename_draft(draft_id: int, wanted: NewName, request: Request, admin: Admin) -> DraftRef:
+    async with request.app.state.database.service_session(admin) as connection:
+        row = await draft_of(connection, draft_id)
+        if await installed_of(connection, row["app"]) is not None:
+            raise HTTPException(409, NAME_FIXED)
+        if wanted.name != row["app"]:
+            taken = await taken_names(connection)
+            reserved = wanted.name in RESERVED_NAMES or wanted.name.startswith(RESERVED_PREFIX)
+            if reserved or wanted.name in taken:
+                raise HTTPException(409, NAME_TAKEN)
+            manifest = renamed(json.loads(row["manifest"]), wanted.name)
+            await store(connection, row, row["revision"], manifest, admin)
+    return DraftRef(id=draft_id)
+
+
+async def packed(connection: Connection, draft_id: int) -> tuple[str, str, bytes]:
+    row = await draft_of(connection, draft_id)
+    manifest = json.loads(row["manifest"])
+    if problems_of(manifest):
+        raise HTTPException(409, NOT_READY)
+    installed = await installed_of(connection, row["app"])
+    version = next_version(installed["version"] if installed else None)
+    return row["app"], version, package_of(manifest, version)
+
+
+@router.post("/drafts/{draft_id}/package", status_code=201)
+async def pack_draft(draft_id: int, request: Request, admin: Admin) -> Package:
+    async with request.app.state.database.service_session(admin) as connection:
+        name, version, content = await packed(connection, draft_id)
+        sub = admin.claims["sub"]
+        file = f"{name}-{version}.zip"
+        package_id = await connection.fetchval(ADD_PACKAGE, file, len(content), sub)
+        for part, at in enumerate(range(0, len(content), PART_SIZE)):
+            piece = content[at : at + PART_SIZE]
+            await connection.execute(ADD_PART, package_id, part, piece, PART_SIZE)
+    return Package(id=package_id, part_size=PART_SIZE)
+
+
+@router.get("/drafts/{draft_id}/package")
+async def export_draft(draft_id: int, request: Request, admin: Admin) -> Response:
+    async with request.app.state.database.service_session(admin) as connection:
+        return package_reply(*await packed(connection, draft_id))
+
+
+def checked_app(name: str) -> str:
+    if not re.fullmatch(NAME_PATTERN, name):
+        raise HTTPException(404, NO_APP)
+    return name
+
+
+@router.get("/apps/{name}/package")
+async def export_app(name: str, request: Request, admin: Admin) -> Response:
+    async with request.app.state.database.service_session(admin) as connection:
+        manifest = await app_manifest(connection, checked_app(name))
+    version = manifest["version"]
+    return package_reply(name, version, package_of(manifest, version))
+
+
+@router.get("/apps/{name}/versions")
+async def list_versions(name: str, request: Request, admin: Admin) -> list[Version]:
+    async with request.app.state.database.service_session(admin) as connection:
+        rows = await connection.fetch(VERSIONS, checked_app(name))
+    return [Version(**row) for row in rows]

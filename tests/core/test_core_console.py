@@ -250,6 +250,15 @@ def test_app_with_entities_has_pages_without_ui_folder(client, admin, database):
     found = client.get("/console/api/apps", headers=admin).json()
 
     assert [app["ui"] for app in found] == [True, False]
+    assert [app["editable"] for app in found] == [True, False]
+
+
+def test_app_with_code_of_its_own_is_not_editable(client, admin, database):
+    database.apps = [app_row(manifest=json.dumps(MANIFEST | {"entities": [{"name": "loai_don"}]}))]
+
+    [app] = client.get("/console/api/apps", headers=admin).json()
+
+    assert (app["ui"], app["editable"]) == (True, False)
 
 
 def test_removed_app_stays_in_list_and_unfinished_app_does_not(client, admin, database):

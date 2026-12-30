@@ -19,7 +19,7 @@ from saigonos_core.api import User, bearer
 from saigonos_core.bpmn import bpmn_files
 from saigonos_core.callers import Caller, administers
 from saigonos_core.clamav import ClamAVUnavailableError, ScanError
-from saigonos_core.manifest import NAME_LENGTH, NAME_PATTERN
+from saigonos_core.manifest import NAME_LENGTH, NAME_PATTERN, REQUIRED_FILES
 from saigonos_core.processes import process_titles
 from saigonos_core.system import INSTALLER_SILENCE, STATE, System, system_of
 
@@ -98,6 +98,7 @@ class AppInfo(BaseModel):
     applied_at: datetime | None
     removed_at: datetime | None
     ui: bool
+    editable: bool
     roles: list[AppRole]
     processes: list[str]
     services: list[AppService]
@@ -175,6 +176,10 @@ def processes_of(base: Path, name: str, folder: str | None) -> list[str]:
     return found
 
 
+def declarative(manifest: dict[str, Any]) -> bool:
+    return bool(manifest.get("entities")) and not any(manifest.get(key) for key in REQUIRED_FILES)
+
+
 def app_info(row: Record, base: Path, keys: frozenset[str]) -> AppInfo:
     manifest = json.loads(row["manifest"] or "{}")
     installed = row["applied_at"] is not None
@@ -186,6 +191,7 @@ def app_info(row: Record, base: Path, keys: frozenset[str]) -> AppInfo:
         applied_at=row["applied_at"],
         removed_at=row["removed_at"],
         ui=installed and bool(manifest.get("ui") or manifest.get("entities")),
+        editable=declarative(manifest),
         roles=[AppRole(**role) for role in manifest.get("roles", [])],
         processes=processes_of(base, row["name"], manifest.get("processes")) if installed else [],
         services=[
