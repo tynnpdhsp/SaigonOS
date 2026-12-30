@@ -17,9 +17,11 @@ const MESSAGES = {
   range: () => "Giá trị nằm ngoài khoảng cho phép.",
   scale: ({ decimals }) => tooManyDecimals(decimals),
   choice: () => "Hãy chọn một giá trị trong danh sách.",
+  files: ({ many }) => (many ? "Trường này nhận tối đa 20 file." : "Trường này chỉ nhận một file."),
 };
 const NEEDED = "Hãy nhập giá trị.";
 const NOT_ALLOWED = "Tài khoản không có quyền thực hiện việc này.";
+const OWN_WORDS = "Vai trò của bạn";
 const IN_USE = "Dữ liệu này đang được dùng ở nơi khác nên chưa xóa được.";
 const BROKEN = new Set(["23505", "23514", "23P01"]);
 
@@ -66,7 +68,7 @@ function missing(message, model, entity) {
 export function explained(error, model, entity) {
   const { code, message = "" } = error.data ?? {};
   if (code === "42501") {
-    return { field: null, text: NOT_ALLOWED };
+    return { field: null, text: message.startsWith(OWN_WORDS) ? message : NOT_ALLOWED };
   }
   if (code === "23502") {
     return missing(message, model, entity);
@@ -79,7 +81,7 @@ export function explained(error, model, entity) {
   if (rule) {
     return placed(rule, entity);
   }
-  if (code === "23503" || (BROKEN.has(code) && name)) {
+  if ((code === "23503" || BROKEN.has(code)) && name) {
     return { field: null, text: `Dữ liệu không đạt quy tắc ${name} của ứng dụng.` };
   }
   return { field: null, text: error.message };

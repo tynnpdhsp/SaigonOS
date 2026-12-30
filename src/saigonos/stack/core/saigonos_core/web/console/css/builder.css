@@ -15,16 +15,6 @@
   cursor: not-allowed;
 }
 
-.icon-button.small {
-  width: 32px;
-  height: 32px;
-}
-
-.icon-button.small svg {
-  width: 17px;
-  height: 17px;
-}
-
 .draft-reload {
   margin-bottom: 16px;
 }
@@ -110,18 +100,6 @@
 
 .dropped p {
   margin: 0 0 4px;
-}
-
-.text-button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--primary);
-  cursor: pointer;
-}
-
-.text-button:hover {
-  text-decoration: underline;
 }
 
 .dropped .text-button,
@@ -348,8 +326,39 @@
   margin: 16px 24px;
 }
 
-.rights {
-  margin-bottom: 20px;
+.rights-text span {
+  display: block;
+}
+
+.dialog-scopes {
+  width: min(620px, calc(100vw - 24px));
+}
+
+.scopes {
+  margin-bottom: 16px;
+}
+
+.scopes th:not(:first-child),
+.scopes td {
+  width: 76px;
+  text-align: center;
+}
+
+.scopes th[scope="row"] {
+  background: none;
+  color: var(--text);
+  font-weight: 400;
+  white-space: normal;
+}
+
+.scopes th:first-child {
+  padding-left: 0;
+}
+
+.scopes input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
 }
 
 .dialog-actions {
@@ -586,10 +595,16 @@ textarea.formula {
   color: var(--primary);
 }
 
-.conditions ol {
+.conditions ol,
+ol.conditions {
   margin: 0 0 12px;
   padding: 0;
   list-style: none;
+}
+
+.condition-parts > .muted {
+  align-self: center;
+  text-align: center;
 }
 
 .condition {

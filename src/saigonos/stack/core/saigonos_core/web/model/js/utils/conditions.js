@@ -12,15 +12,19 @@ const HOLDS = {
 };
 const NOW = { date: ["today", today], datetime: ["now", () => new Date().toISOString()] };
 
-function wanted(condition, kind, valueOf) {
+function wanted(condition, kind, { valueOf, me = null }) {
   if (condition.other !== undefined) {
     return valueOf(condition.other) ?? null;
+  }
+  if (kind === "person") {
+    return me;
   }
   const [word, read] = NOW[kind] ?? [];
   return condition.value === word ? read() : condition.value;
 }
 
-export function holds(condition, { kindOf, valueOf }, unknown = false) {
+export function holds(condition, row, unknown = false) {
+  const { kindOf, valueOf } = row;
   const value = valueOf(condition.field) ?? null;
   if (condition.op === "filled" || condition.op === "empty") {
     return (value === null) === (condition.op === "empty");
@@ -29,7 +33,7 @@ export function holds(condition, { kindOf, valueOf }, unknown = false) {
   if (kind === "list") {
     return (value ?? []).includes(condition.value) === (condition.op === "=");
   }
-  const second = wanted(condition, kind, valueOf);
+  const second = wanted(condition, kind, row);
   if (value === null || second === null) {
     return !unknown && condition.op === "!=" ? value !== second : unknown;
   }

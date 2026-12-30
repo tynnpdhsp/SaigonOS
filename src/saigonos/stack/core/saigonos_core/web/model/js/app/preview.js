@@ -7,7 +7,7 @@ import { memorySource } from "../services/memory.js";
 import { readFrom } from "../services/rows.js";
 import { ledger } from "../utils/ledger.js";
 import { Model } from "../utils/model.js";
-import { keptTables, ME } from "../utils/samples.js";
+import { CROWD, keptTables, ME } from "../utils/samples.js";
 import { routesOf } from "./routes.js";
 
 const NO_RIGHTS = "Vai trò này chưa được cấp quyền trên bảng nào nên không thấy gì khi mở ứng dụng.";
@@ -18,11 +18,11 @@ function start({ model: data, role, tables, samples }) {
   drawFrame();
   document.getElementById("brand-name").textContent = data.title;
   drawPerson(ME.name, role.description);
-  const model = new Model(data, { sub: ME.id, name: ME.name, preferred_username: ME.name, realm_access: { roles: [role.name] } });
+  const model = new Model(data, { sub: ME.id, name: ME.name, preferred_username: ME.name, unit: ME.unit, realm_access: { roles: [role.name] } });
   const kept = keptTables(model.entities, tables ?? {}, samples);
-  ledger(model, kept).fill();
+  ledger(model, kept, null, CROWD).fill();
   tell({ tables: kept });
-  readFrom(memorySource(model, kept, (changed) => tell({ tables: changed })));
+  readFrom(memorySource(model, kept, (changed) => tell({ tables: changed }), CROWD));
   const { items, find } = routesOf(model);
   if (items.length === 0) {
     document.getElementById("main").replaceChildren(notice("warning", NO_RIGHTS));

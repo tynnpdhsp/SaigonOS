@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { figures, shownPart } from "../utils/figures.js";
-import { alias, isComputed } from "../utils/model.js";
+import { alias, isComputed, nameOf } from "../utils/model.js";
 import { defaultOf } from "../utils/moments.js";
-import { control, result } from "./fields.js";
+import { control, fixed, result } from "./fields.js";
 
 function chosenIn(entity, field, row) {
-  if (!field.entity || row[field.name] === null) {
+  if (row[field.name] === null || (!field.entity && field.type !== "person")) {
     return null;
+  }
+  if (field.type === "person") {
+    const [id, name] = [row[field.name], row[nameOf(field)]];
+    return { id, name, row: { id, full_name: name } };
   }
   const found = row[alias(field)] ?? undefined;
   const target = entity.model.entity(field.entity);
@@ -16,24 +20,34 @@ function chosenIn(entity, field, row) {
 export function rowForm(entity, { row = null, starts = {}, prefix = "o", taken = () => null } = {}) {
   const controls = new Map();
   const results = new Map();
+  const kept = new Map();
+  const { person } = entity;
+  const mine = entity.fields.filter((field) => field.type === "person" && field.default === "me").map((field) => [nameOf(field), person.name]);
+  const started = row ?? Object.fromEntries([...entity.fields.map((field) => [field.name, isComputed(field) ? null : defaultOf(field, person)]), ...mine]);
   for (const field of entity.fields) {
     if (isComputed(field)) {
       results.set(field.name, result(field, prefix));
+    } else if (!entity.edits(field)) {
+      kept.set(field.name, fixed(entity, field, started));
     } else {
-      const linked = row ? chosenIn(entity, field, row) : (starts[field.name] ?? null);
-      controls.set(field.name, control(entity, field, row ? (row[field.name] ?? null) : defaultOf(field), { linked, prefix }));
+      const linked = row || field.type === "person" ? chosenIn(entity, field, started) : (starts[field.name] ?? null);
+      controls.set(field.name, control(entity, field, started[field.name] ?? null, { linked, prefix }));
     }
   }
 
-  const values = () => ({ ...row, ...Object.fromEntries([...controls].map(([name, item]) => [name, item.peek()])) });
+  const named = ([name, item]) => (item.field.type === "person" ? [[`${name}_name`, item.linked()?.full_name ?? null]] : []);
+  const values = () => ({ ...started, ...Object.fromEntries([...controls].flatMap(([name, item]) => [[name, item.peek()], ...named([name, item])])) });
   const linked = (name) => controls.get(name)?.linked();
 
   function refresh() {
-    const { hidden, values: kept } = shownPart(entity, values(), linked);
+    const { hidden, values: seen } = shownPart(entity, values(), linked);
     controls.forEach((item, name) => {
       item.node.hidden = hidden.has(name);
     });
-    const found = figures(entity, { before: row, values: kept, linked, taken });
+    kept.forEach((node, name) => {
+      node.hidden = hidden.has(name);
+    });
+    const found = figures(entity, { before: row, values: seen, linked, taken });
     results.forEach((item, name) => item.show(item.field.type === "code" ? (row?.[name] ?? null) : found.valueOf(name)));
     return found;
   }
@@ -49,7 +63,7 @@ export function rowForm(entity, { row = null, starts = {}, prefix = "o", taken =
   const start = row ? null : JSON.stringify(values());
   return {
     id: row?.id ?? null,
-    nodeOf: (field) => (controls.get(field.name) ?? results.get(field.name)).node,
+    nodeOf: (field) => kept.get(field.name) ?? (controls.get(field.name) ?? results.get(field.name)).node,
     controlOf: (field) => controls.get(field.name),
     untouched: () => start !== null && start === JSON.stringify(values()),
     refresh,

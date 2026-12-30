@@ -2,11 +2,17 @@
 import { plain } from "../../../shared/js/utils/names.js";
 import { defaultOf } from "./moments.js";
 
-export const ME = { id: "toi", name: "Trần Minh Anh" };
-const OTHER = { id: "nguoi-khac", name: "Lê Quốc Đạt" };
+export const ME = { id: "toi", name: "Trần Minh Anh", unit: "Phòng Kế toán" };
 const COUNT = 8;
 const DAY = 86_400_000;
 const PEOPLE = ["Nguyễn Thu Hà", "Trần Minh Anh", "Lê Quốc Đạt", "Phạm Gia Bảo", "Đỗ Thanh Tâm", "Vũ Hoài Nam", "Bùi Khánh Linh", "Hồ Đăng Khoa"];
+const UNITS = [ME.unit, "Phòng Hành chính", "Phòng Kỹ thuật"];
+export const CROWD = PEOPLE.map((name, index) => (name === ME.name ? { id: ME.id, full_name: name, unit: ME.unit } : { id: `nguoi-${index + 1}`, full_name: name, unit: UNITS[index % UNITS.length] }));
+const OWNERS = [CROWD[1], CROWD[3], CROWD[2]];
+const FILES = [
+  ["bien-ban.pdf", "application/pdf", 184_320],
+  ["danh-sach.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", 24_576],
+];
 const PLACES = ["Tầng 1, nhà A", "Tầng 2, nhà A", "Tầng 3, nhà B", "Tầng 1, nhà C"];
 const NOTES = [
   "Đã trao đổi qua điện thoại, chờ xác nhận bằng văn bản.",
@@ -55,7 +61,10 @@ function textOf(entity, field, index) {
   return `${field.name === entity.label ? entity.title : field.title} ${index + 1}`;
 }
 
-function numberOf(field, index) {
+function numberOf(field, index, now) {
+  if (field.plain) {
+    return new Date(now).getFullYear() + (index % 2);
+  }
   const money = / (gia|tien|luong|phi|kinh phi) /.test(` ${plain(field.title)} `);
   const value = pick(money ? MONEY : WHOLE, index) + (field.unique ? index : 0);
   return Math.min(Math.max(value, field.min ?? 0), field.max ?? Infinity);
@@ -68,12 +77,17 @@ function hourOf(index, later) {
   return `${String(Number(hour) + (later ? 2 : 0)).padStart(2, "0")}:${minute}`;
 }
 
+function fileOf(index) {
+  const [name, type, size] = pick(FILES, index);
+  return { id: `file-${index + 1}`, name, type, size };
+}
+
 function valueOf(entity, field, index, now) {
   const later = LATER.test(` ${plain(field.title)} `);
   switch (field.type) {
     case "integer":
     case "number":
-      return numberOf(field, index);
+      return numberOf(field, index, now);
     case "boolean":
       return index % 3 !== 1;
     case "date":
@@ -90,6 +104,10 @@ function valueOf(entity, field, index, now) {
       return field.entity === entity.name ? null : (index % COUNT) + 1;
     case "long_text":
       return index % 2 === 0 || field.required ? pick(NOTES, index) : null;
+    case "person":
+      return pick(CROWD, index + (field.role ? 3 : 2)).id;
+    case "file":
+      return index % 3 === 0 || field.required ? [fileOf(index)] : null;
     default:
       return textOf(entity, field, index).slice(0, field.max_length);
   }
@@ -114,7 +132,7 @@ function fitted(entity, rows, now) {
   return rows.map((row, index) => {
     const values = entity.fields.map((field) => {
       const needed = field.required && !COMPUTED.has(field.type);
-      return [field.name, field.name in row ? row[field.name] : (defaultOf(field) ?? (needed ? valueOf(entity, field, index, now) : null))];
+      return [field.name, field.name in row ? row[field.name] : (defaultOf(field, pick(OWNERS, index)) ?? (needed ? valueOf(entity, field, index, now) : null))];
     });
     seen[row.parent] = (seen[row.parent] ?? 0) + 1;
     return { ...(entity.part_of ? { parent: row.parent, position: seen[row.parent] } : {}), ...Object.fromEntries(values) };
@@ -126,9 +144,9 @@ export function sampleTables(entities, given = {}, now = Date.now()) {
   for (const entity of [...entities].sort((first, second) => Boolean(first.part_of) - Boolean(second.part_of))) {
     const rows = given[entity.name] ? fitted(entity, given[entity.name], now) : made(entity, now, tables[entity.part_of]?.length);
     tables[entity.name] = rows.map((row, index) => {
-      const person = index % 3 === 1 ? OTHER : ME;
+      const person = pick(OWNERS, index);
       const at = new Date(now - (rows.length - index) * DAY).toISOString();
-      return { id: index + 1, owner: person.id, owner_name: person.name, created_at: at, updated_at: at, ...row };
+      return { id: index + 1, owner: person.id, owner_name: person.full_name, owner_unit: person.unit, created_at: at, updated_at: at, ...row };
     });
   }
   for (const entity of entities) {

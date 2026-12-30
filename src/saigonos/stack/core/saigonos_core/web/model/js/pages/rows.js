@@ -2,9 +2,12 @@
 import { h, icon } from "../../../shared/js/components/dom.js";
 import { button, link } from "../../../shared/js/components/link.js";
 import { panel } from "../../../shared/js/components/panel.js";
+import { notice } from "../../../shared/js/components/notice.js";
 import { ApiError } from "../../../shared/js/services/api.js";
+import { saveSheet } from "../../../shared/js/sheets/files.js";
 import { columnsOf, rowTable } from "../components/rowtable.js";
 import { listRows, PAGE_SIZE, rowOf } from "../services/rows.js";
+import { exportedRows } from "../services/sheets.js";
 import { inner } from "../utils/model.js";
 
 const CHOICE_FILTERS = 3;
@@ -117,10 +120,29 @@ export async function rowsPage({ model, entity, query, signal, go }) {
           button("Trang sau", () => open({ page: asked.page + 1 }), { kind: "secondary", disabled: asked.page >= last }),
         )
       : null;
+  const problem = h("div");
+  const exporting = button("Xuất Excel", exportAll, { kind: "secondary", disabled: total === 0 });
+
+  async function exportAll() {
+    exporting.disabled = true;
+    try {
+      const { columns: titles, rows: lines } = await exportedRows(model, entity, { ...asked, words }, signal);
+      await saveSheet(entity.title, titles, lines);
+    } catch (error) {
+      problem.replaceChildren(notice("error", error.message));
+    } finally {
+      exporting.disabled = false;
+    }
+  }
+
+  const adding = entity.can("create")
+    ? [entity.parts.length === 0 ? button("Nhập từ Excel", () => go(entity.path("nhap")), { kind: "secondary" }) : null, button(`Thêm ${name}`, () => go(entity.path("them")), { symbol: "plus" })]
+    : [];
   return {
     title: entity.title,
-    tools: entity.can("create") ? [button(`Thêm ${name}`, () => go(entity.path("them")), { symbol: "plus" })] : null,
+    tools: [exporting, ...adding],
     content: [
+      problem,
       ...(await Promise.all(references.map((item) => referenceFilter(model, entity, item, signal)))),
       panel(`Danh sách ${name}`, [rowTable({ model, entity, rows, columns, headers, empty, go }), pager], { tools: form, flush: true }),
     ],

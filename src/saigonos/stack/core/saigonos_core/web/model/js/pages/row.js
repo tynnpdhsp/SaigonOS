@@ -5,6 +5,7 @@ import { button, link } from "../../../shared/js/components/link.js";
 import { notice } from "../../../shared/js/components/notice.js";
 import { facts, panel } from "../../../shared/js/components/panel.js";
 import { moment } from "../../../shared/js/utils/format.js";
+import { historyPanel } from "../components/history.js";
 import { columnsOf, lineTable, rowTable } from "../components/rowtable.js";
 import { deleteRow, linesOf, listRows, rowOf } from "../services/rows.js";
 import { explained } from "../utils/errors.js";
@@ -87,6 +88,7 @@ export async function rowPage(context) {
       ...seen.map(({ title, fields }, index) => panel(title, [details(model, fields, row), index === seen.length - 1 ? origin(row) : null])),
       ...parts.map((item, index) => linesPanel(model, item, lines[index], row)),
       ...links,
+      historyPanel(model, entity, id, signal),
     ],
   };
 }

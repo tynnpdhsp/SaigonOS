@@ -13,9 +13,12 @@ export const dayAt = (number) => new Date(number * DAY).toISOString().slice(0, 1
 export const clockSeconds = (time) => time.split(":").reduce((sum, part) => sum * 60 + Number(part), 0) * (time.length > 5 ? 1 : 60);
 export const momentAt = (milliseconds) => fromLocal(toLocal(milliseconds));
 
-export function defaultOf(field) {
+export function defaultOf(field, person) {
   if (field.type === "date" && field.default === "today") {
     return today();
+  }
+  if (field.type === "person") {
+    return field.default === "me" ? person.id : null;
   }
   return field.type === "datetime" && field.default === "now" ? new Date().toISOString() : (field.default ?? null);
 }

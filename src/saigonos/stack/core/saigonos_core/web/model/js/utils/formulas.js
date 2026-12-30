@@ -58,6 +58,8 @@ export function ordered(kind, first, second) {
   switch (kind) {
     case "text":
       return first === second ? 0 : words.compare(first, second) || 1;
+    case "person":
+      return first === second ? 0 : 1;
     case "datetime":
       return Date.parse(first) - Date.parse(second);
     case "time":
@@ -94,6 +96,9 @@ class Reader {
   }
 
   text(node) {
+    if (node.kind === "person") {
+      return this.valueOf(`${node.field}_name`) ?? "";
+    }
     const value = this.raw(node);
     if (value === null) {
       return "";

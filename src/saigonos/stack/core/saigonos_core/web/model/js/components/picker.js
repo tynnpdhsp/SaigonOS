@@ -1,10 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 import { h } from "../../../shared/js/components/dom.js";
-import { options } from "../services/rows.js";
+import { options, people } from "../services/rows.js";
 
 const PAUSE = 250;
 
-export function picker(target, id, start, columns) {
+export const rowsOf = (target, columns) => ({
+  open: target.can("read"),
+  find: (typed, signal) => options(target, typed, columns, signal),
+  titleOf: (row) => target.nameOf(row),
+  noteOf: (row) => target.codeOf(row),
+  nameOf: (row) => target.fullNameOf(row),
+});
+
+export const peopleOf = (entity, field) => ({
+  open: true,
+  find: (typed, signal) => people(entity, field, typed, signal),
+  titleOf: (person) => person.full_name,
+  noteOf: (person) => person.unit,
+  nameOf: (person) => person.full_name,
+});
+
+export function picker(source, id, start) {
   let chosen = start;
   let shown = [];
   let active = -1;
@@ -17,8 +33,8 @@ export function picker(target, id, start, columns) {
     role: "combobox",
     autocomplete: "off",
     spellcheck: "false",
-    placeholder: target.can("read") ? "Gõ để tìm" : "Không có quyền xem",
-    disabled: !target.can("read"),
+    placeholder: source.open ? "Gõ để tìm" : "Không có quyền xem",
+    disabled: !source.open,
     value: chosen?.name ?? "",
     "aria-autocomplete": "list",
     "aria-controls": `${id}-list`,
@@ -44,7 +60,7 @@ export function picker(target, id, start, columns) {
   }
 
   function choose(row) {
-    chosen = row && { id: row.id, name: target.fullNameOf(row), row };
+    chosen = row && { id: row.id, name: source.nameOf(row), row };
     input.value = chosen?.name ?? "";
     close();
     input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -58,8 +74,8 @@ export function picker(target, id, start, columns) {
             h(
               "li",
               { id: `${id}-${index}`, role: "option", "aria-selected": "false", onmousedown: (event) => pick(event, row) },
-              target.nameOf(row),
-              target.codeOf(row) === null ? null : h("span", { class: "code" }, String(target.codeOf(row))),
+              source.titleOf(row),
+              source.noteOf(row) === null ? null : h("span", { class: "code" }, String(source.noteOf(row))),
             ),
           )
         : [h("li", { class: "options-empty" }, "Không tìm thấy.")]),
@@ -78,7 +94,7 @@ export function picker(target, id, start, columns) {
     asking = new AbortController();
     const { signal } = asking;
     try {
-      const rows = await options(target, typed, columns, signal);
+      const rows = await source.find(typed, signal);
       if (!signal.aborted) {
         active = -1;
         draw(rows);

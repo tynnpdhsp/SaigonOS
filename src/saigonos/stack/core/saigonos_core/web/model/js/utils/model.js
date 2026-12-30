@@ -5,10 +5,12 @@ const NAME_LENGTH = 80;
 const CODES = new Set(["text", "integer"]);
 const COMPUTED = new Set(["code", "formula", "rollup"]);
 const KINDS = { long_text: "text", code: "text", choice: "text", integer: "number", reference: "link", multi_choice: "list" };
+const MAKER = { name: "owner", title: "Người tạo", type: "person" };
 
 export const kindOf = (field) => field.result ?? KINDS[field.type] ?? field.type;
 export const isComputed = (field) => COMPUTED.has(field.type);
 export const alias = (field) => `${field.name}Row`;
+export const nameOf = (field) => `${field.name}_name`;
 export const WHOLE = "wholeRow";
 
 export function inner(title) {
@@ -42,11 +44,20 @@ class Entity {
     if (this.whole) {
       return this.whole.can(right === "read" ? "read" : "update", row && (row[WHOLE] ?? {}));
     }
-    return this.rights.some((rule) => rule.allow.includes(right) && (row === null || !rule.own || row.owner === this.person.id));
+    return this.rights.some((rule) => rule.allow.includes(right) && (row === null || this.within(rule, row)));
+  }
+
+  within({ own, unit, person }, row) {
+    const { id, unit: mine } = this.person;
+    return (!own || row.owner === id) && (!unit || (Boolean(mine) && row.owner_unit === mine)) && (!person || row[person] === id);
+  }
+
+  edits(field) {
+    return field.editors.length === 0 || field.editors.some((role) => this.person.roles.has(role));
   }
 
   field(name) {
-    return this.fields.find((field) => field.name === name);
+    return name === MAKER.name ? MAKER : this.fields.find((field) => field.name === name);
   }
 
   kindAt(path) {
@@ -57,7 +68,8 @@ class Entity {
 
   columnsFor(field) {
     const target = this.model.entity(field.entity);
-    return [...new Set([...target.naming, ...(this.linked[field.name] ?? [])])];
+    const inside = (this.linked[field.name] ?? []).flatMap((name) => (target.field(name).type === "person" ? [name, `${name}_name`] : [name]));
+    return [...new Set([...target.naming, ...inside])];
   }
 
   path(...parts) {
@@ -90,7 +102,8 @@ class Entity {
 
 export class Model {
   constructor(data, claims) {
-    const person = { id: claims.sub, name: fullName(claims), roles: new Set(claims.realm_access?.roles ?? []) };
+    const person = { id: claims.sub, name: fullName(claims), unit: claims.unit ?? null, roles: new Set(claims.realm_access?.roles ?? []) };
+    this.person = person;
     this.title = data.title;
     this.entities = data.entities.map((entity) => new Entity(entity, person, this));
   }
