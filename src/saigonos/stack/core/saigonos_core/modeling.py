@@ -2,6 +2,7 @@
 from collections.abc import Iterable
 from typing import Any, NamedTuple
 
+from saigonos_core.automations import Automation, Doing
 from saigonos_core.conditions import (
     FILE,
     LINK,
@@ -460,6 +461,34 @@ def described_flow(flow: Workflow) -> dict[str, Any]:
     return {"states": states, "actions": actions}
 
 
+def tells(entity: Entity) -> bool:
+    doings = (doing for item in entity.automations for doing in item.do)
+    notifying = any(doing.kind == "notify" for doing in doings)
+    return entity.workflow is not None or entity.comments or notifying
+
+
+def described_doing(model: Model, entity: Entity, doing: Doing) -> dict[str, Any]:
+    values = []
+    for given in doing.values:
+        found = given.model_dump(exclude_none=True)
+        if given.formula is not None:
+            formula = read_formula(given.formula, Operands(model, entity))
+            found["read"] = {"tree": formula.tree, "names": list(formula.names)}
+            found["read"] |= {"given": list(formula.given), "result": formula.kind}
+        values.append(found)
+    return doing.model_dump(exclude={"values"}) | {"values": values}
+
+
+def described_automation(model: Model, entity: Entity, item: Automation) -> dict[str, Any]:
+    return {
+        "name": item.name,
+        "title": item.title,
+        "on": item.on.model_dump(),
+        "when": conditions_of(item.when),
+        "do": [described_doing(model, entity, doing) for doing in item.do],
+    }
+
+
 def described_entity(model: Model, entity: Entity) -> dict[str, Any]:
     access = [
         {"roles": rule.roles, "allow": sorted(rule.rights), "own": rule.own}
@@ -483,9 +512,16 @@ def described_entity(model: Model, entity: Entity) -> dict[str, Any]:
         "access": access,
         "workflow": entity.workflow and described_flow(entity.workflow),
         "comments": entity.comments,
+        "tells": tells(entity),
     }
 
 
-def described(entities: list[Entity]) -> list[dict[str, Any]]:
+def described(entities: list[Entity], preview: bool = False) -> list[dict[str, Any]]:
     model = Model(entities)
-    return [described_entity(model, entity) for entity in entities]
+    found = [described_entity(model, entity) for entity in entities]
+    if preview:
+        for shown, entity in zip(found, entities, strict=True):
+            shown["automations"] = [
+                described_automation(model, entity, item) for item in entity.automations
+            ]
+    return found

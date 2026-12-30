@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from saigonos_core import (
     __version__,
+    automation_logs,
     colleagues,
     console,
     drafts,
@@ -30,6 +31,7 @@ from saigonos_core import (
     workdays,
 )
 from saigonos_core.api import UNAUTHORIZED, UNAVAILABLE, User
+from saigonos_core.automation_runner import AutomationRunner
 from saigonos_core.clamav import ClamAV
 from saigonos_core.database import Database
 from saigonos_core.deletions import Deletions
@@ -275,6 +277,7 @@ def create_app(
     outbound: Outbound | None = None,
     receiver: Receiver | None = None,
     flows: Flows | None = None,
+    automations: AutomationRunner | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_environment()
     networks, invalid = networks_of(settings.service_networks)
@@ -294,6 +297,7 @@ def create_app(
     definitions = Processes(operaton)
     steps = steps or Steps(database, operaton, definitions)
     flows = flows or Flows(database, operaton)
+    automations = automations or AutomationRunner(database)
     telegram, telegram_problem = telegram_of(settings)
     deliveries = tuple(deliveries or deliveries_of(settings, database, telegram, telegram_problem))
     receiver = receiver or receiver_of(settings, database, telegram)
@@ -307,7 +311,8 @@ def create_app(
         await database.open()
         if metrics is not None:
             await metrics.start()
-        running = (scans, deletions, steps, flows, *deliveries, *receivers, *timers)
+        followers = (flows, automations, *deliveries, *receivers, *timers)
+        running = (scans, deletions, steps, *followers)
         workers = [asyncio.create_task(worker.run()) for worker in running]
         yield
         for worker in workers:
@@ -341,6 +346,7 @@ def create_app(
     app.state.scopes = scopes or Scopes(database)
     app.state.steps = steps
     app.state.flows = flows
+    app.state.automations = automations
     app.state.deliveries = deliveries
     app.state.telegram = telegram
     app.state.receiver = receiver
@@ -365,5 +371,6 @@ def create_app(
     app.include_router(console.router)
     app.include_router(drafts.router)
     app.include_router(workdays.router)
+    app.include_router(automation_logs.router)
     app.include_router(console.pages)
     return app

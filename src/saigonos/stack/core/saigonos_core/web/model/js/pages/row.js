@@ -5,15 +5,16 @@ import { button, link } from "../../../shared/js/components/link.js";
 import { notice } from "../../../shared/js/components/notice.js";
 import { facts, panel } from "../../../shared/js/components/panel.js";
 import { moment } from "../../../shared/js/utils/format.js";
+import { explained } from "../../../shared/js/utils/errors.js";
+import { inner } from "../../../shared/js/utils/names.js";
 import { commentsPanel } from "../components/comments.js";
 import { flowPanel, stepsPanel } from "../components/flow.js";
 import { historyPanel } from "../components/history.js";
 import { columnsOf, lineTable, rowTable } from "../components/rowtable.js";
 import { deleteRow, linesOf, listRows, rowOf, stepsOf, turnsOf } from "../services/rows.js";
-import { explained } from "../utils/errors.js";
 import { shownPart } from "../utils/figures.js";
 import { layoutOf } from "../utils/layout.js";
-import { alias, inner } from "../utils/model.js";
+import { alias } from "../utils/model.js";
 import { shown } from "../utils/values.js";
 import { filteredPath } from "./rows.js";
 

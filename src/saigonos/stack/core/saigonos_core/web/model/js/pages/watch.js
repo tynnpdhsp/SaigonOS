@@ -5,10 +5,10 @@ import { button, link } from "../../../shared/js/components/link.js";
 import { panel } from "../../../shared/js/components/panel.js";
 import { table } from "../../../shared/js/components/table.js";
 import { moment } from "../../../shared/js/utils/format.js";
+import { inner } from "../../../shared/js/utils/names.js";
 import { stateTag } from "../components/flow.js";
 import { listRows, PAGE_SIZE } from "../services/rows.js";
 import { STATE } from "../utils/flow.js";
-import { inner } from "../utils/model.js";
 import { dueCell } from "./waiting.js";
 
 const NO_ONE = "Chưa có ai xử lý được";

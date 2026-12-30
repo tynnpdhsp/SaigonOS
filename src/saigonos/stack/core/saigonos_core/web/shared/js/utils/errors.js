@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { formatProblem, tooManyDecimals } from "../../../shared/js/utils/formats.js";
-import { inner } from "./model.js";
+import { formatProblem, tooManyDecimals } from "./formats.js";
+import { inner } from "./names.js";
 
 const RULE = /constraint "([^"]+)"/;
 const COLUMN = /column "([^"]+)"/;
@@ -51,7 +51,7 @@ function placed(rule, entity) {
 
 function missing(message, model, entity) {
   const owner = model.entities.find((item) => message.includes(`relation "${item.name}"`)) ?? entity;
-  const field = owner.field(COLUMN.exec(message)?.[1]);
+  const field = owner?.field(COLUMN.exec(message)?.[1]);
   return field ? placed({ entity: owner, field, text: NEEDED }, entity) : { field: null, text: message };
 }
 

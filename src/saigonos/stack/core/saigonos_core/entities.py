@@ -7,6 +7,7 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from pydantic_core import PydanticCustomError
 
+from saigonos_core.automations import AUTOMATIONS, Automation
 from saigonos_core.conditions import ME, NOW, OPERATORS, TODAY, Condition
 from saigonos_core.expressions import LONGEST as LONGEST_FORMULA
 from saigonos_core.patterns import (
@@ -198,6 +199,29 @@ ENTITY_RULES = {
             (("existing",), "dong_y"),
         )
     },
+    **{
+        ("entities", "automations", *place): NAME_RULE.format(example=example)
+        for place, example in (
+            (("name",), "bao_quan_ly"),
+            (("on", "fields"), "trang_thai"),
+            (("on", "states"), "cho_duyet"),
+            (("on", "field"), "han_tra"),
+            (("do", "to", "person"), "nguoi_xu_ly"),
+            (("do", "to", "email"), "email_lien_he"),
+            (("do", "link"), "thiet_bi"),
+            (("do", "table"), "nhat_ky"),
+            (("do", "action"), "tu_dong_y"),
+            (("do", "values", "field"), "trang_thai"),
+        )
+    },
+    ("entities", "automations", "title"): TITLE_RULE,
+    ("entities", "automations", "do", "title"): TITLE_RULE,
+    ("entities", "automations", "do", "to", "roles"): ROLE_RULE,
+    ("entities", "automations", "do", "values", "copy"): PATH_RULE,
+    ("entities", "automations", "do", "values", "formula"): TITLE_RULE,
+    ("entities", "automations", "on", "at"): "Giờ chạy có dạng 08:00.",
+    ("entities", "automations", "when", "field"): PATH_RULE,
+    ("entities", "automations", "when", "other"): PATH_RULE,
     ("entities", "workflow", "states", "title"): TITLE_RULE,
     ("entities", "workflow", "actions", "title"): TITLE_RULE,
     ("entities", "workflow", "actions", "by", "roles"): ROLE_RULE,
@@ -213,6 +237,11 @@ ENTITY_LITERALS = {
     ("entities", "fields", "format"): "Dạng của trường chữ phải là email, phone hoặc url.",
     ("entities", "fields", "rollup", "take"): "Cách tính phải là count, sum, avg, min hoặc max.",
     ("entities", "rules", "kind"): "Loại quy tắc phải là check, unique hoặc no_overlap.",
+    ("entities", "automations", "on", "event"): (
+        "Lúc chạy phải là create, change, state, late, day hoặc schedule."
+    ),
+    ("entities", "automations", "on", "every"): "Lịch phải là day, week hoặc month.",
+    ("entities", "automations", "do", "kind"): "Việc cần làm phải là notify, set, add hoặc act.",
     ("entities", "workflow", "states", "color"): (
         "Màu của trạng thái phải là gray, blue, green, gold hoặc red."
     ),
@@ -236,6 +265,7 @@ ENTITY_LITERALS = {
             ("rules", "when"),
             ("rules", "check"),
             ("workflow", "actions", "when"),
+            ("automations", "when"),
         )
     },
 }
@@ -268,6 +298,10 @@ ENTITY_ERRORS = frozenset(
         "condition",
         "rule_parts",
         "duplicate_rule",
+        "automation",
+        "automation_part",
+        "automation_receiver",
+        "automation_value",
         "workflow",
         "workflow_deadline",
         "workflow_doer",
@@ -719,8 +753,8 @@ class Entity(BaseModel):
     label: FieldName | None = Field(
         None,
         description=(
-            "Trường kiểu text hoặc long_text dùng làm tên của mỗi dòng. "
-            "Mặc định là trường text đầu tiên, sau đó tới long_text."
+            "Trường kiểu text, code hoặc long_text dùng làm tên của mỗi dòng. "
+            "Mặc định là trường text đầu tiên không có format, sau đó tới code và long_text."
         ),
     )
     fields: list[EntityField] = Field(
@@ -749,6 +783,11 @@ class Entity(BaseModel):
         ),
     )
 
+    automations: list[Automation] = Field(
+        default_factory=list,
+        max_length=AUTOMATIONS,
+        description="Các việc hệ thống tự làm khi dòng thay đổi, tới một ngày hoặc theo lịch.",
+    )
     comments: StrictBool = Field(
         False,
         description=(
@@ -759,7 +798,8 @@ class Entity(BaseModel):
 
     @property
     def label_field(self) -> str:
-        texts = [field.name for kind in LABELS for field in self.fields if field.type == kind]
+        named = [field for field in self.fields if field.format is None]
+        texts = [field.name for kind in LABELS for field in named if field.type == kind]
         return self.label or next(iter(texts), "id")
 
     @property

@@ -122,6 +122,19 @@ export function turns({ model, tables, refuse, crowd, readerOf, change }) {
     return { state: fresh[STATE], moved: moving };
   }
 
+  // Hệ thống tự thực hiện một hành động, ví dụ trong một việc tự động
+  function go(entity, id, name) {
+    const row = tables[entity.name].find((item) => item.id === id);
+    const action = entity.flow.actions.find((item) => item.name === name);
+    if (!action.from.includes(row[STATE]) || !allHold(action.when, readerOf(entity, row))) {
+      return;
+    }
+    const old = { ...row };
+    const fresh = change(entity, id, { [STATE]: action.to, state_at: new Date(Math.max(Date.now(), Date.parse(row.state_at) + 1)).toISOString() });
+    record(entity, old, { action: name, title: action.title, actor: null, to_state: action.to, to_title: entity.flow.state(action.to).title });
+    entered(entity, fresh);
+  }
+
   function pass(entity, id, receiver, note = null) {
     const row = tables[entity.name].find((item) => item.id === id);
     const mine = moves(entity, row).find(({ action, fits }) => fits && !action.side);
@@ -160,7 +173,7 @@ export function turns({ model, tables, refuse, crowd, readerOf, change }) {
   const stepsOf = (entity, id) =>
     log()
       .steps.filter((step) => step.table === entity.name && step.row === id)
-      .map((step) => ({ ...step, actor: nameOf(step.actor), on_behalf: step.on_behalf && nameOf(step.on_behalf) }));
+      .map((step) => ({ ...step, actor: step.actor && nameOf(step.actor), on_behalf: step.on_behalf && nameOf(step.on_behalf) }));
 
-  return { act, pass, entered, turnsOf, seen, waits, stepsOf, waitingFor: (entity, row) => waiting(entity, row).map(nameOf).join(", ") };
+  return { act, go, pass, entered, turnsOf, seen, waits, stepsOf, waitingFor: (entity, row) => waiting(entity, row).map(nameOf).join(", ") };
 }

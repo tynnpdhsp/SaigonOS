@@ -63,6 +63,8 @@ FIELD_DROPPED = "Bỏ trường {field} khỏi bảng {table}."
 FIELD_SHOWN = "Dùng lại trường {field} của bảng {table} cùng dữ liệu cũ."
 FIELD_CHANGED = "Đổi quy tắc của trường {field} trong bảng {table}."
 FORMULA_CHANGED = "Đổi cách tính trường {field} của bảng {table}."
+AUTOMATIONS_SET = "Đặt {count} việc tự động cho bảng {table}."
+AUTOMATIONS_GONE = "Bỏ mọi việc tự động của bảng {table}."
 COMMENTS_ON = "Mở phần trao đổi ở mỗi dòng của bảng {table}."
 COMMENTS_OFF = "Tắt phần trao đổi của bảng {table}, các trao đổi đã viết được giữ lại."
 FLOW_ADDED = "Thêm quy trình {count} trạng thái cho bảng {table}."
@@ -271,6 +273,9 @@ class Builder:
         if entity.workflow is not None:
             count = len(entity.workflow.states)
             self.lines.append(FLOW_ADDED.format(table=entity.title, count=count))
+        if entity.automations:
+            count = len(entity.automations)
+            self.lines.append(AUTOMATIONS_SET.format(table=entity.title, count=count))
         computed = {field.name: self.made_of(entity, field) for field in self.computed(entity)}
         return Stored(entity=entity, programs=self.renew(entity, {}, []), computed=computed)
 
@@ -624,6 +629,10 @@ class Builder:
             self.lines.append(RULES_CHANGED.format(table=entity.title))
             fresh = [rule for rule in entity.rules if rule not in old.entity.rules]
             self.fresh_rules += [(entity, rule) for rule in fresh]
+        if old.entity.automations != entity.automations:
+            count = len(entity.automations)
+            text = AUTOMATIONS_SET if count else AUTOMATIONS_GONE
+            self.lines.append(text.format(table=entity.title, count=count))
         if old.entity.comments != entity.comments:
             text = COMMENTS_ON if entity.comments else COMMENTS_OFF
             self.lines.append(text.format(table=entity.title))

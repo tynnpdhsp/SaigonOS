@@ -4,10 +4,10 @@ import { button, link } from "../../../shared/js/components/link.js";
 import { panel } from "../../../shared/js/components/panel.js";
 import { table } from "../../../shared/js/components/table.js";
 import { moment } from "../../../shared/js/utils/format.js";
+import { inner } from "../../../shared/js/utils/names.js";
 import { stateTag } from "../components/flow.js";
 import { listRows, PAGE_SIZE } from "../services/rows.js";
 import { dueText, isLate } from "../utils/due.js";
-import { inner } from "../utils/model.js";
 
 const NONE = "Không có việc nào đang chờ bạn xử lý.";
 const HEADERS = ["Trạng thái", "Người tạo", "Chờ từ", "Hạn xử lý"];

@@ -15,10 +15,6 @@ export const alias = (field) => `${field.name}Row`;
 export const nameOf = (field) => `${field.name}_name`;
 export const WHOLE = "wholeRow";
 
-export function inner(title) {
-  return /^\p{Lu}\p{Ll}/u.test(title) ? title.charAt(0).toLowerCase() + title.slice(1) : title;
-}
-
 function shortened(text) {
   const [first] = text.split("\n");
   return first.length > NAME_LENGTH || first !== text ? `${first.slice(0, NAME_LENGTH).trimEnd()}…` : text;
@@ -124,7 +120,7 @@ export class Model {
 
   // Ứng dụng có gửi thông báo cho người dùng
   get tells() {
-    return this.entities.some((entity) => entity.flow || entity.comments);
+    return this.entities.some((entity) => entity.tells);
   }
 
   flows() {

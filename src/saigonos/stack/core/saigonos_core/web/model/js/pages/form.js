@@ -3,14 +3,15 @@ import { h } from "../../../shared/js/components/dom.js";
 import { button } from "../../../shared/js/components/link.js";
 import { notice } from "../../../shared/js/components/notice.js";
 import { panel } from "../../../shared/js/components/panel.js";
+import { explained } from "../../../shared/js/utils/errors.js";
+import { inner } from "../../../shared/js/utils/names.js";
 import { linesForm } from "../components/lines.js";
 import { rowForm } from "../components/rowform.js";
 import { act, createRow, linesOf, rowOf, updateRow } from "../services/rows.js";
-import { explained } from "../utils/errors.js";
 import { STATE } from "../utils/flow.js";
 import { same, takenFrom } from "../utils/figures.js";
 import { layoutOf } from "../utils/layout.js";
-import { inner, isComputed } from "../utils/model.js";
+import { isComputed } from "../utils/model.js";
 
 const NOT_ALLOWED = "Tài khoản không có quyền sửa dữ liệu này.";
 const WRONG = "Có ô chưa đúng. Hãy xem lời nhắc dưới từng ô.";

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { automation } from "./automate.js";
 import { allHold } from "./conditions.js";
 import { changedIn, figures, same, shownPart, takenFrom } from "./figures.js";
 import { ordered } from "./formulas.js";
@@ -132,6 +133,16 @@ export function ledger(model, tables, refuse, crowd = []) {
     }
   }
 
+  function settled(before) {
+    settle();
+    for (const entity of model.entities.filter((item) => item.rules.length > 0)) {
+      const old = new Map((before[entity.name] ?? []).map((row) => [row.id, row]));
+      for (const row of rowsOf(entity)) {
+        entity.rules.forEach((rule) => checkRule(entity, rule, old.get(row.id) ?? null, row));
+      }
+    }
+  }
+
   function choose(entity, before, row) {
     for (const field of entity.fields.filter((item) => item.type === "person" && changedIn(entity, [item.name], before, row))) {
       const ids = [row[field.name] ?? []].flat();
@@ -200,8 +211,27 @@ export function ledger(model, tables, refuse, crowd = []) {
 
   const flow = turns({ model, tables, refuse, crowd, readerOf, change: (entity, id, values) => change(entity, id, values, true) });
 
+  function add(entity, values, acting = false) {
+    const now = new Date().toISOString();
+    const { person } = entity;
+    const blank = Object.fromEntries(entity.fields.map((field) => [field.name, field.type === "rollup" && ["count", "sum"].includes(field.rollup.take) ? 0 : null]));
+    const id = Math.max(0, ...rowsOf(entity).map((item) => item.id)) + 1;
+    const start = entity.flow ? { [STATE]: entity.flow.first.name, state_at: now } : {};
+    const row = { id, owner: person.id, owner_name: person.name, owner_unit: person.unit, created_at: now, updated_at: now, ...start, ...blank, ...started(entity, values) };
+    number(entity, row);
+    put(entity, null, row, acting);
+    rowsOf(entity).push(row);
+    if (entity.flow) {
+      flow.entered(entity, row);
+    }
+    return row;
+  }
+
+  const automate = automation({ model, tables, crowd, readerOf, ledger: { add, change }, flow });
+
   return {
     flow,
+    add,
 
     fill() {
       for (const entity of model.entities) {
@@ -222,35 +252,14 @@ export function ledger(model, tables, refuse, crowd = []) {
       }
     },
 
-    add(entity, values) {
-      const now = new Date().toISOString();
-      const { person } = entity;
-      const blank = Object.fromEntries(entity.fields.map((field) => [field.name, field.type === "rollup" && ["count", "sum"].includes(field.rollup.take) ? 0 : null]));
-      const id = Math.max(0, ...rowsOf(entity).map((item) => item.id)) + 1;
-      const start = entity.flow ? { [STATE]: entity.flow.first.name, state_at: now } : {};
-      const row = { id, owner: person.id, owner_name: person.name, owner_unit: person.unit, created_at: now, updated_at: now, ...start, ...blank, ...started(entity, values) };
-      number(entity, row);
-      put(entity, null, row);
-      rowsOf(entity).push(row);
-      if (entity.flow) {
-        flow.entered(entity, row);
-      }
-      return row;
-    },
-
     change,
 
     save(work) {
       const kept = structuredClone(tables);
       try {
         const result = work();
-        settle();
-        for (const entity of model.entities.filter((item) => item.rules.length > 0)) {
-          const old = new Map((kept[entity.name] ?? []).map((row) => [row.id, row]));
-          for (const row of rowsOf(entity)) {
-            entity.rules.forEach((rule) => checkRule(entity, rule, old.get(row.id) ?? null, row));
-          }
-        }
+        settled(kept);
+        automate(kept, settled);
         return result;
       } catch (error) {
         Object.assign(tables, kept);

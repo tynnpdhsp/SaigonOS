@@ -2,8 +2,8 @@
 import { ask } from "../../../shared/js/components/dialog.js";
 import { h } from "../../../shared/js/components/dom.js";
 import { labeled } from "../../../shared/js/components/labeled.js";
+import { explained } from "../../../shared/js/utils/errors.js";
 import { act, colleagues, pass } from "../services/rows.js";
-import { explained } from "../utils/errors.js";
 import { STATE } from "../utils/flow.js";
 import { control } from "./fields.js";
 import { picker } from "./picker.js";

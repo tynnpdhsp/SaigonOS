@@ -5,6 +5,7 @@ from typing import NamedTuple
 from saigonos_core.conditions import all_sql, names_in
 from saigonos_core.entities import PARENT, Entity, EntityField, EntityRule, Rollup
 from saigonos_core.expressions import DATETIME, NAMED, NUMBER, ZONE, formula_sql, quote
+from saigonos_core.model_automations import AutomationPrograms
 from saigonos_core.model_columns import CLOCK, literal, name_column, quoted
 from saigonos_core.model_workflow import ACT_TAKES, ACTING, FlowPrograms
 from saigonos_core.modeling import Model, source_of
@@ -49,6 +50,9 @@ TAKES_OF = {
     "steps": "(bigint)",
     "pass": "(bigint, text, text)",
     "due": "(jsonb)",
+    "go": "(bigint, text)",
+    "run": "(bigint, bigint)",
+    "rows": "(date)",
 }
 NOT_EDITOR = "Vai trò của bạn không được nhập hoặc sửa trường {field}."
 AFTER_START = "{end} phải sau {start}."
@@ -71,6 +75,11 @@ def removal(entity: str, name: str) -> list[str]:
     table, called = quoted(entity), quoted(rule_name(entity, rule))
     if kind == "waiting_for":
         return [f"DROP FUNCTION IF EXISTS waiting_for({table})"]
+    if kind == "automated":
+        return [
+            f"DROP TRIGGER IF EXISTS then_automate ON {table}",
+            f"DROP FUNCTION IF EXISTS {quoted(f'{entity}_automated')}()",
+        ]
     if kind in ("forget", "flow"):
         return [f"DROP TRIGGER IF EXISTS {kind} ON {table}"]
     if kind == "entered":
@@ -135,9 +144,14 @@ def key_of(field: EntityField | None, column: str) -> str:
 
 
 class Programs:
+    mode = MODE
+    acting = ACTING
+
     def __init__(self, schema: str, model: Model) -> None:
         self.schema = schema
         self.model = model
+
+    routine = staticmethod(routine)
 
     def table(self, entity: Entity) -> str:
         return f"{quoted(self.schema)}.{quoted(entity.name)}"
@@ -160,6 +174,8 @@ class Programs:
         if entity.workflow is not None:
             flow = FlowPrograms(self, entity, entity.workflow)
             found |= {name: Program(parts) for name, parts in flow.of().items()}
+        automated = AutomationPrograms(self, entity).of()
+        found |= {name: Program(parts) for name, parts in automated.items()}
         if entity.workflow is not None or entity.comments:
             forget = (
                 f"CREATE TRIGGER forget AFTER DELETE ON {quoted(entity.name)} "

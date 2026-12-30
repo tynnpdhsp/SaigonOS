@@ -111,6 +111,12 @@ ALTER TABLE core.delegations ENABLE ROW LEVEL SECURITY;
 CREATE TRIGGER audit AFTER INSERT OR UPDATE OR DELETE ON core.delegations
     FOR EACH ROW EXECUTE FUNCTION core.audit();
 
+-- Người thao tác, hoặc NULL khi hệ thống tự thực hiện trong lời gọi của người dùng
+CREATE FUNCTION core.actor() RETURNS text
+LANGUAGE sql STABLE
+SET search_path = ''
+RETURN CASE WHEN coalesce(pg_catalog.current_setting('saigonos.system', true), '') = 'on' THEN NULL ELSE core.uid() END;
+
 CREATE FUNCTION core.today() RETURNS date
 LANGUAGE sql STABLE
 SET search_path = ''
@@ -237,7 +243,7 @@ BEGIN
         actor, on_behalf, note
     ) VALUES (
         target, name, item, since, action, title, from_state, from_title, to_state, to_title,
-        core.uid(), on_behalf, note
+        core.actor(), on_behalf, note
     );
     IF to_state IS NOT NULL THEN
         UPDATE core.delegations AS given SET ended_at = now()
@@ -310,7 +316,7 @@ DECLARE
 BEGIN
     FOR person IN
         SELECT known.id FROM core.people AS known
-        WHERE known.active AND known.id = ANY (people) AND known.id IS DISTINCT FROM core.uid()
+        WHERE known.active AND known.id = ANY (people) AND known.id IS DISTINCT FROM core.actor()
         ORDER BY known.id
     LOOP
         PERFORM core.notify(
@@ -341,7 +347,7 @@ AS $$
 DECLARE
     key text := pg_catalog.format('%s.%s.%s', name, item, extract(epoch FROM state_at));
     everyone text[] := waiting || array_remove(core.deputies(waiting), owner);
-    doer text := (SELECT people.full_name FROM core.people WHERE people.id = core.uid());
+    doer text := (SELECT people.full_name FROM core.people WHERE people.id = core.actor());
     said text := coalesce(E'\nÝ kiến: ' || note, '');
 BEGIN
     PERFORM core.tell(
@@ -422,4 +428,4 @@ GRANT EXECUTE ON FUNCTION core.hats(text), core.crew(), core.handed_to(text, big
     core.tell_state(text, bigint, text, text, text, text, text, timestamptz, timestamptz, text[], text),
     core.tell_handed(text, bigint, text, text, text, text, timestamptz, text, text),
     core.people_names(text[], text), core.hand_over(text, bigint, timestamptz, text, text, text),
-    core.today() TO authenticated;
+    core.actor(), core.today() TO authenticated;

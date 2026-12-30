@@ -52,15 +52,15 @@ class FakeKeycloak:
 
 def test_name_unit_and_state_come_from_account():
     users = [
-        user("anh", attributes={"unit": ["Phòng Kế toán"]}),
+        user("anh", attributes={"unit": ["Phòng Kế toán"]}, email=" anh@example.com "),
         user("dat", lastName=None, firstName=" ", enabled=False, attributes={"unit": [" "]}),
     ]
 
     found, held = directory_of(FakeKeycloak(users), [])
 
     assert found == [
-        ("id-anh", "anh", "Trần Anh", "Phòng Kế toán", True),
-        ("id-dat", "dat", "dat", None, False),
+        ("id-anh", "anh", "Trần Anh", "Phòng Kế toán", True, "anh@example.com"),
+        ("id-dat", "dat", "dat", None, False, None),
     ]
     assert held == []
 
@@ -123,7 +123,7 @@ def test_everything_is_written_in_one_transaction():
 
     assert connection.done == [
         "begin",
-        (SAVE_PEOPLE, ["id-anh"], ["anh"], ["Trần Anh"], [None], [True]),
+        (SAVE_PEOPLE, ["id-anh"], ["anh"], ["Trần Anh"], [None], [True], [None]),
         (LEFT, ["id-anh"]),
         (DROP_ROLES, ["don.duyet"], ["id-anh"]),
         (SAVE_ROLES, ["don.duyet"], ["id-anh"]),
@@ -136,7 +136,7 @@ def test_empty_directory_is_written_too():
 
     asyncio.run(save(connection, directory_of(FakeKeycloak([]), [])))
 
-    assert connection.done[1] == (SAVE_PEOPLE, [], [], [], [], [])
+    assert connection.done[1] == (SAVE_PEOPLE, [], [], [], [], [], [])
 
 
 def test_unreachable_keycloak_is_told():

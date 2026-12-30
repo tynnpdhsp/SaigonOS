@@ -4,9 +4,10 @@ import { button } from "../../../shared/js/components/link.js";
 import { notice } from "../../../shared/js/components/notice.js";
 import { panel } from "../../../shared/js/components/panel.js";
 import { moment } from "../../../shared/js/utils/format.js";
+import { inner } from "../../../shared/js/utils/names.js";
 import { historyOf, listRows } from "../services/rows.js";
 import { cellText } from "../utils/cells.js";
-import { alias, inner, nameOf } from "../utils/model.js";
+import { alias, nameOf } from "../utils/model.js";
 
 const LONGEST = 120;
 const DONE = { INSERT: "Thêm dòng", UPDATE: "Sửa", DELETE: "Xóa dòng" };

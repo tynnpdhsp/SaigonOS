@@ -2,7 +2,8 @@
 import { h, icon } from "../../../shared/js/components/dom.js";
 import { button } from "../../../shared/js/components/link.js";
 import { panel } from "../../../shared/js/components/panel.js";
-import { inner, isComputed, kindOf } from "../utils/model.js";
+import { inner } from "../../../shared/js/utils/names.js";
+import { isComputed, kindOf } from "../utils/model.js";
 import { rowForm } from "./rowform.js";
 
 const WORDY = new Set(["text", "link", "list"]);

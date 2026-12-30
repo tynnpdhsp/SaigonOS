@@ -441,7 +441,7 @@ async def get_model(draft_id: int, request: Request, admin: Admin) -> DraftModel
         name=manifest["name"],
         title=manifest["title"],
         roles=manifest["roles"],
-        entities=described(entities),
+        entities=described(entities, preview=True),
     )
 
 

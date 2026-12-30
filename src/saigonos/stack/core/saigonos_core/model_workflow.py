@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from saigonos_core.conditions import Condition, all_sql
 from saigonos_core.entities import UNIT, Entity, EntityField
 from saigonos_core.expressions import DATE, ZONE, quote
+from saigonos_core.model_automations import AutomationPrograms
 from saigonos_core.model_columns import CLOCK, quoted
 from saigonos_core.workflows import ALL, DUE_AT, STATE, STATE_AT, Action, Doer, State, Workflow
 
@@ -14,6 +15,7 @@ if TYPE_CHECKING:
     from saigonos_core.model_programs import Programs
 
 ACTING = "saigonos.acting"
+SYSTEM = "saigonos.system"
 EVERYONE = -1
 ACT_TAKES = "bigint, text, timestamptz, text, jsonb, text"
 LOST = "Không tìm thấy dữ liệu này. Dữ liệu đã bị xóa hoặc tài khoản không được xem."
@@ -133,6 +135,7 @@ class FlowPrograms:
             "steps": self.steps(),
             "pass": self.passing(),
             "flow": self.following(),
+            **({"go": self.going()} if self.automatic() else {}),
             **({"due": self.due()} if any(state.deadline for state in self.flow.states) else {}),
         }
 
@@ -216,7 +219,9 @@ class FlowPrograms:
         started = (
             f"CREATE OR REPLACE FUNCTION {quoted(name)}() RETURNS trigger\n"
             "LANGUAGE plpgsql SECURITY DEFINER\nSET search_path = ''\nAS $program$\nBEGIN\n"
-            f"    PERFORM {self.called('entered')}(NEW.id, NULL);\n    RETURN NULL;\nEND\n$program$"
+            f"    IF session_user <> {quote(self.programs.schema)} AND core.few_started() THEN\n"
+            f"        PERFORM {self.called('entered')}(NEW.id, NULL);\n    END IF;\n"
+            "    RETURN NULL;\nEND\n$program$"
         )
         trigger = (
             f"CREATE CONSTRAINT TRIGGER started AFTER INSERT ON {quoted(self.entity.name)} "
@@ -478,34 +483,39 @@ END"""
             "FOR EACH ROW EXECUTE FUNCTION core.flow_changed()",
         )
 
-    def automatic(self) -> list[tuple[State, Action]]:
-        found = []
-        for state in self.flow.states:
-            named = state.deadline.then if state.deadline else None
-            action = next((item for item in self.flow.actions if item.name == named), None)
-            if action is not None:
-                found.append((state, action))
-        return found
+    # Các hành động mà hệ thống tự thực hiện, khi quá hạn hoặc trong một việc tự động
+    def automatic(self) -> list[Action]:
+        wanted = {state.deadline.then for state in self.flow.states if state.deadline}
+        wanted |= {doing.action for item in self.entity.automations for doing in item.do}
+        return [action for action in self.flow.actions if action.name in wanted]
 
-    def by_itself(self) -> str:
-        automatic = self.automatic()
-        if not automatic:
-            return ""
-        rows = ", ".join(
-            f"({', '.join(map(quote, (state.name, action.name, action.title, action.to)))})"
-            for state, action in automatic
+    def going(self) -> tuple[str, ...]:
+        rows = ",\n        ".join(
+            f"({quote(action.name)}, {quote(action.title)}, {texts(action.start)}, "
+            f"{quote(action.to)})"
+            for action in self.automatic()
         )
         fits = " ".join(
-            f"WHEN {quote(state.name)} THEN {self.met(action.when, 'old')}"
-            for state, action in automatic
+            f"WHEN {quote(action.name)} THEN {self.met(action.when, 'old')}"
+            for action in self.automatic()
         )
-        return f"""    SELECT * INTO wanted
-    FROM (VALUES {rows}) AS known (state, name, title, target)
-    WHERE known.state = old.{STATE} AND old.{DUE_AT} <= now() + interval '1 minute';
-    IF NOT FOUND OR NOT (CASE old.{STATE} {fits} END) THEN
-        RETURN NULL;
+        body = f"""#variable_conflict use_variable
+DECLARE
+    {ZONE} text := {CLOCK};
+    old {self.table};
+    fresh {self.table};
+    wanted record;
+BEGIN
+    SELECT * INTO old FROM {self.table} AS row WHERE row.id = item FOR UPDATE;
+    SELECT * INTO wanted FROM (VALUES
+        {rows}
+    ) AS known (name, title, start, target)
+    WHERE known.name = action AND old.{STATE} = ANY (known.start);
+    IF NOT FOUND OR NOT (CASE action {fits} END) THEN
+        RETURN false;
     END IF;
     SET LOCAL {ACTING} = 'on';
+    SET LOCAL {SYSTEM} = 'on';
     UPDATE {self.table} AS row SET {STATE} = wanted.target,
         {STATE_AT} = greatest(clock_timestamp(), row.{STATE_AT} + interval '1 microsecond')
     WHERE row.id = old.id RETURNING * INTO fresh;
@@ -515,8 +525,26 @@ END"""
         {self.titles("old")}, fresh.{STATE}, {self.titles("fresh")}, NULL, NULL
     );
     PERFORM {self.called("entered")}(old.id, NULL);
-    SET CONSTRAINTS ALL IMMEDIATE;
-"""
+    SET LOCAL {SYSTEM} = '';
+    RETURN true;
+END"""
+        takes = "item bigint, action text"
+        return (self.function("go", takes, "boolean", body, "plpgsql VOLATILE"),)
+
+    def when_late(self) -> str:
+        automatic = AutomationPrograms(self.programs, self.entity).late("old")
+        moved = [
+            f"WHEN {quote(state.name)} THEN {quote(state.deadline.then)}"
+            for state in self.flow.states
+            if state.deadline and state.deadline.then
+        ]
+        if moved:
+            automatic += (
+                f"PERFORM {self.called('go')}(old.id, CASE old.{STATE} {' '.join(moved)} END);\n"
+            )
+        if not automatic:
+            return ""
+        return f"    IF old.{DUE_AT} <= now() + interval '1 minute' THEN\n{automatic}    END IF;\n"
 
     # Timer của Operaton gọi hàm này lúc cần nhắc và lúc hết hạn
     def due(self) -> tuple[str, ...]:
@@ -524,8 +552,6 @@ END"""
 DECLARE
     {ZONE} text := {CLOCK};
     old {self.table};
-    fresh {self.table};
-    wanted record;
 BEGIN
     PERFORM core.wait_turn();
     SELECT * INTO old FROM {self.table} AS row WHERE row.id = (vars ->> 'row')::bigint FOR UPDATE;
@@ -537,7 +563,8 @@ BEGIN
         {self.key}, old.id, {quote(self.entity.title)}, {self.label("old")}, old.owner,
         old.owner_name, {self.titles("old")}, old.{STATE_AT}, old.{DUE_AT}, {self.waited("old.id")}
     );
-{self.by_itself()}    RETURN NULL;
+{self.when_late()}    SET CONSTRAINTS ALL IMMEDIATE;
+    RETURN NULL;
 END"""
         made = self.function("due", "vars jsonb", "jsonb", body, "plpgsql VOLATILE")
         return made, f"GRANT EXECUTE ON FUNCTION {self.called('due')}(jsonb) TO workflow"

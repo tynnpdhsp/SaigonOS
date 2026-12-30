@@ -5,7 +5,7 @@ import { DESCRIBED, WEB } from "./env.mjs";
 
 const { memorySource } = await import(`${WEB}model/js/services/memory.js`);
 const { Model } = await import(`${WEB}model/js/utils/model.js`);
-const { explained } = await import(`${WEB}model/js/utils/errors.js`);
+const { explained } = await import(`${WEB}shared/js/utils/errors.js`);
 const { castOf, sampleTables } = await import(`${WEB}model/js/utils/samples.js`);
 
 const ASKED = { words: [], filters: [], sort: null, page: 1, size: 20 };
