@@ -15,14 +15,14 @@ export function flowPicture(flow, { openState, openAction, chosenState, chosenAc
     { class: "map", viewBox: `0 0 ${width} ${height}`, style: `max-width: ${width}px; min-width: ${Math.round(width * SMALLEST)}px`, role: "group", "aria-label": "Hình vẽ các bước" },
     svg("defs", {}, arrow),
     edges.map((edge) => svg("path", { d: edge.path, class: edge.back ? "map-line back" : "map-line", "marker-end": "url(#mui-ten)" })),
-    nodes.map(({ state, x, y }) => {
+    nodes.map(({ state, size, x, y }) => {
       const index = flow.states.indexOf(state);
-      const text = wrapped(state.title || NAMELESS, 16, 2);
+      const text = wrapped(state.title || NAMELESS, size.title, 2);
       return svg(
         "g",
         { class: `map-state ${state.color ?? "gray"}${index === chosenState ? " chosen" : ""}`, role: "button", tabindex: "0", "aria-label": `Trạng thái ${state.title}`, onclick: () => openState(index), onkeydown: pressed(() => openState(index)) },
-        svg("rect", { x, y, width: NODE.width, height: NODE.height, rx: "6" }),
-        text.map((line, place) => svg("text", { x: x + NODE.width / 2, y: y + NODE.height / 2 + (place - (text.length - 1) / 2) * NODE.line + 5 }, line)),
+        svg("rect", { x, y, width: size.width, height: NODE.height, rx: "6" }),
+        text.map((line, place) => svg("text", { x: x + size.width / 2, y: y + NODE.height / 2 + (place - (text.length - 1) / 2) * NODE.line + 5 }, line)),
       );
     }),
     edges.flatMap((edge) =>

@@ -6,7 +6,11 @@ import { logOf } from "./turns.js";
 
 const COUNT = 8;
 const DAY = 86_400_000;
-const PEOPLE = ["Nguyễn Thu Hà", "Trần Minh Anh", "Lê Quốc Đạt", "Phạm Gia Bảo", "Đỗ Thanh Tâm", "Vũ Hoài Nam", "Bùi Khánh Linh", "Hồ Đăng Khoa"];
+const EACH = 3;
+const PEOPLE = [
+  ...["Nguyễn Thu Hà", "Trần Minh Anh", "Lê Quốc Đạt", "Phạm Gia Bảo", "Đỗ Thanh Tâm", "Vũ Hoài Nam", "Bùi Khánh Linh", "Hồ Đăng Khoa"],
+  ...["Đặng Ngọc Mai", "Hoàng Tuấn Kiệt", "Ngô Phương Thảo", "Dương Quang Huy", "Lý Hải Yến", "Phan Đức Long", "Trịnh Bảo Châu", "Mai Xuân Phúc"],
+];
 const UNITS = ["Phòng Kế toán", "Phòng Hành chính", "Phòng Kỹ thuật"];
 const FILES = [
   ["bien-ban.pdf", "application/pdf", 184_320],
@@ -29,13 +33,14 @@ const COMPUTED = new Set(["code", "formula", "rollup"]);
 
 const pick = (list, index) => list[index % list.length];
 
-// Mỗi vai trò có ít nhất một người, những người đầu tiên cùng một đơn vị để thử được quyền theo đơn vị
+// Mỗi vai trò có từ ba người, mỗi đơn vị có đủ các vai trò để thử được bước cần nhiều người duyệt và quyền theo đơn vị
 export function castOf(roles) {
-  return PEOPLE.map((name, index) => ({
+  const size = Math.min(Math.max(roles.length * EACH, COUNT), PEOPLE.length);
+  return PEOPLE.slice(0, size).map((name, index) => ({
     id: `nguoi-${index + 1}`,
     full_name: name,
-    unit: index <= roles.length ? UNITS[0] : UNITS[1 + (index % 2)],
-    roles: roles.length > PEOPLE.length ? roles.filter((_, place) => place % PEOPLE.length === index) : [pick(roles, index)],
+    unit: pick(UNITS, Math.max(0, Math.floor((index - 1) / roles.length))),
+    roles: roles.length > size ? roles.filter((_, place) => place % size === index) : [pick(roles, index)],
   }));
 }
 

@@ -16,11 +16,13 @@ const NO_RIGHTS = "Vai trò này chưa được cấp quyền trên bảng nào 
 
 const tell = (message) => parent.postMessage(message, location.origin);
 
-function start({ model: data, role, tables, samples }) {
+function start({ model: data, role, person, tables, samples }) {
   drawFrame();
   document.getElementById("brand-name").textContent = data.title;
   const cast = castOf(data.roles.map((item) => item.name));
-  const me = cast.find((person) => person.roles.includes(role.name));
+  const peers = cast.filter((item) => item.roles.includes(role.name));
+  const me = peers.find((item) => item.id === person) ?? peers[0];
+  tell({ people: peers.map(({ id, full_name: name, unit }) => ({ id, name, unit })), person: me.id });
   drawPerson(me.full_name, role.description);
   const model = new Model(data, { sub: me.id, preferred_username: me.full_name, unit: me.unit, realm_access: { roles: [role.name] } });
   const kept = keptTables(model.entities, tables ?? {}, samples, Date.now(), cast);

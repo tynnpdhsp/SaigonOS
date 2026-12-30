@@ -127,6 +127,19 @@ test("hình vẽ xếp trạng thái theo thứ tự xử lý, chữ không đè
   assert.deepEqual(wrapped("Duyệt và trình cấp trên"), ["Duyệt và trình", "cấp trên"]);
 });
 
+test("quy trình nhiều bước vẽ hẹp lại để nằm trong khung", () => {
+  flows.startFlow(app, table, "two", { first: FIRST, second: SECOND });
+  const roomy = flowMap(flow()).width;
+  flow().states.push({ name: "da_chi", title: "Đã chi tiền" });
+  flow().actions.push({ name: "chi", title: "Chi tiền", from: ["dong_y"], to: "da_chi", by: [SECOND] });
+  const { nodes, edges, width } = flowMap(flow());
+
+  assert.deepEqual([roomy, width], [848, 912]);
+  assert.equal(new Set(nodes.map((node) => node.size.width)).size, 1);
+  const labels = edges.flatMap((edge) => edge.labels.flatMap((label) => label.lines));
+  assert.ok(labels.every((line) => line.length <= 8), labels.join(" | "));
+});
+
 test("lỗi của quy trình mở đúng trạng thái hoặc hành động", () => {
   flows.startFlow(app, table, "one", { first: FIRST });
   const place = placeOf({ path: ["entities", 0, "workflow", "actions", 1, "by", 0, "roles"], message: "x" }, app);

@@ -119,3 +119,15 @@ test("dữ liệu mẫu có người duyệt và file", () => {
   assert.ok(leaves.every((row) => CROWD.some((person) => person.id === row.nguoi_duyet)));
   assert.ok(leaves.some((row) => row.giay_to?.[0].name.includes(".")));
 });
+
+test("mỗi vai trò có từ ba người, đơn vị nào cũng có đủ các vai trò", () => {
+  for (const count of [1, 2, 3, 4, 5]) {
+    const roles = Array.from({ length: count }, (_, index) => `mau.vai-${index}`);
+    const cast = castOf(roles);
+    assert.ok(roles.every((role) => cast.filter((person) => person.roles.includes(role)).length >= 3));
+    const [first] = cast;
+    assert.deepEqual(new Set(cast.filter((person) => person.unit === first.unit).flatMap((person) => person.roles)), new Set(roles));
+  }
+  const many = Array.from({ length: 20 }, (_, index) => `mau.vai-${index}`);
+  assert.deepEqual(new Set(castOf(many).flatMap((person) => person.roles)), new Set(many));
+});
