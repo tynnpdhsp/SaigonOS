@@ -153,7 +153,7 @@ test("vai trò đổi tên thì trường chỉ vai trò đó được sửa đi
   assert.ok(!("editors" in thing.fields[0]) && !("role" in thing.fields.at(-1)));
 });
 
-test("trường số nguyên tên là Năm hiện số liền", () => {
+test("trường số tên là Năm hiện số liền", () => {
   const [thing] = app.entities;
   const field = edit.addField(app, thing, fresh, "integer");
 
@@ -162,6 +162,12 @@ test("trường số nguyên tên là Năm hiện số liền", () => {
   delete field.plain;
   edit.retitleField(app, thing, fresh, field, "Năm sản xuất");
   assert.ok(!("plain" in field));
+  const year = edit.addField(app, thing, fresh, "formula");
+  edit.retitleField(app, thing, fresh, year, "Năm mua");
+  assert.equal(year.plain, true);
+  const name = edit.addField(app, thing, fresh, "text");
+  edit.retitleField(app, thing, fresh, name, "Năm học");
+  assert.ok(!("plain" in name));
 });
 
 test("xóa vai trò bỏ vai trò khỏi mọi luật", () => {

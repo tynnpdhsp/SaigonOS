@@ -348,11 +348,16 @@
   background: none;
   color: var(--text);
   font-weight: 400;
+  text-wrap: balance;
   white-space: normal;
 }
 
 .scopes th:first-child {
   padding-left: 0;
+}
+
+.scopes tbody tr:last-child > th {
+  border-bottom: 0;
 }
 
 .scopes input {

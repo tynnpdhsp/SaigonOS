@@ -2,7 +2,7 @@
 import { freeName, slug } from "../../../shared/js/utils/names.js";
 import { choicesIn } from "./guess.js";
 import { firstPair, renameEntity, renameField, sourcesOf } from "./places.js";
-import { keptOptions, NAMING, typeOf } from "./types.js";
+import { keptOptions, NAMING, takes, typeOf } from "./types.js";
 
 export const ENTITY_LIMIT = 40;
 export const FIELD_LIMIT = 60;
@@ -190,7 +190,7 @@ export function addField(manifest, entity, published, type) {
 }
 
 export function retitleField(manifest, entity, published, field, title) {
-  if (field.type === "integer" && YEAR.test(title) && !YEAR.test(field.title)) {
+  if (takes(typeOf(field), "plain") && YEAR.test(title) && !YEAR.test(field.title)) {
     field.plain = true;
   }
   field.title = title;
