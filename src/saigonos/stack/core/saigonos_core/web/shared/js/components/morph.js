@@ -89,27 +89,60 @@ export function morph(old, fresh) {
   return old;
 }
 
+// Vẽ lại giữa lúc nhấn chuột làm nút bị xê dịch và mất lượt bấm, nên chờ tới khi thả chuột
+const HELD = 600;
+const waiting = new Set();
+let pressed = false;
+let timer = null;
+
+function release() {
+  clearTimeout(timer);
+  pressed = false;
+  const parts = [...waiting];
+  waiting.clear();
+  parts.forEach((refresh) => refresh());
+}
+
+function releaseAfter(pause) {
+  clearTimeout(timer);
+  timer = setTimeout(release, pause);
+}
+
+export function watchPresses(page) {
+  page.addEventListener("pointerdown", () => ((pressed = true), releaseAfter(HELD)), true);
+  ["pointerup", "pointercancel"].forEach((name) => page.addEventListener(name, () => releaseAfter(0), true));
+  ["click", "input", "change"].forEach((name) => page.addEventListener(name, () => (pressed = false), true));
+}
+
+if (globalThis.window) {
+  watchPresses(window);
+}
+
 export function live(draw) {
   let node = draw();
   let busy = false;
   let again = false;
-  return {
-    node,
-    // Gỡ ô đang gõ thì trình duyệt gọi onblur ngay giữa lúc vẽ. Lần vẽ đó chờ lần này xong
-    refresh() {
-      again = true;
-      if (busy) {
-        return;
+
+  // Gỡ ô đang gõ thì trình duyệt gọi onblur ngay giữa lúc vẽ. Lần vẽ đó chờ lần này xong
+  function refresh() {
+    again = true;
+    if (busy) {
+      return;
+    }
+    if (pressed) {
+      waiting.add(refresh);
+      return;
+    }
+    busy = true;
+    try {
+      while (again) {
+        again = false;
+        node = morph(node, draw());
       }
-      busy = true;
-      try {
-        while (again) {
-          again = false;
-          node = morph(node, draw());
-        }
-      } finally {
-        busy = false;
-      }
-    },
-  };
+    } finally {
+      busy = false;
+    }
+  }
+
+  return { node, refresh };
 }
