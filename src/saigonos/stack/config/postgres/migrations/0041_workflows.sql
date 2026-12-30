@@ -167,6 +167,7 @@ RETURN (
     ORDER BY given.id DESC LIMIT 1
 );
 
+-- action trống là đã bỏ phiếu cho bất kỳ hành động nào ở lần tới trạng thái này
 CREATE FUNCTION core.voted(name text, item bigint, since timestamptz, action text, person text)
 RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER
@@ -174,7 +175,7 @@ SET search_path = ''
 RETURN EXISTS (
     SELECT FROM core.row_steps AS steps
     WHERE steps.app = core.calling_app() AND steps.table_name = name AND steps.row_id = item
-        AND steps.state_at = since AND steps.action = voted.action
+        AND steps.state_at = since AND steps.action = coalesce(voted.action, steps.action)
         AND coalesce(steps.on_behalf, steps.actor) = person
 );
 

@@ -41,12 +41,11 @@ function voteLine({ action, needed, able, done }, flow) {
   return `${title}: đã có ${done.length} trong ${needed} người${names}.${short}`;
 }
 
-function situation(entity, row, { waiting, votes, actions }) {
+function situation(entity, row, { waiting, votes, mine }) {
   const state = entity.flow.state(row[STATE]);
   if (state?.end) {
     return [h("p", {}, `Xong lúc ${moment(row.state_at)}.`)];
   }
-  const mine = actions.some(({ name }) => !entity.flow.action(name).side);
   const others = mine ? waiting.filter((name) => name !== entity.person.name) : waiting;
   return [
     mine ? h("p", { class: "flow-mine" }, "Đang chờ bạn xử lý.") : null,

@@ -25,11 +25,7 @@
         { "name": "noi_dung", "title": "Nội dung", "required": true },
         { "name": "so_tien", "title": "Số tiền", "type": "integer", "required": true, "min": 1 },
         { "name": "nguoi_xem", "title": "Người thẩm tra", "type": "person", "many": true },
-        {
-          "name": "ly_do",
-          "title": "Lý do từ chối",
-          "show_when": [{ "field": "state", "value": "tu_choi" }]
-        },
+        { "name": "ly_do", "title": "Lý do từ chối", "show_when": [{ "field": "state", "value": "tu_choi" }] },
         { "name": "so_phieu", "title": "Số phiếu", "type": "code", "pattern": "PC-{number:3}", "at": "da_duyet" },
         {
           "name": "ket_luan",
@@ -90,6 +86,15 @@
             "votes": 3
           },
           {
+            "name": "bac",
+            "title": "Không ký",
+            "from": ["cho_giam_doc"],
+            "to": "tu_choi",
+            "by": [{ "roles": ["duyet-chi.giam-doc"] }],
+            "fields": ["ly_do"],
+            "style": "danger"
+          },
+          {
             "name": "dong_y",
             "title": "Đồng ý",
             "from": ["cho_tham_tra"],
@@ -143,7 +148,13 @@
         { "as": "anh", "act": "duyet", "row": "a", "refused": "PT403" },
         { "as": "nam", "act": "duyet", "row": "a", "refused": "PT404" },
         { "as": "bao", "act": "trinh", "row": "a", "refused": "PT422" },
-        { "as": "bao", "act": "duyet", "row": "a", "state": "da_duyet", "values": { "so_phieu": "PC-001", "ket_luan": "Được chi" } },
+        {
+          "as": "bao",
+          "act": "duyet",
+          "row": "a",
+          "state": "da_duyet",
+          "values": { "so_phieu": "PC-001", "ket_luan": "Được chi" }
+        },
         { "as": "bao", "act": "duyet", "row": "a", "refused": "PT409" },
         { "as": "bao", "sees": ["a"] },
         { "as": "anh", "steps": "a", "titles": ["Gửi duyệt", "Duyệt"] }
@@ -170,7 +181,14 @@
         { "as": "ha", "act": "gui", "row": "a", "state": "cho_phong" },
         { "as": "nam", "act": "tu_choi", "row": "a", "refused": "23502" },
         { "as": "nam", "act": "tu_choi", "row": "a", "data": { "noi_dung": "Khác" }, "refused": "PT422" },
-        { "as": "nam", "act": "tu_choi", "row": "a", "data": { "ly_do": "Hết kinh phí" }, "state": "tu_choi", "values": { "ly_do": "Hết kinh phí", "so_phieu": null } }
+        {
+          "as": "nam",
+          "act": "tu_choi",
+          "row": "a",
+          "data": { "ly_do": "Hết kinh phí" },
+          "state": "tu_choi",
+          "values": { "ly_do": "Hết kinh phí", "so_phieu": null }
+        }
       ]
     },
     {
@@ -182,8 +200,17 @@
         { "as": "bao", "act": "trinh", "row": "a", "state": "cho_giam_doc" },
         { "as": "linh", "act": "ky", "row": "a", "state": "cho_giam_doc" },
         { "as": "linh", "act": "ky", "row": "a", "refused": "PT403" },
+        {
+          "as": "linh",
+          "turns": "a",
+          "actions": ["bac"],
+          "waiting": ["Đỗ Thanh Tâm", "Hồ Đăng Khoa"],
+          "votes": [1, 3]
+        },
+        { "as": "linh", "waits": [] },
+        { "as": "khoa", "waits": ["a"] },
         { "as": "khoa", "act": "ky", "row": "a", "state": "cho_giam_doc" },
-        { "as": "tam", "turns": "a", "actions": ["ky"], "waiting": ["Đỗ Thanh Tâm"], "votes": [2, 3] },
+        { "as": "tam", "turns": "a", "actions": ["ky", "bac"], "waiting": ["Đỗ Thanh Tâm"], "votes": [2, 3] },
         { "as": "tam", "act": "ky", "row": "a", "state": "da_duyet" }
       ]
     },
@@ -192,7 +219,11 @@
       "steps": [
         { "as": "anh", "add": { "noi_dung": "Sửa mái", "so_tien": 3000000 }, "row": "b" },
         { "as": "anh", "act": "gui_tham_tra", "row": "b", "refused": "PT422" },
-        { "as": "anh", "add": { "noi_dung": "Sửa mái nhà xe", "so_tien": 3000000, "nguoi_xem": ["dat", "ha"] }, "row": "a" },
+        {
+          "as": "anh",
+          "add": { "noi_dung": "Sửa mái nhà xe", "so_tien": 3000000, "nguoi_xem": ["dat", "ha"] },
+          "row": "a"
+        },
         { "as": "anh", "act": "gui_tham_tra", "row": "a", "state": "cho_tham_tra" },
         { "as": "bao", "act": "dong_y", "row": "a", "refused": "PT404" },
         { "as": "ha", "act": "dong_y", "row": "a", "state": "cho_tham_tra" },
@@ -225,7 +256,12 @@
         { "as": "bao", "act": "duyet", "row": "a", "refused": "PT403" },
         { "as": "nam", "turns": "a", "actions": ["duyet", "tra_lai", "tu_choi"], "waiting": ["Vũ Hoài Nam"] },
         { "as": "nam", "act": "duyet", "row": "a", "state": "da_duyet" },
-        { "as": "anh", "steps": "a", "titles": ["Gửi duyệt", "Chuyển cho Vũ Hoài Nam xử lý", "Duyệt"], "behalf": [null, null, "Đỗ Gia Bảo"] }
+        {
+          "as": "anh",
+          "steps": "a",
+          "titles": ["Gửi duyệt", "Chuyển cho Vũ Hoài Nam xử lý", "Duyệt"],
+          "behalf": [null, null, "Đỗ Gia Bảo"]
+        }
       ]
     }
   ]

@@ -152,6 +152,16 @@ class FlowPrograms:
         user = quoted(f"{self.programs.schema}_user")
         return f"GRANT EXECUTE ON FUNCTION {self.called(kind)}({takes}) TO {user}"
 
+    # Người đã bỏ phiếu còn đổi ý được nhưng không bị tính là đang chờ nữa
+    def aside(self, action: Action) -> str:
+        polled = any(
+            other.votes is not None and set(other.start) & set(action.start)
+            for other in self.pressed
+        )
+        if action.side or not polled:
+            return str(action.side).lower()
+        return f"core.voted({self.key}, row.id, row.{STATE_AT}, NULL, hat.id)"
+
     def possible(self, source: str, columns: str, extra: str = "") -> str:
         parts = []
         for place, action in enumerate(self.pressed):
@@ -167,7 +177,7 @@ class FlowPrograms:
             shown = columns.format(
                 name=quote(action.name),
                 fits=self.met(action.when, "row"),
-                side=str(action.side).lower(),
+                side=self.aside(action),
                 place=place,
             )
             where = "\n        AND ".join(filter(None, limits))
@@ -397,6 +407,8 @@ END"""
             "FROM core.names_of(ARRAY[nullif(moves.person, core.uid())]) AS names)) "
             "ORDER BY moves.place, moves.person = core.uid() DESC, moves.person), '[]') "
             f"FROM {self.called('moves')}(row.id) AS moves WHERE moves.fits),\n"
+            "        'mine', EXISTS (SELECT FROM "
+            f"{self.called('moves')}(row.id) AS moves WHERE moves.fits AND NOT moves.side),\n"
             "        'waiting', to_jsonb(ARRAY(SELECT names.full_name "
             f"FROM core.names_of({self.waited('row.id')}) AS names)),\n"
             f"        'votes', {votes},\n        'may_pass', {handed}\n    )\n"

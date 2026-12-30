@@ -7,6 +7,7 @@ const LOST = "Không tìm thấy dữ liệu này. Dữ liệu đã bị xóa ho
 const STALE = "Dữ liệu này vừa được sửa hoặc xóa ở nơi khác. Hãy mở lại trang rồi làm lại.";
 const REMAINDER = "~";
 const EVERYONE = "all";
+const ORDER = new Intl.Collator("vi");
 
 export const logOf = (tables) => (tables[REMAINDER] ??= { steps: [], handed: [], delegations: [], notices: [], comments: [] });
 
@@ -27,9 +28,11 @@ export function turns({ model, tables, refuse, crowd, readerOf, change }) {
   const me = model.person;
   const log = () => logOf(tables);
   const nameOf = (id) => crowd.find((person) => person.id === id)?.full_name ?? (id === me.id ? me.name : null);
+  const namesOf = (ids) => ids.map(nameOf).sort(ORDER.compare);
   const here = (entity, row) => (item) => item.table === entity.name && item.row === row.id && item.since === row.state_at;
   const handedTo = (entity, row, id) => log().handed.findLast((item) => here(entity, row)(item) && item.giver === id && !item.ended)?.receiver ?? null;
   const voters = (entity, row, action) => log().steps.filter((step) => here(entity, row)(step) && step.action === action.name).map((step) => step.on_behalf ?? step.actor);
+  const polled = (entity, row, id) => entity.flow.actions.some((action) => action.votes && voters(entity, row, action).includes(id));
   const withRoles = (person) => ({ id: person.id, unit: person.unit, roles: new Set(person.roles ?? []) });
   const active = (item) => !item.ended && item.from_day <= today() && item.to_day >= today();
 
@@ -45,13 +48,13 @@ export function turns({ model, tables, refuse, crowd, readerOf, change }) {
     return actions.flatMap((action) =>
       people
         .filter((hat) => mayDo(entity, action, row, hat, pressing ? me.id : null) && !(action.votes && voters(entity, row, action).includes(hat.id)))
-        .map((hat) => ({ action, person: hat.id, fits: allHold(action.when, readerOf(entity, row)) })),
+        .map((hat) => ({ action, person: hat.id, fits: allHold(action.when, readerOf(entity, row)), side: action.side || polled(entity, row, hat.id) })),
     );
   }
 
   const moves = (entity, row) => possible(entity, row, hats(entity, row), true).sort((first, second) => (second.person === me.id) - (first.person === me.id));
   const doers = (entity, row) => possible(entity, row, crowd.map(withRoles), false).map((item) => ({ ...item, acting: handedTo(entity, row, item.person) ?? item.person }));
-  const waiting = (entity, row) => [...new Set(doers(entity, row).filter(({ action, fits }) => fits && !action.side).map(({ acting }) => acting))];
+  const waiting = (entity, row) => [...new Set(doers(entity, row).filter(({ fits, side }) => fits && !side).map(({ acting }) => acting))];
 
   function tell(people, title, body, entity, row) {
     for (const to of people.filter((id) => id !== me.id)) {
@@ -137,7 +140,7 @@ export function turns({ model, tables, refuse, crowd, readerOf, change }) {
 
   function pass(entity, id, receiver, note = null) {
     const row = tables[entity.name].find((item) => item.id === id);
-    const mine = moves(entity, row).find(({ action, fits }) => fits && !action.side);
+    const mine = moves(entity, row).find(({ fits, side }) => fits && !side);
     if (!entity.flow.state(row[STATE]).handover || !mine) {
       refuse(403, "PT403", "Dữ liệu này không chờ bạn xử lý nên bạn không chuyển được cho người khác.");
     }
@@ -158,22 +161,23 @@ export function turns({ model, tables, refuse, crowd, readerOf, change }) {
     const votes = entity.flow.actions.filter((action) => action.votes && action.by.length > 0 && action.from.includes(row[STATE]));
     return {
       actions: mine.sort((first, second) => order(first) - order(second)).map(({ action, person }) => (person === me.id ? { name: action.name, person: null, person_name: null } : { name: action.name, person, person_name: nameOf(person) })),
-      waiting: waiting(entity, row).map(nameOf),
+      mine: mine.some(({ side }) => !side),
+      waiting: namesOf(waiting(entity, row)),
       votes: votes.map((action) => {
         const done = voters(entity, row, action);
         const able = done.length + doers(entity, row).filter((item) => item.action === action).length;
-        return { action: action.name, needed: action.votes === EVERYONE ? able : action.votes, able, done: done.map(nameOf) };
+        return { action: action.name, needed: action.votes === EVERYONE ? able : action.votes, able, done: namesOf(done) };
       }),
-      may_pass: Boolean(entity.flow.state(row[STATE]).handover) && mine.some(({ action }) => !action.side),
+      may_pass: Boolean(entity.flow.state(row[STATE]).handover) && mine.some(({ side }) => !side),
     };
   }
 
   const seen = (entity, row) => hats(entity, row).some((hat) => entity.flow.actions.some((action) => mayDo(entity, action, row, hat, me.id))) || log().steps.some((step) => step.table === entity.name && step.row === row.id && step.actor === me.id);
-  const waits = (entity, row) => moves(entity, row).some(({ action, fits }) => fits && !action.side);
+  const waits = (entity, row) => moves(entity, row).some(({ fits, side }) => fits && !side);
   const stepsOf = (entity, id) =>
     log()
       .steps.filter((step) => step.table === entity.name && step.row === id)
       .map((step) => ({ ...step, actor: step.actor && nameOf(step.actor), on_behalf: step.on_behalf && nameOf(step.on_behalf) }));
 
-  return { act, go, pass, entered, turnsOf, seen, waits, stepsOf, waitingFor: (entity, row) => waiting(entity, row).map(nameOf).join(", ") };
+  return { act, go, pass, entered, turnsOf, seen, waits, stepsOf, waitingFor: (entity, row) => namesOf(waiting(entity, row)).join(", ") };
 }
