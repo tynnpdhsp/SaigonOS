@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Console quản trị
 
-Console là trang web để quản trị viên cài đặt ứng dụng, gán role cho người dùng và xem trạng thái hệ thống mà không cần dùng dòng lệnh. Console nằm ở địa chỉ `/console/`, ví dụ http://localhost:9080/console/.
+Console là trang web để quản trị viên [tạo ứng dụng](app-builder.md), cài đặt ứng dụng, chọn vai trò cho người dùng và xem trạng thái hệ thống mà không cần dùng dòng lệnh. Console nằm ở địa chỉ `/console/`, ví dụ http://localhost:9080/console/.
 
 ## Đăng nhập
 
@@ -9,11 +9,13 @@ Chỉ tài khoản có realm role `admin` đăng nhập được vào console. C
 
 Console tuân theo [luật truy cập của trang quản trị](access-rules.md#trang-quản-trị). Do đó, khi `SAIGONOS_ADMIN_NETWORKS` có giá trị, chỉ các dải mạng đã khai báo mở được console.
 
-## Cài đặt và cập nhật ứng dụng
+## Cài đặt và cập nhật ứng dụng từ gói
+
+Trang này nói về ứng dụng do lập trình viên viết và đóng gói. Ứng dụng không cần viết mã thì được tạo ngay trên console, như ở trang [Tạo ứng dụng trên console](app-builder.md).
 
 Ứng dụng được tải lên dưới dạng gói `.zip` hoặc `.tar.gz` của thư mục ứng dụng, tối đa 100 MB. File `saigonos-app.json` nằm ở thư mục gốc của gói hoặc trong một thư mục con duy nhất. Khi ứng dụng có bước build giao diện, build giao diện trước khi đóng gói. Các bước cài đặt gồm:
 
-1. Ở trang Ứng dụng, bấm Cài đặt ứng dụng rồi chọn gói. Lõi quét mã độc gói này trước khi đọc nội dung.
+1. Ở trang Ứng dụng, bấm Cài đặt từ gói rồi chọn gói. Lõi quét mã độc gói này trước khi đọc nội dung.
 2. Xem kế hoạch. Kế hoạch ghi phiên bản đang dùng và phiên bản mới, thay đổi của [mô hình dữ liệu](../apps/entities.md#thay-đổi-mô-hình), các file SQL sẽ chạy, role, quy trình và các lỗi của gói. Gói có lỗi thì không cài đặt được.
 3. Bấm Cài đặt ứng dụng hoặc Cập nhật ứng dụng. Trang hiện từng bước đã làm. Khi cài đặt lỗi, hệ thống giữ bản đang dùng trước đó.
 
@@ -31,7 +33,12 @@ Console không xóa hẳn dữ liệu của ứng dụng. Việc này chỉ làm
 
 ## Gán role cho người dùng
 
-Trang Người dùng tìm người dùng theo tên, email hoặc tên đăng nhập. Bấm Gán role để mở trang của một người, chọn các role của từng ứng dụng rồi bấm Lưu thay đổi. Thay đổi có hiệu lực sau tối đa 1 phút, khi access token của người dùng được cấp lại.
+Trên console, role của ứng dụng được gọi là vai trò. Có hai cách gán:
+
+- Theo ứng dụng: ở trang của ứng dụng, phần Vai trò và người dùng liệt kê người đang có từng vai trò. Nút Thêm người tìm và thêm người khác. Nút có dấu x cạnh tên gỡ người đó khỏi vai trò.
+- Theo người dùng: trang Người dùng tìm người dùng theo tên, email hoặc tên đăng nhập. Bấm Chọn vai trò để mở trang của một người, chọn các vai trò ở từng ứng dụng rồi bấm Lưu thay đổi.
+
+Thay đổi có hiệu lực sau tối đa 1 phút, khi access token của người dùng được cấp lại.
 
 Console chỉ gán các role của ứng dụng. Việc tạo tài khoản, đặt lại mật khẩu và gán role `admin` được thực hiện trong Admin Console của Keycloak. Nút Tạo tài khoản ở Keycloak mở trang này.
 
