@@ -7,6 +7,25 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.12.0] - 2026-12-30
+
+### Thêm
+
+- Kiểu trường `person` để chọn một người dùng của ứng dụng và `file` để đính kèm một hoặc nhiều file, ảnh có hình thu nhỏ. Ai xem được dòng thì tải được file của dòng.
+- Quyền theo đơn vị và theo người: `unit` áp dụng cho dòng của người cùng đơn vị, `person` áp dụng cho dòng ghi chính người đó ở một trường. Tùy chọn `editors` giới hạn role được sửa từng trường.
+- Trường `rollup` có `match` để tính theo người, theo năm hoặc theo giá trị giống nhau, khi hai bảng không liên kết với nhau. Người tạo dòng dùng được trong công thức, điều kiện và quy tắc.
+- Nhập dữ liệu từ file `.xlsx` hoặc `.csv` và xuất danh sách ra Excel ở mọi ứng dụng sinh từ `entities`. File được đọc và ghi trên trình duyệt.
+- Trình tạo ứng dụng tạo được bảng mới từ file Excel, đoán kiểu của từng cột và thêm các dòng khi phát hành. Bản khai báo có mục `data` cho các dòng có sẵn.
+- Trang chi tiết có lịch sử thay đổi của từng dòng.
+- Trang Người dùng của console tạo tài khoản, đặt đơn vị, đặt lại mật khẩu và khóa tài khoản.
+- Mẫu ứng dụng Nghỉ phép có người duyệt và số ngày phép còn lại của từng người.
+- Tùy chọn `plain` để hiện số liền, dùng cho năm hoặc mã số.
+
+### Thay đổi
+
+- Service `installer` đồng bộ người dùng, đơn vị và role từ Keycloak vào cơ sở dữ liệu mỗi phút.
+- Việc quét mã độc không giữ khóa của dòng file trong lúc quét.
+
 ## [1.11.0] - 2026-12-30
 
 ### Thêm
@@ -577,7 +596,9 @@ Phiên bản này không có file release riêng. Các thay đổi dưới đây
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.10.0...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.12.0
+[1.11.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.11.0
 [1.10.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.10.0
 [1.9.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.9.0
 [1.8.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.8.0
