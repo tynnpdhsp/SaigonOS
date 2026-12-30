@@ -130,10 +130,15 @@ def test_waf_leaves_file_content_login_workflow_and_realtime_alone(uri):
         ("/core/files", False),
         ("/apps/thu/core/ext/ai", False),
         ("/api/core/ext/ai", False),
+        ("/console/api/drafts", True),
+        ("/console/api/drafts/12", True),
+        ("/console/api/draftsman", False),
+        ("/console/api/jobs", False),
+        ("/apps/thu/console/api/drafts", False),
     ],
 )
-def test_waf_skips_body_only_of_calls_to_external_services(uri, skipped):
-    pattern = re.search(r'local FORWARDED = "([^"]+)"', PLUGIN)[1]
+def test_waf_skips_body_only_of_external_calls_and_drafts_of_console(uri, skipped):
+    pattern = re.search(r'local UNREAD = "([^"]+)"', PLUGIN)[1]
 
     assert bool(re.search(pattern, uri)) == skipped
 
@@ -169,7 +174,7 @@ def test_waf_plugin_clears_headers_of_caller_before_marking_call():
     assert 'local BODY_CHECK = "X-SaigonOS-Waf-Body"' in PLUGIN
     assert 'local COLUMN_CHECK = "X-SaigonOS-Waf-Columns"' in PLUGIN
     assert skip.index(clear) < skip.index(check) < skip.index(mark)
-    assert PLUGIN.index("    skip(ctx, BODY_CHECK, FORWARDED)\n") < hand_over
+    assert PLUGIN.index("    skip(ctx, BODY_CHECK, UNREAD)\n") < hand_over
     assert PLUGIN.index("    skip(ctx, COLUMN_CHECK, DATA_API)\n") < hand_over
 
 
