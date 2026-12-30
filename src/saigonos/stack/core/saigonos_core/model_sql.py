@@ -12,8 +12,10 @@ from saigonos_core.entities import (
     POSITION,
     SEARCH_FIELD,
     SYSTEM_FIELDS,
+    UNIT,
     Choice,
     Entity,
+    EntityAccess,
     EntityField,
     EntityRule,
 )
@@ -22,7 +24,9 @@ from saigonos_core.model_columns import (
     CLOCK,
     column_of,
     column_type,
+    columns_of,
     literal,
+    name_column,
     quoted,
     rule_of,
     rules_of,
@@ -121,6 +125,16 @@ def mark(*parts: str) -> str:
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
 
 
+def scope(rule: EntityAccess, row: str) -> str | None:
+    if rule.own:
+        return f"{row}owner = (SELECT core.uid())"
+    if rule.unit:
+        return f"{row}{UNIT} = (SELECT core.unit())"
+    if rule.person is not None:
+        return f"{row}{quoted(rule.person)} = (SELECT core.uid())"
+    return None
+
+
 def condition(entity: Entity, right: str, row: str = "") -> str | None:
     found = []
     for rule in entity.access:
@@ -129,7 +143,8 @@ def condition(entity: Entity, right: str, row: str = "") -> str | None:
         roles = " OR ".join(f"(SELECT core.has_role({quote(role)}))" for role in rule.roles)
         if len(rule.roles) > 1:
             roles = f"({roles})"
-        found.append(f"({roles} AND {row}owner = (SELECT core.uid()))" if rule.own else roles)
+        limit = scope(rule, row)
+        found.append(f"({roles} AND {limit})" if limit else roles)
     return " OR ".join(found) or None
 
 
@@ -162,10 +177,12 @@ class Builder:
         parts = ["id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY"]
         if entity.part_of is not None:
             parts += [f"{PARENT} bigint NOT NULL", f"{POSITION} integer NOT NULL DEFAULT 0"]
-        parts += [column_of(self.model, entity, field) for field in entity.fields]
+        for field in entity.fields:
+            parts += columns_of(self.model, entity, field)
         parts += [
             "owner text DEFAULT core.uid()",
             "owner_name text DEFAULT core.full_name()",
+            f"{UNIT} text DEFAULT core.unit()",
             "created_at timestamptz NOT NULL DEFAULT now()",
             "updated_at timestamptz NOT NULL DEFAULT now()",
             search_column(entity),
@@ -232,14 +249,25 @@ class Builder:
     ) -> dict[str, str]:
         wanted = self.programs.of(entity)
         wanted["rights"] = Program(tuple(self.rights(entity, hidden)), late=True)
-        marks = {name: mark(*program.create) for name, program in wanted.items()}
+        marks = {name: mark(*program.create) for name, program in wanted.items()} | {UNIT: "1"}
+        if entity.name in self.known and UNIT not in old:
+            self.keep_units(entity)
         for name in old:
-            if name != "rights" and marks.get(name) != old[name]:
+            if name not in ("rights", UNIT) and marks.get(name) != old[name]:
                 self.dropped += removal(entity.name, name)
         for name, program in wanted.items():
             if old.get(name) != marks[name]:
                 (self.late if program.late else self.made).extend(program.create)
         return marks
+
+    def keep_units(self, entity: Entity) -> None:
+        table = f"ALTER TABLE {quoted(entity.name)}"
+        self.columns += [
+            f"{table} ADD COLUMN IF NOT EXISTS {UNIT} text DEFAULT core.unit()",
+            f"{table} DISABLE TRIGGER USER",
+            f"UPDATE {quoted(entity.name)} SET {UNIT} = core.unit_of(owner) WHERE {UNIT} IS NULL",
+            f"{table} ENABLE TRIGGER USER",
+        ]
 
     def allowed(self, entity: Entity) -> dict[str, str | None]:
         if entity.part_of is None:
@@ -262,7 +290,9 @@ class Builder:
         inserted = ", ".join([*own, given])
         updated = ", ".join([*own[1:], given])
         columns = [name for name in SYSTEM_FIELDS if name not in (PARENT, POSITION)] + own
-        columns += [quoted(field.name) for field in entity.fields]
+        for field in entity.fields:
+            columns += [quoted(field.name)]
+            columns += [name_column(field)] if field.type == "person" else []
         granted = {
             "read": f"SELECT ({', '.join(columns)})" if hidden else "SELECT",
             "create": f"INSERT ({inserted})",
@@ -300,9 +330,10 @@ class Builder:
         names = {"field": field.title, "table": entity.title, "count": "{count}"}
         table = quoted(entity.name)
         self.added.add((entity.name, field.name))
-        self.columns.append(
-            f"ALTER TABLE {table} ADD COLUMN {column_of(self.model, entity, field)}"
-        )
+        self.columns += [
+            f"ALTER TABLE {table} ADD COLUMN {column}"
+            for column in columns_of(self.model, entity, field)
+        ]
         self.columns += [
             f"ALTER TABLE {table} ADD CONSTRAINT {rule_of(entity, field, kind)} CHECK ({rule})"
             for kind, rule in rules_of(field).items()
@@ -397,8 +428,8 @@ class Builder:
             where = f"EXISTS (SELECT FROM {table} AS other WHERE {twin})"
             self.count(entity, where, REPEATED.format(**names), "problem")
         self.columns += statements
-        hiding = (old.show_when, old.required) != (new.show_when, new.required)
-        return bool(statements) or hiding
+        logic = {"show_when", "required", "editors", "role"}
+        return bool(statements) or old.model_dump(include=logic) != new.model_dump(include=logic)
 
     def compute(self, old: Stored, entity: Entity) -> dict[str, str]:
         marks = {}
@@ -495,7 +526,7 @@ class Builder:
         if old.hidden:
             return old
         for name in old.programs:
-            if name != "rights":
+            if name not in ("rights", UNIT):
                 self.dropped += removal(old.entity.name, name)
         self.late += revoked(old.entity.name, self.user)
         self.lines.append(TABLE_HIDDEN.format(table=called(old.entity)))

@@ -1,0 +1,100 @@
+{
+  "name": "don-nghi",
+  "title": "Đơn nghỉ phép",
+  "version": "0.1.0",
+  "roles": [
+    { "name": "don-nghi.nhan-vien", "description": "Nhân viên" },
+    { "name": "don-nghi.truong-phong", "description": "Trưởng phòng" },
+    { "name": "don-nghi.nhan-su", "description": "Phòng Nhân sự" }
+  ],
+  "entities": [
+    {
+      "name": "don",
+      "title": "Đơn nghỉ",
+      "label": "ly_do",
+      "fields": [
+        { "name": "ly_do", "title": "Lý do", "required": true },
+        { "name": "tu_ngay", "title": "Từ ngày", "type": "date", "required": true },
+        { "name": "den_ngay", "title": "Đến ngày", "type": "date", "required": true },
+        { "name": "so_ngay", "title": "Số ngày", "type": "formula", "decimals": 1, "formula": "den_ngay - tu_ngay + 1" },
+        { "name": "nam", "title": "Năm", "type": "formula", "decimals": 0, "formula": "YEAR(tu_ngay)" },
+        { "name": "ban_giao", "title": "Người nhận bàn giao", "type": "person" },
+        { "name": "nguoi_duyet", "title": "Người duyệt", "type": "person", "role": "don-nghi.truong-phong", "required": true },
+        { "name": "tom_tat", "title": "Tóm tắt", "type": "formula", "formula": "owner & \" nghỉ từ \" & tu_ngay & \", \" & nguoi_duyet & \" duyệt\"" },
+        { "name": "giay_to", "title": "Giấy tờ", "type": "file", "many": true },
+        { "name": "anh", "title": "Ảnh", "type": "file" },
+        {
+          "name": "da_duyet",
+          "title": "Đã duyệt",
+          "type": "boolean",
+          "required": true,
+          "default": false,
+          "editors": ["don-nghi.truong-phong"]
+        }
+      ],
+      "rules": [
+        {
+          "name": "trung_ngay",
+          "kind": "no_overlap",
+          "message": "Bạn đã có đơn nghỉ trong khoảng ngày này.",
+          "fields": ["owner"],
+          "start": "tu_ngay",
+          "end": "den_ngay"
+        },
+        {
+          "name": "khong_tu_duyet",
+          "kind": "check",
+          "message": "Người duyệt phải khác người làm đơn.",
+          "check": [{ "field": "nguoi_duyet", "op": "!=", "other": "owner" }]
+        }
+      ],
+      "access": [
+        { "roles": ["don-nghi.nhan-vien"], "allow": ["create", "update", "delete"], "own": true },
+        { "roles": ["don-nghi.nhan-vien"], "allow": ["read"], "person": "ban_giao" },
+        { "roles": ["don-nghi.truong-phong"], "allow": ["update"], "unit": true },
+        { "roles": ["don-nghi.nhan-su"], "allow": ["read"] }
+      ]
+    },
+    {
+      "name": "phep_nam",
+      "title": "Ngày phép năm",
+      "fields": [
+        { "name": "nguoi", "title": "Người", "type": "person", "required": true },
+        { "name": "nam", "title": "Năm", "type": "integer", "required": true },
+        { "name": "duoc_nghi", "title": "Được nghỉ", "type": "number", "unit": "ngày", "required": true, "default": 12 },
+        {
+          "name": "da_nghi",
+          "title": "Đã nghỉ",
+          "type": "rollup",
+          "unit": "ngày",
+          "rollup": {
+            "table": "don",
+            "match": [{ "field": "nguoi", "to": "owner" }, { "field": "nam", "to": "nam" }],
+            "take": "sum",
+            "field": "so_ngay",
+            "where": [{ "field": "da_duyet", "value": true }]
+          }
+        },
+        { "name": "con_lai", "title": "Còn lại", "type": "formula", "unit": "ngày", "formula": "duoc_nghi - da_nghi" }
+      ],
+      "rules": [
+        {
+          "name": "mot_dong",
+          "kind": "unique",
+          "message": "Người này đã có số ngày phép của năm đó.",
+          "fields": ["nguoi", "nam"]
+        },
+        {
+          "name": "con_phep",
+          "kind": "check",
+          "message": "Đơn này vượt quá số ngày phép còn lại trong năm.",
+          "check": [{ "field": "con_lai", "op": ">=", "value": 0 }]
+        }
+      ],
+      "access": [
+        { "roles": ["don-nghi.nhan-su"], "allow": ["read", "create", "update", "delete"] },
+        { "roles": ["don-nghi.nhan-vien", "don-nghi.truong-phong"], "allow": ["read"], "person": "nguoi" }
+      ]
+    }
+  ]
+}

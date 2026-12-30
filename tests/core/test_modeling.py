@@ -36,6 +36,7 @@ LINE = table(
     field("tien", "formula", formula="so_luong * hang.gia"),
     part_of="phieu",
 )
+LINE_ALONE = table("dong", field("so", "integer"), field("tien", "number"), part_of="phieu")
 GOODS = table(
     "hang", field("ten"), field("gia", "number"), field("loai", "choice", choices=CHOICES)
 )
@@ -169,8 +170,8 @@ FLAWS = {
             GOODS,
         ],
         "1/fields/5/rollup",
-        "Điều kiện này không dùng được ngày hiện tại, vì kết quả chỉ được tính lại khi dòng thay "
-        "đổi.",
+        "Điều kiện này không dùng được ngày hiện tại và người đang thao tác, vì kết quả chỉ được "
+        "tính lại khi dòng thay đổi.",
     ),
     "hien-theo-truong-sau": (
         [
@@ -182,6 +183,55 @@ FLAWS = {
         ],
         "0/fields/0/show_when/0",
         "Điều kiện hiện trường chỉ xét được các trường đứng trước nó trên form.",
+    ),
+    "ghep-khac-loai": (
+        [
+            changed(
+                GOODS,
+                field("nguoi", "person"),
+                field(
+                    "tong",
+                    "rollup",
+                    rollup={
+                        **{"table": "phieu", "take": "count"},
+                        "match": [{"field": "nguoi", "to": "ngay"}],
+                    },
+                ),
+            ),
+            ORDER,
+            LINE,
+        ],
+        "0/fields/4/rollup",
+        "Trường Nguoi và trường Ngay không cùng loại nên không ghép được.",
+    ),
+    "ghep-truong-la": (
+        [
+            changed(
+                GOODS,
+                field(
+                    "tong",
+                    "rollup",
+                    rollup={
+                        **{"table": "phieu", "take": "count"},
+                        "match": [{"field": "gia", "to": "owner"}],
+                    },
+                ),
+            ),
+            ORDER,
+            LINE,
+        ],
+        "0/fields/3/rollup",
+        "Không ghép được trường gia với trường owner.",
+    ),
+    "ten-trung-ho-ten": (
+        [table("hang", field("nguoi", "person"), field("nguoi_name"))],
+        "0/fields/1/name",
+        "Lõi dùng tên nguoi_name để lưu họ tên của trường person. Hãy đặt tên khác.",
+    ),
+    "quyen-theo-truong-khong-phai-nguoi": (
+        [GOODS | {"access": [{"roles": ["kho.khach"], "allow": ["read"], "person": "ten"}]}],
+        "0/access/0/person",
+        "Bảng không có trường ten kiểu person.",
     ),
     "hai-quy-tac-trung-ten": (
         [
@@ -306,6 +356,21 @@ def test_rule_waits_for_lines_only_when_it_depends_on_them():
     assert [found.settled(entity, rule) for rule in entity.rules] == [False, True]
 
 
+def test_person_who_made_the_row_is_known_everywhere():
+    match = [{"field": "nguoi", "to": "owner"}]
+    fields = (
+        field("nguoi", "person"),
+        field("khac_nguoi", "formula", formula='IF(nguoi = owner, "Tự làm", "Làm thay")'),
+        field("ghi_chu", "formula", formula='owner & " và " & nguoi'),
+        field("so_dong", "rollup", rollup={"table": "phieu", "take": "count", "match": match}),
+    )
+    rule = {"name": "a", "kind": "unique", "message": "A.", "fields": ["owner"]}
+    same = {"name": "b", "kind": "check", "message": "B."}
+    same |= {"check": [{"field": "nguoi", "op": "!=", "other": "owner"}]}
+
+    assert problems(table("hang", *fields, rules=[rule, same]), ORDER, LINE_ALONE) == []
+
+
 def test_kind_of_rollup_follows_its_source():
     latest = field(
         "ngay_cuoi",
@@ -336,7 +401,12 @@ def test_description_for_pages_spells_out_what_browser_needs():
         ["dong"],
         None,
     )
-    assert phieu["access"] == [{"roles": ["kho.quan-ly"], "allow": ["read", "update"], "own": True}]
+    assert phieu["access"] == [
+        {
+            **{"roles": ["kho.quan-ly"], "allow": ["read", "update"]},
+            **{"own": True, "unit": False, "person": None},
+        }
+    ]
     assert phieu["fields"][0]["max_length"] == TEXT_LENGTH
     assert phieu["rules"][0]["check"] == [{"field": "ten", "op": "filled"}]
     assert (dong["part_of"], dong["linked"]) == ("phieu", {"hang": ["gia"]})

@@ -24,6 +24,22 @@ def repeated(names: Iterable[str]) -> list[tuple[int, str]]:
     return found
 
 
+def roles_in(entity: Entity) -> list[tuple[tuple[str | int, ...], str]]:
+    found: list[tuple[tuple[str | int, ...], str]] = [
+        (("access", place, "roles", position), role)
+        for place, rule in enumerate(entity.access)
+        for position, role in enumerate(rule.roles)
+    ]
+    for place, field in enumerate(entity.fields):
+        if field.role is not None:
+            found.append((("fields", place, "role"), field.role))
+        found += [
+            (("fields", place, "editors", position), role)
+            for position, role in enumerate(field.editors)
+        ]
+    return found
+
+
 def entity_errors(entities: list[Entity], roles: set[str] | None) -> list[InitErrorDetails]:
     names = [entity.name for entity in entities]
     errors = [
@@ -85,12 +101,11 @@ def entity_errors(entities: list[Entity], roles: set[str] | None) -> list[InitEr
             problem(
                 "entity_role",
                 'Role "{role}" chưa được khai báo trong roles của ứng dụng.',
-                (index, "access", place, "roles", position),
+                (index, *path),
                 role,
                 role=role,
             )
-            for place, rule in enumerate(entity.access)
-            for position, role in enumerate(rule.roles)
+            for path, role in roles_in(entity)
             if roles is not None and role not in roles
         ]
     if errors:

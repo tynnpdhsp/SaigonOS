@@ -32,7 +32,7 @@ def entities(state):
 def altered(before, after):
     found = change([entity(*before)], [entity(*after)])
     assert found.problems == []
-    rights = ("DROP POLICY", "CREATE POLICY", "GRANT", "REVOKE", "SET ")
+    rights = ("DROP POLICY", "CREATE POLICY", "GRANT", "REVOKE", "SET ", "DROP FUN", "CREATE FUN")
     return [item for item in found.statements if not item.startswith(rights)], found
 
 
@@ -243,7 +243,7 @@ def test_dropped_field_is_hidden_and_comes_back_with_its_data():
     assert 'ALTER TABLE "phong" ALTER COLUMN "ghi_chu" DROP NOT NULL' in hidden.statements
     assert not any('DROP COLUMN "' in statement for statement in hidden.statements)
     assert (
-        "GRANT SELECT (id, owner, owner_name, created_at, updated_at, search_text, "
+        "GRANT SELECT (id, owner, owner_name, owner_unit, created_at, updated_at, search_text, "
         '"ten") ON "phong" TO "thiet_bi_user"'
     ) in hidden.statements
     assert [item.name for item in hidden.state[0].hidden_fields] == ["ghi_chu"]

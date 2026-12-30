@@ -3,9 +3,9 @@ from collections.abc import Callable, Iterable
 from typing import NamedTuple
 
 from saigonos_core.conditions import all_sql, names_in
-from saigonos_core.entities import PARENT, Entity, EntityField, EntityRule
-from saigonos_core.expressions import DATETIME, NUMBER, ZONE, formula_sql, quote
-from saigonos_core.model_columns import CLOCK, quoted
+from saigonos_core.entities import PARENT, Entity, EntityField, EntityRule, Rollup
+from saigonos_core.expressions import DATETIME, NAMED, NUMBER, ZONE, formula_sql, quote
+from saigonos_core.model_columns import CLOCK, literal, name_column, quoted
 from saigonos_core.modeling import Model, source_of
 
 RECALCULATING = "saigonos.recalculating"
@@ -32,8 +32,15 @@ TRIGGERS = {
     "compute": ("compute",),
     "settled": ("settled",),
     "rollup": tuple(MOMENTS),
+    "files": ("files",),
 }
-SAVE_TAKES = "(bigint, timestamptz, jsonb, jsonb)"
+TAKES_OF = {
+    "save": "(bigint, timestamptz, jsonb, jsonb)",
+    "seen": "(bigint)",
+    "history": "(bigint)",
+    "people": "(text, integer)",
+}
+NOT_EDITOR = "Vai trò của bạn không được nhập hoặc sửa trường {field}."
 AFTER_START = "{end} phải sau {start}."
 NOT_BEFORE_START = "{end} không được trước {start}."
 
@@ -56,8 +63,9 @@ def removal(entity: str, name: str) -> list[str]:
         return [f"DROP INDEX IF EXISTS {called}"]
     if kind == "no_overlap":
         return [f"ALTER TABLE {table} DROP CONSTRAINT IF EXISTS {called}"]
-    if kind == "save":
-        return [f"DROP FUNCTION IF EXISTS {quoted(f'save_{entity}')}{SAVE_TAKES}"]
+    if kind in TAKES_OF:
+        called = quoted("_".join(filter(None, (kind, entity, rule))))
+        return [f"DROP FUNCTION IF EXISTS {called}{TAKES_OF[kind]}"]
     statements = [f"DROP TRIGGER IF EXISTS {item} ON {table}" for item in TRIGGERS[kind]]
     if kind != "turn":
         statements.append(f"DROP FUNCTION IF EXISTS {quoted(f'{entity}_{kind}')}()")
@@ -124,8 +132,14 @@ class Programs:
             "compute": self.compute(entity),
             "settled": self.settled(entity),
             "rollup": self.rollup(entity),
+            "files": self.files(entity),
             "save": self.saving(entity),
+            "seen": self.seen(entity),
+            "history": self.history(entity),
         }
+        for field in entity.fields:
+            if field.type == "person":
+                found[f"people.{field.name}"] = self.people(entity, field)
         for rule in entity.rules:
             if rule.kind != "check":
                 found[f"{rule.kind}.{rule.name}"] = self.guard(entity, rule)
@@ -140,7 +154,9 @@ class Programs:
         declared, body = [], ""
         for link, inner_names in wanted.items():
             target = self.model.target(entity, link)
-            shown = ", ".join(f"target.{quoted(name)}" for name in inner_names)
+            people = [name for name in inner_names if self.names_person(target, name)]
+            columns = [*inner_names, *(f"{name}{NAMED}" for name in people)]
+            shown = ", ".join(f"target.{quoted(name)}" for name in columns)
             variable = quoted(f"link_{link}")
             declared.append(f"{variable} record")
             body += (
@@ -148,6 +164,10 @@ class Programs:
                 f"WHERE target.id = {row}.{quoted(link)};\n"
             )
         return declared, body
+
+    def names_person(self, entity: Entity, name: str) -> bool:
+        field = entity.known(name)
+        return field is not None and field.type == "person"
 
     def met(
         self, entity: Entity, rule: EntityRule, column: Column, part: str, unknown: bool = False
@@ -179,7 +199,7 @@ class Programs:
 
     def keys(self, entity: Entity, rule: EntityRule, column: Column) -> list[str]:
         if rule.kind == "no_overlap":
-            return [key_of(entity.field(name), column(name)) for name in rule.fields]
+            return [key_of(entity.known(name), column(name)) for name in rule.fields]
         texts = {field.name for field in entity.fields if field.type == "text"}
         return [f"md5({column(name)})" if name in texts else column(name) for name in rule.fields]
 
@@ -274,6 +294,58 @@ class Programs:
             "END LOOP;\n"
         )
 
+    def editing(self, entity: Entity, field: EntityField) -> str:
+        target = quoted(field.name)
+        allowed = " OR ".join(f"core.has_role({quote(role)})" for role in field.editors)
+        fresh = literal(field) or "NULL"
+        before = f"(CASE WHEN TG_OP = 'UPDATE' THEN OLD.{target} ELSE {fresh} END)"
+        return (
+            f"IF NEW.{target} IS DISTINCT FROM {before}\n"
+            f"    AND core.uid() IS NOT NULL AND NOT ({allowed}) THEN\n"
+            "    RAISE EXCEPTION USING ERRCODE = 'insufficient_privilege', "
+            f"MESSAGE = {quote(NOT_EDITOR.format(field=field.title))}, "
+            f"COLUMN = {quote(field.name)}, TABLE = {quote(entity.name)};\n"
+            "END IF;\n"
+        )
+
+    def choosing(self, entity: Entity, field: EntityField) -> str:
+        target, name = quoted(field.name), name_column(field)
+        role = "NULL" if field.role is None else quote(field.role)
+        rule = f"{entity.name}_{field.name}_ref"
+        text = f'insert or update on table "{entity.name}" violates foreign key constraint "{rule}"'
+        return (
+            f"IF {changed([field.name])} THEN\n"
+            f"    NEW.{name} := core.person_name(NEW.{target}, {role});\n"
+            f"    IF NEW.{target} IS NOT NULL AND NEW.{name} IS NULL THEN\n"
+            "        RAISE EXCEPTION USING ERRCODE = 'foreign_key_violation', "
+            f"MESSAGE = {quote(text)}, CONSTRAINT = {quote(rule)}, TABLE = {quote(entity.name)};\n"
+            "    END IF;\nEND IF;\n"
+        )
+
+    def attaching(self, field: EntityField) -> str:
+        target = quoted(field.name)
+        kept = f"CASE WHEN TG_OP = 'UPDATE' THEN OLD.{target} END"
+        return (
+            f"IF {changed([field.name])} THEN\n"
+            f"    NEW.{target} := core.attached(NEW.{target}, {kept});\nEND IF;\n"
+        )
+
+    def counting(self, entity: Entity, field: EntityField, rollup: Rollup) -> str:
+        source = self.table(self.model.entities[rollup.table])
+        found = f"SELECT {self.taken(entity, field)} FROM {source} AS source"
+        return (
+            f"IF {changed(pair.field for pair in rollup.match)} THEN\n"
+            f"    NEW.{quoted(field.name)} := ({found} WHERE {self.joined(entity, rollup, 'NEW')});"
+            "\nEND IF;\n"
+        )
+
+    def joined(self, entity: Entity, rollup: Rollup, goal: str) -> str:
+        if rollup.match:
+            pairs = [(quoted(pair.to), quoted(pair.field)) for pair in rollup.match]
+            return " AND ".join(f"source.{to} = {goal}.{field}" for to, field in pairs)
+        link = source_of(self.model, entity, rollup)[1]
+        return f"source.{quoted(link)} = {goal}.id"
+
     def formula(self, entity: Entity, field: EntityField) -> str:
         return formula_sql(self.model.formula(entity, field), reader("NEW"), field.scale)
 
@@ -294,9 +366,17 @@ class Programs:
         for field in entity.fields:
             if field.type == "code":
                 body += self.coding(entity, field)
-        hidden = "".join(self.hiding(entity, field) for field in entity.fields if field.show_when)
-        if hidden:
-            body += f"IF {MODE} = '' THEN\n{indented(hidden)}END IF;\n"
+        guarded = "".join(self.editing(entity, field) for field in entity.fields if field.editors)
+        guarded += "".join(self.hiding(entity, field) for field in entity.fields if field.show_when)
+        if guarded:
+            body += f"IF {MODE} = '' THEN\n{indented(guarded)}END IF;\n"
+        for field in entity.fields:
+            if field.type == "person":
+                body += self.choosing(entity, field)
+            elif field.type == "file":
+                body += self.attaching(field)
+            elif field.rollup is not None and field.rollup.match:
+                body += self.counting(entity, field, field.rollup)
         for field in self.model.order(entity):
             variables, text = self.computing(entity, field)
             declared += variables
@@ -350,44 +430,66 @@ class Programs:
             value = f"round({value}, {field.scale})"
         return f"coalesce({value}, 0)" if rollup.take == "sum" else value
 
-    def places(self, source: Entity) -> dict[tuple[str, str], list[EntityField]]:
-        found: dict[tuple[str, str], list[EntityField]] = {}
+    def places(self, source: Entity) -> dict[tuple[str, tuple[str, ...]], list[EntityField]]:
+        found: dict[tuple[str, tuple[str, ...]], list[EntityField]] = {}
         if source.part_of is not None:
-            found[source.part_of, PARENT] = []
+            found[source.part_of, (PARENT,)] = []
         for target in self.model.entities.values():
             for field in target.fields:
-                if field.rollup is not None and field.rollup.table == source.name:
-                    link = source_of(self.model, target, field.rollup)[1]
-                    found.setdefault((target.name, link), []).append(field)
+                rollup = field.rollup
+                if rollup is not None and rollup.table == source.name:
+                    pairs = tuple(name for pair in rollup.match for name in (pair.to, pair.field))
+                    link = (source_of(self.model, target, rollup)[1],)
+                    found.setdefault((target.name, pairs or link), []).append(field)
         return found
+
+    def touched(self, keys: tuple[str, ...]) -> tuple[str, str, str]:
+        if len(keys) == 1:
+            column = f"row.{quoted(keys[0])}"
+            return "wanted", f"ARRAY(SELECT {column} FROM {{0}} AS row)", "'{}'"
+        columns = ", ".join(f"row.{quoted(name)}" for name in keys[::2])
+        found = f"SELECT jsonb_agg(DISTINCT jsonb_build_array({columns})) FROM {{0}} AS row"
+        return "matched", f"coalesce(({found}), '[]')", "'[]'"
 
     def rollup(self, source: Entity) -> Program | None:
         places = self.places(source)
         if not places:
             return None
         body = ""
-        for (name, link), fields in places.items():
-            target, column = self.model.entities[name], quoted(link)
+        for (name, keys), fields in places.items():
+            target = self.model.entities[name]
             values = {quoted(field.name): self.taken(target, field) for field in fields}
             wanted = {item: f"fresh.{item}" for item in values}
-            if link == PARENT:
+            if keys == (PARENT,):
                 wanted["updated_at"] = "now()"
             new = f"ROW({', '.join(wanted.values())})"
             old = f"ROW({', '.join(f'target.{item}' for item in wanted)})"
             taken = "".join(f", {value} AS {item}" for item, value in values.items())
+            variable, read, nothing = self.touched(keys)
+            if len(keys) == 1:
+                goals = "(SELECT DISTINCT unnest(wanted) AS id) AS goal"
+                joined, limits = f"source.{quoted(keys[0])} = goal.id", ""
+            else:
+                goals = f"{self.table(target)} AS goal"
+                pairs = list(zip(keys[::2], keys[1::2], strict=True))
+                joined = " AND ".join(
+                    f"source.{quoted(to)} = goal.{quoted(own)}" for to, own in pairs
+                )
+                columns = ", ".join(f"goal.{quoted(own)}" for _, own in pairs)
+                limits = (
+                    f"    WHERE jsonb_build_array({columns}) IN "
+                    "(SELECT value FROM jsonb_array_elements(matched))\n"
+                )
             body += (
-                "wanted := '{}';\n"
-                "IF TG_OP <> 'INSERT' THEN\n"
-                f"    wanted := ARRAY(SELECT row.{column} FROM old_rows AS row);\n"
+                f"{variable} := {nothing};\n"
+                f"IF TG_OP <> 'INSERT' THEN\n    {variable} := {read.format('old_rows')};\n"
                 "END IF;\n"
-                "IF TG_OP <> 'DELETE' THEN\n"
-                f"    wanted := wanted || ARRAY(SELECT row.{column} FROM new_rows AS row);\n"
-                "END IF;\n"
+                f"IF TG_OP <> 'DELETE' THEN\n"
+                f"    {variable} := {variable} || {read.format('new_rows')};\nEND IF;\n"
                 f"UPDATE {self.table(target)} AS target SET ({', '.join(wanted)}) = {new}\n"
-                f"FROM (\n    SELECT given.id{taken}\n"
-                "    FROM (SELECT DISTINCT unnest(wanted) AS id) AS given\n"
-                f"    LEFT JOIN {self.table(source)} AS source ON source.{column} = given.id\n"
-                "    GROUP BY given.id\n) AS fresh\n"
+                f"FROM (\n    SELECT goal.id{taken}\n    FROM {goals}\n"
+                f"    LEFT JOIN {self.table(source)} AS source ON {joined}\n{limits}"
+                "    GROUP BY goal.id\n) AS fresh\n"
                 f"WHERE target.id = fresh.id AND {old} IS DISTINCT FROM {new};\n"
             )
         name = f"{source.name}_rollup"
@@ -396,7 +498,58 @@ class Programs:
             f"FOR EACH STATEMENT EXECUTE FUNCTION {quoted(name)}()"
             for called, moment in MOMENTS.items()
         ]
-        return Program((routine(name, f"{body}RETURN NULL;\n", ["wanted bigint[]"]), *made))
+        variables = ["wanted bigint[]", "matched jsonb"]
+        return Program((routine(name, f"{body}RETURN NULL;\n", variables), *made))
+
+    def files(self, entity: Entity) -> Program | None:
+        names = [field.name for field in entity.fields if field.type == "file"]
+        if not names:
+            return None
+        body = "".join(
+            f"PERFORM core.link_files({quote(entity.name)}, coalesce(NEW.id, OLD.id), "
+            f"{quote(name)}, NEW.{quoted(name)});\n"
+            for name in names
+        )
+        name = f"{entity.name}_files"
+        made = (
+            f"CREATE TRIGGER files AFTER INSERT OR UPDATE OR DELETE ON {quoted(entity.name)} "
+            f"FOR EACH ROW EXECUTE FUNCTION {quoted(name)}()"
+        )
+        return Program((routine(name, f"{body}RETURN NULL;\n", []), made))
+
+    def asked(self, kind: str, called: str, takes: str, returns: str, query: str) -> Program:
+        name = quoted(f"{kind}_{called}")
+        text = (
+            f"CREATE FUNCTION {name}({takes}) RETURNS {returns}\nLANGUAGE sql STABLE\n"
+            f"SET search_path = ''\nAS $program$\n    {query.format(name)};\n$program$"
+        )
+        if kind == "seen":
+            return Program((text,))
+        user = quoted(f"{self.schema}_user")
+        return Program((text, f"GRANT EXECUTE ON FUNCTION {name}{TAKES_OF[kind]} TO {user}"))
+
+    def seen(self, entity: Entity) -> Program:
+        row = f"SELECT FROM {self.table(entity)} AS target WHERE target.id = {{0}}.item"
+        query = f"SELECT EXISTS ({row})"
+        return self.asked("seen", entity.name, "item bigint", "boolean", query)
+
+    def history(self, entity: Entity) -> Program | None:
+        if entity.part_of is not None:
+            return None
+        names = ", ".join(
+            quote(f"{field.name}{NAMED}" if field.type == "person" else field.name)
+            for field in entity.fields
+        )
+        query = f"SELECT * FROM core.row_history({quote(entity.name)}, {{0}}.item, ARRAY[{names}])"
+        columns = "TABLE (at timestamptz, actor text, operation text, changes jsonb)"
+        return self.asked("history", entity.name, "item bigint", columns, query)
+
+    def people(self, entity: Entity, field: EntityField) -> Program:
+        role = "NULL" if field.role is None else quote(field.role)
+        query = f"SELECT * FROM core.app_people({{0}}.q, {role}, {{0}}.most)"
+        columns = "TABLE (id text, full_name text, unit text)"
+        takes = "q text, most integer DEFAULT 20"
+        return self.asked("people", f"{entity.name}_{field.name}", takes, columns, query)
 
     def saving(self, entity: Entity) -> Program | None:
         parts = ", ".join(quote(part.name) for part in self.model.parts(entity))
@@ -410,7 +563,7 @@ class Programs:
             "id, seen, data, lines);\n$program$"
         )
         user = quoted(f"{self.schema}_user")
-        return Program((text, f"GRANT EXECUTE ON FUNCTION {name}{SAVE_TAKES} TO {user}"))
+        return Program((text, f"GRANT EXECUTE ON FUNCTION {name}{TAKES_OF['save']} TO {user}"))
 
     def guard(self, entity: Entity, rule: EntityRule) -> Program:
         table, name = quoted(entity.name), quoted(rule_name(entity.name, rule.name))
@@ -427,14 +580,11 @@ class Programs:
         return Program((text,), late=True)
 
     def refreshed(self, entity: Entity, fields: list[EntityField]) -> str:
-        values = []
-        for field in fields:
-            if field.rollup is not None:
-                source, link, _ = source_of(self.model, entity, field.rollup)
-                if source is not None:
-                    values.append(
-                        f"{quoted(field.name)} = (SELECT {self.taken(entity, field)} "
-                        f"FROM {quoted(source.name)} AS source "
-                        f"WHERE source.{quoted(link)} = target.id)"
-                    )
+        values = [
+            f"{quoted(field.name)} = (SELECT {self.taken(entity, field)} "
+            f"FROM {quoted(field.rollup.table)} AS source "
+            f"WHERE {self.joined(entity, field.rollup, 'target')})"
+            for field in fields
+            if field.rollup is not None
+        ]
         return f"UPDATE {quoted(entity.name)} AS target SET {', '.join(values)}"

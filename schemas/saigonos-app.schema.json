@@ -233,7 +233,7 @@
             }
           ],
           "default": null,
-          "description": "Giá trị để so sánh. Với ngày, today là ngày hiện tại. Với ngày giờ, now là thời điểm hiện tại."
+          "description": "Giá trị để so sánh. Với ngày, today là ngày hiện tại. Với ngày giờ, now là thời điểm hiện tại. Với người, me là người đang thao tác."
         },
         "other": {
           "anyOf": [
@@ -363,6 +363,25 @@
           "default": false,
           "description": "Chỉ áp dụng cho các dòng do chính người đó tạo.",
           "type": "boolean"
+        },
+        "unit": {
+          "default": false,
+          "description": "Chỉ áp dụng cho các dòng do người cùng đơn vị tạo.",
+          "type": "boolean"
+        },
+        "person": {
+          "anyOf": [
+            {
+              "maxLength": 26,
+              "pattern": "^[a-z_][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Chỉ áp dụng cho các dòng ghi chính người đó ở trường person này. Ví dụ: nguoi_xu_ly."
         }
       },
       "required": [
@@ -389,7 +408,7 @@
         },
         "type": {
           "default": "text",
-          "description": "Kiểu của trường: text là một dòng chữ, long_text là đoạn văn bản, integer là số nguyên, number là số, boolean là có hoặc không, date là ngày, datetime là ngày và giờ, time là giờ trong ngày, choice là một trong các lựa chọn, multi_choice là một hoặc nhiều lựa chọn, reference là một dòng của thực thể khác, code là mã tự tăng, formula là kết quả của công thức, rollup là số liệu tính từ các dòng của thực thể khác.",
+          "description": "Kiểu của trường: text là một dòng chữ, long_text là đoạn văn bản, integer là số nguyên, number là số, boolean là có hoặc không, date là ngày, datetime là ngày và giờ, time là giờ trong ngày, choice là một trong các lựa chọn, multi_choice là một hoặc nhiều lựa chọn, reference là một dòng của thực thể khác, person là một người dùng của ứng dụng, file là file đính kèm, code là mã tự tăng, formula là kết quả của công thức, rollup là số liệu tính từ các dòng của thực thể khác.",
           "enum": [
             "text",
             "long_text",
@@ -402,6 +421,8 @@
             "choice",
             "multi_choice",
             "reference",
+            "person",
+            "file",
             "code",
             "formula",
             "rollup"
@@ -515,6 +536,11 @@
           "default": null,
           "description": "Số chữ số thập phân. Kết quả của công thức và của cách tính avg mặc định có 2 chữ số."
         },
+        "plain": {
+          "default": false,
+          "description": "Hiện số liền, không tách hàng nghìn. Dùng cho năm hoặc mã số.",
+          "type": "boolean"
+        },
         "choices": {
           "anyOf": [
             {
@@ -565,7 +591,35 @@
             }
           ],
           "default": null,
-          "description": "Giá trị mặc định. Trường bắt buộc thêm vào thực thể đã có phải khai giá trị này, để các dòng cũ có giá trị. Với date, today là ngày nhập. Với datetime, now là thời điểm nhập."
+          "description": "Giá trị mặc định. Trường bắt buộc thêm vào thực thể đã có phải khai giá trị này, để các dòng cũ có giá trị. Với date, today là ngày nhập. Với datetime, now là thời điểm nhập. Với person, me là người nhập."
+        },
+        "role": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Role mà người được chọn ở kiểu person phải có. Ví dụ: don-tu.duyet."
+        },
+        "many": {
+          "default": false,
+          "description": "Kiểu file nhận nhiều file, tối đa 20 file.",
+          "type": "boolean"
+        },
+        "editors": {
+          "description": "Các role được nhập và sửa trường này. Bỏ trống thì ai sửa được dòng đều sửa được.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+            "type": "string"
+          },
+          "type": "array"
         },
         "pattern": {
           "anyOf": [
@@ -790,6 +844,29 @@
       "title": "ExternalService",
       "type": "object"
     },
+    "Match": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "description": "Trường của thực thể này. Ví dụ: nguoi.",
+          "maxLength": 26,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        },
+        "to": {
+          "description": "Trường của thực thể được tính, có cùng giá trị với field. Với kiểu person, owner là người tạo dòng.",
+          "maxLength": 26,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "to"
+      ],
+      "title": "Match",
+      "type": "object"
+    },
     "NotNullRule": {
       "additionalProperties": false,
       "properties": {
@@ -907,7 +984,15 @@
             }
           ],
           "default": null,
-          "description": "Trường reference của thực thể đó trỏ về thực thể này. Bỏ qua khi thực thể đó là bảng con."
+          "description": "Trường reference của thực thể đó trỏ về thực thể này. Bỏ qua khi thực thể đó là bảng con hoặc khi dùng match."
+        },
+        "match": {
+          "description": "Các cặp trường có cùng giá trị, dùng khi hai thực thể không liên kết với nhau. Ví dụ: cùng người và cùng năm.",
+          "items": {
+            "$ref": "#/$defs/Match"
+          },
+          "maxItems": 3,
+          "type": "array"
         },
         "take": {
           "description": "Cách tính: count là đếm dòng, sum là cộng, avg là trung bình, min là nhỏ nhất, max là lớn nhất.",

@@ -314,12 +314,130 @@ def test_hidden_table_stops_its_programs_and_starts_them_when_shown():
     assert 'UPDATE "dong" SET "tien" = "tien"' in shown.statements
 
 
-def test_model_of_older_core_gets_its_programs_without_touching_rows():
+def test_model_of_older_core_gets_programs_and_unit_of_each_owner_quietly():
     old = [Stored(entity=ENTITIES.validate_python([GOODS])[0])]
 
     found = model_change("kho", old, ENTITIES.validate_python([GOODS]))
 
     assert found.lines == []
-    assert "CREATE TRIGGER turn" in found.statements[0]
-    assert not any(item.startswith(("UPDATE", "ALTER")) for item in found.statements)
-    assert set(found.state[0].programs) == {"turn", "rights"}
+    assert set(found.state[0].programs) == {"turn", "seen", "history", "rights", "owner_unit"}
+    assert found.statements[2:6] == [
+        'ALTER TABLE "hang" ADD COLUMN IF NOT EXISTS owner_unit text DEFAULT core.unit()',
+        'ALTER TABLE "hang" DISABLE TRIGGER USER',
+        'UPDATE "hang" SET owner_unit = core.unit_of(owner) WHERE owner_unit IS NULL',
+        'ALTER TABLE "hang" ENABLE TRIGGER USER',
+    ]
+    assert model_change("kho", found.state, ENTITIES.validate_python([GOODS])).statements == []
+
+
+REQUEST = table(
+    "don",
+    field("ten"),
+    field("nguoi_duyet", "person", role=MANAGER, required=True),
+    field("so_ngay", "number"),
+    field("nam", "integer"),
+    field("giay_to", "file", many=True),
+    field("da_duyet", "boolean", required=True, default=False, editors=[MANAGER]),
+)
+BALANCE = table(
+    "phep",
+    field("nguoi", "person", required=True),
+    field("nam", "integer"),
+    field(
+        "da_nghi",
+        "rollup",
+        rollup={
+            **{"table": "don", "take": "sum", "field": "so_ngay"},
+            "match": [{"field": "nguoi", "to": "owner"}, {"field": "nam", "to": "nam"}],
+        },
+    ),
+)
+
+
+def test_person_is_stored_with_name_that_nobody_writes():
+    text = script(REQUEST)
+
+    assert '"nguoi_duyet" text NOT NULL,\n    "nguoi_duyet_name" text COLLATE "vi-x-icu",' in text
+    grant = re.search(r'GRANT INSERT \((.*?)\) ON "don"', text)[1]
+    assert '"nguoi_duyet"' in grant
+    assert "_name" not in grant
+    assert """coalesce("ten", '') || ' ' || coalesce("nguoi_duyet_name", '')""" in text
+    body = routine(text, "don_compute")
+    assert f"""core.person_name(NEW."nguoi_duyet", '{MANAGER}')""" in body
+    name = '"people_don_nguoi_duyet"'
+    assert f"SELECT * FROM core.app_people({name}.q, '{MANAGER}', {name}.most);" in text
+
+
+def test_files_are_linked_to_their_row():
+    text = script(REQUEST)
+
+    assert 'CONSTRAINT "don_giay_to_files" CHECK (jsonb_array_length("giay_to") <= 20)' in text
+    assert 'NEW."giay_to" := core.attached(NEW."giay_to", ' in routine(text, "don_compute")
+    assert (
+        "PERFORM core.link_files('don', coalesce(NEW.id, OLD.id), 'giay_to', NEW.\"giay_to\");"
+        in routine(text, "don_files")
+    )
+    single = script(table("don", field("anh", "file")))
+    assert 'CHECK (jsonb_array_length("anh") <= 1)' in single
+
+
+def test_field_with_editors_is_guarded_except_for_the_system():
+    body = routine(script(REQUEST), "don_compute")
+
+    assert f"AND core.uid() IS NOT NULL AND NOT (core.has_role('{MANAGER}')) THEN" in body
+    assert "(CASE WHEN TG_OP = 'UPDATE' THEN OLD.\"da_duyet\" ELSE false END)" in body
+    assert "MESSAGE = 'Vai trò của bạn không được nhập hoặc sửa trường Da duyet.'" in body
+
+
+def test_scopes_become_conditions_of_policies():
+    access = [
+        {"roles": [MANAGER], "allow": ["read"], "unit": True},
+        {"roles": [STAFF], "allow": ["read"], "person": "nguoi_duyet"},
+        {"roles": [STAFF], "allow": ["read"], "own": True},
+    ]
+    policy = re.search(r"CREATE POLICY model_read .*", script(REQUEST | {"access": access}))[0]
+
+    assert "AND owner_unit = (SELECT core.unit())" in policy
+    assert 'AND "nguoi_duyet" = (SELECT core.uid())' in policy
+    assert "AND owner = (SELECT core.uid())" in policy
+
+
+def test_total_matched_by_person_and_year_follows_both_tables():
+    text = script(REQUEST, BALANCE)
+    on = 'source."owner" = {0}."nguoi" AND source."nam" = {0}."nam"'
+
+    assert (
+        'NEW."da_nghi" := (SELECT coalesce(sum(source."so_ngay"), 0) FROM "kho"."don" AS source '
+        f"WHERE {on.format('NEW')});" in routine(text, "phep_compute")
+    )
+    body = routine(text, "don_rollup")
+    assert f'LEFT JOIN "kho"."don" AS source ON {on.format("goal")}' in body
+    assert 'jsonb_build_array(row."owner", row."nam")' in body
+    changed_rollup = altered(
+        BALANCE,
+        field(
+            "da_nghi",
+            "rollup",
+            rollup={
+                **{"table": "don", "take": "count"},
+                "match": [{"field": "nguoi", "to": "owner"}],
+            },
+        ),
+    )
+    [update] = [
+        item
+        for item in change((REQUEST, BALANCE), (REQUEST, changed_rollup)).statements
+        if item.startswith('UPDATE "phep"')
+    ]
+    assert update == (
+        'UPDATE "phep" AS target SET "da_nghi" = (SELECT count(source.id) FROM "don" AS source '
+        'WHERE source."owner" = target."nguoi")'
+    )
+
+
+def test_history_reads_names_of_people_and_lines_have_none():
+    assert "ARRAY['ten', 'nguoi_duyet_name', 'so_ngay', 'nam', 'giay_to', 'da_duyet']" in script(
+        REQUEST
+    )
+    assert '"history_dong"' not in script(*ALL)
+    assert '"seen_dong"' in script(*ALL)
