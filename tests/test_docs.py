@@ -41,6 +41,7 @@ from saigonos_core.entities import (
     FIELDS,
     LONG_TEXT_LENGTH,
     LONGEST_UNIQUE,
+    MOST_FILES,
     QUERY_WORDS,
     RULES,
     SYSTEM_FIELDS,
@@ -94,6 +95,7 @@ from saigonos_core.outbound import CONNECT_TIMEOUT, REPLY_TIMEOUT
 from saigonos_core.patterns import ROLE_LENGTH, TITLE_LENGTH
 from saigonos_core.processes import rules_of
 from saigonos_core.smtp import NONE, PORTS, STARTTLS, TLS
+from saigonos_core.starting import MOST_ROWS
 from saigonos_core.tasks import Task
 from saigonos_core.ui import WEB
 
@@ -579,7 +581,8 @@ def test_docs_examples_of_formulas_and_rules_are_valid():
     [rules] = [block["rules"] for block in blocks if "rules" in block]
 
     fields = [EntityField.model_validate(block) for block in blocks if "type" in block]
-    assert [field.type for field in fields] == ["formula", "rollup", "code", "long_text"]
+    kinds = ["formula", "rollup", "rollup", "code", "long_text"]
+    assert [field.type for field in fields] == kinds
     assert Entity.model_validate(line).part_of == "de_nghi"
     assert [EntityRule.model_validate(rule).kind for rule in rules] == ["check", "no_overlap"]
 
@@ -629,6 +632,12 @@ def test_docs_describes_screens_built_from_model():
     assert f"tối đa {constant('components/rowtable.js', 'COLUMNS') - 1} trường khác" in page
     filters = constant("pages/rows.js", "CHOICE_FILTERS")
     assert f"lọc được theo {filters} trường `choice` hoặc `boolean` đầu tiên" in page
+    imported, given = constant("pages/import.js", "MOST"), f"{MOST_ROWS:,}".replace(",", ".")
+    assert imported == MOST_ROWS
+    assert f"`.csv` tối đa {given} dòng" in page
+    assert f"Mỗi bảng nhận tối đa {given} dòng." in page
+    assert f"tối đa {given} dòng" in PAGES["docs/admin/app-builder.md"]
+    assert f"tối đa {MOST_FILES} file khi `many`" in page
 
 
 def test_docs_lists_names_reserved_by_core():

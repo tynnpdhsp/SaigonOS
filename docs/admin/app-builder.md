@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Tạo ứng dụng trên console
 
-Quản trị viên tạo được ứng dụng ngay trên [console](console.md) bằng cách chọn và điền, không cần viết mã. Ứng dụng tạo theo cách này có cơ sở dữ liệu, quyền theo vai trò, API và các màn hình danh sách, chi tiết, thêm, sửa, xóa.
+Quản trị viên tạo được ứng dụng ngay trên [console](console.md) bằng cách chọn và điền, không cần viết mã. Ứng dụng tạo theo cách này có cơ sở dữ liệu, quyền theo vai trò, API, các màn hình danh sách, chi tiết, thêm, sửa, xóa và phần nhập, xuất Excel.
 
 Các bước trên trang này dùng ứng dụng quản lý thiết bị làm ví dụ, gồm phòng, thiết bị và phiếu báo hỏng.
 
@@ -32,6 +32,8 @@ Bấm Thêm bảng, đặt tên bảng rồi bấm Thêm trường để chọn 
 | Chọn một, Chọn nhiều | Trạng thái, loại, nhãn. Mỗi lựa chọn có một màu |
 | Có hoặc không | Đã xử lý, còn sử dụng |
 | Ngày, Ngày và giờ, Giờ | Ngày mua, lúc bắt đầu, giờ mở cửa |
+| Người | Người duyệt, người phụ trách. Chọn được người có một vai trò của ứng dụng |
+| File đính kèm | Ảnh, hợp đồng, biên bản. Nhận một hoặc nhiều file |
 | Liên kết bảng khác | Thiết bị thuộc phòng nào |
 | Mã tự tăng | Số phiếu như `DN-2026-0001`, được cấp khi lưu |
 | Công thức | Thành tiền, số ngày nghỉ |
@@ -41,11 +43,20 @@ Bấm vào tên trường để mở phần cài đặt. Mỗi trường đặt 
 
 Trường làm tên của mỗi dòng là chữ hiện ở danh sách và khi bảng khác liên kết tới, ví dụ tên thiết bị.
 
-Phần Tùy chọn khác của mỗi trường có ba cài đặt:
+Phần Tùy chọn khác của mỗi trường có bốn cài đặt:
 
 - Bắt đầu một nhóm mới: trường này và các trường sau nằm trong một khung riêng trên form.
 - Chỉ hiện khi: trường chỉ hiện khi đạt điều kiện. Ví dụ, Lý do từ chối chỉ hiện khi Trạng thái là Từ chối.
+- Chỉ các vai trò sau được nhập và sửa. Ví dụ, chỉ Trưởng phòng đổi được trường Kết quả của đơn nghỉ.
 - Ô nhập rộng cả dòng của form.
+
+## Tạo bảng từ Excel
+
+Khi đã có danh sách trong file `.xlsx` hoặc `.csv`, bấm Tạo bảng từ Excel rồi chọn file. Mỗi cột thành một trường. Kiểu của trường được đoán theo dữ liệu trong cột, ví dụ cột toàn ngày thành trường Ngày, cột chỉ có vài giá trị lặp lại thành trường Chọn một. Ở bước này, bạn bỏ bớt cột, đổi tên hoặc đổi kiểu của từng trường.
+
+![Chọn cột của file Excel để tạo bảng](../assets/console/builder-excel.png)
+
+Sau khi bấm Tạo bảng, bạn sửa tiếp bảng này như mọi bảng khác. Các dòng của file, tối đa 5.000 dòng, được thêm vào bảng ở lần phát hành đầu tiên của bảng. Mục Phát hành liệt kê các dòng có giá trị sai hoặc trùng. Các dòng này được bỏ qua.
 
 ## Công thức và số liệu tự tính
 
@@ -55,7 +66,7 @@ Công thức viết bằng tên trường, ví dụ `[Số lượng] * [Đơn gi
 
 ![Soạn công thức bằng tên trường](../assets/console/builder-formula.png)
 
-Trường Tính từ bảng khác đếm hoặc cộng các dòng đang trỏ tới dòng này. Ví dụ, Tổng tiền của một đề nghị là tổng Thành tiền của các dòng hàng. Người dùng không nhập được các trường tự tính. Hệ thống tính lại mỗi khi dữ liệu thay đổi.
+Trường Tính từ bảng khác đếm hoặc cộng các dòng đang trỏ tới dòng này. Ví dụ, Tổng tiền của một đề nghị là tổng Thành tiền của các dòng hàng. Khi hai bảng không liên kết với nhau, chọn cách tính theo giá trị giống nhau. Ví dụ, mẫu Nghỉ phép cộng số ngày của các đơn có cùng người và cùng năm để ra số ngày đã nghỉ. Người dùng không nhập được các trường tự tính. Hệ thống tính lại mỗi khi dữ liệu thay đổi.
 
 ## Bảng con
 
@@ -84,11 +95,12 @@ Mỗi vai trò là một nhóm người dùng có cùng quyền, ví dụ Quản
 | Không được xem | Bảng không hiện trên menu |
 | Chỉ xem | Xem mọi dòng |
 | Dòng của mình | Thêm dòng mới. Chỉ xem, sửa, xóa được dòng do mình thêm |
+| Dòng của đơn vị mình | Thêm dòng mới. Xem, sửa, xóa được dòng do người cùng đơn vị thêm |
 | Xem hết, sửa dòng của mình | Xem mọi dòng, thêm dòng mới. Chỉ sửa, xóa được dòng do mình thêm |
 | Toàn quyền | Xem, thêm, sửa, xóa mọi dòng |
-| Tự chọn | Chọn riêng cho từng việc xem, thêm, sửa, xóa |
+| Tự chọn | Chọn riêng cho từng việc xem, sửa, xóa, theo các nhóm dòng: mọi dòng, dòng của mình, dòng của người cùng đơn vị, dòng có tên mình ở một trường Người |
 
-Các quyền này được cơ sở dữ liệu kiểm tra, nên lời gọi API trực tiếp cũng phải tuân theo.
+Đơn vị của mỗi người được đặt ở trang [Người dùng](console.md#quản-lý-người-dùng) của console. Các quyền này được cơ sở dữ liệu kiểm tra, nên lời gọi API trực tiếp cũng phải tuân theo. File đính kèm có quyền theo dòng: ai xem được dòng thì mở được file của dòng.
 
 ## Xem thử
 

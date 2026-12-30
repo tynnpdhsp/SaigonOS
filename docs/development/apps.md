@@ -72,6 +72,7 @@ Service `installer` thực hiện các yêu cầu của [console quản trị](.
 - Gói được giải nén vào thư mục `apps/.packages/<mã yêu cầu>` rồi mới đặt vào chỗ. Hàm `unpack` từ chối đường dẫn ra ngoài thư mục, liên kết, file trùng tên và gói quá lớn sau khi giải nén.
 - Hàm `plan_of` trong [`saigonos_core/plans.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/plans.py) lập kế hoạch mà không thay đổi gì. Khi bản khai báo có mục mới làm thay đổi hệ thống, thêm mục đó vào kế hoạch.
 - Service chạy bằng tài khoản sở hữu thư mục làm việc, lấy từ biến `SAIGONOS_OWNER` mà lệnh `saigonos init` ghi vào file `.env`.
+- Mỗi phút, và ngay khi console báo qua kênh `people`, service đọc người dùng, đơn vị và người có từng role từ Keycloak rồi ghi vào `core.people` và `core.people_roles`. Phần này nằm trong [`saigonos_core/people.py`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/core/saigonos_core/people.py). Hàm `core.app_people` là lối đọc duy nhất của ứng dụng và chỉ trả về người có role của ứng dụng đang gọi.
 
 ## Trang tạo ứng dụng
 
@@ -84,6 +85,7 @@ API của [bản nháp](../admin/app-builder.md) nằm trong [`saigonos_core/dra
 - Tên kỹ thuật của bảng, trường và vai trò lấy từ tên tiếng Việt và đổi theo tên cho tới khi được phát hành. Sau đó tên được giữ nguyên, vì tên cột và role đã có dữ liệu. Tên của phần đã bỏ không được dùng lại cho phần mới.
 - Phần tính toán nằm trong `web/console/js/model` và không đụng tới DOM, để unit test trong [`tests/web`](https://github.com/tynnpdhsp/SaigonOS/tree/main/tests/web) chạy được bằng Node.js. Giao diện vẽ lại cả mục sau mỗi thay đổi, rồi hàm `morph` chỉ sửa phần DOM khác nhau để con trỏ không bị mất.
 - Trang xem thử `/console/xem-thu/` dùng cùng mã với màn hình của ứng dụng, chỉ thay nguồn dữ liệu bằng `memorySource`. Mỗi quy tắc mới của cơ sở dữ liệu cần có trong nguồn này, với cùng mã lỗi của PostgreSQL.
+- Các dòng đọc từ file Excel nằm ngoài bản khai báo, trong bảng `core.app_draft_files`, để lần tự lưu không gửi lại dữ liệu. Bảng của bản nháp giữ mục `rows_from` cho biết cột nào thuộc trường nào. Lúc phát hành, trình duyệt đổi các dòng theo kiểu của trường, và service `core` đặt kết quả vào thư mục `data` của gói.
 - Bảng `core.app_versions` được ghi bởi trigger của `core.apps` khi bản khai báo thay đổi, nên có cả các bản cài đặt bằng lệnh.
 
 ## Mô hình dữ liệu
@@ -97,12 +99,13 @@ Mục `entities` của bản khai báo được khai trong [`saigonos_core/entit
 - Công thức chạy ở hai nơi, trong PostgreSQL và trong trình duyệt. Các ca trong [`tests/formulas.json`](https://github.com/tynnpdhsp/SaigonOS/blob/main/tests/formulas.json) kiểm tra cả hai. Khi thêm phép tính hoặc hàm, thêm ca vào file này.
 - Mọi lệnh ghi vào bảng của mô hình lấy khóa của audit log trước tiên, bằng trigger `turn`. Trigger tính `rollup` dựa vào khóa này để không bỏ sót dòng vừa được người khác ghi.
 - Tên ràng buộc có dạng `<thực thể>_<trường>_<loại>`, với loại là `text`, `format`, `range`, `scale`, `choice`, `unique` hoặc `ref`. Quy tắc trong `rules` có tên dạng `<thực thể>_<quy tắc>_rule`. Màn hình đọc tên này từ lỗi của PostgREST để báo lỗi ở đúng ô nhập. Giới hạn 28 và 26 ký tự của hai tên giữ cho tên ràng buộc không dài quá 63 ký tự.
+- Giá trị của `person` và `file` được các hàm `core.person_name` và `core.attached` kiểm tra trong trigger `compute`, vì chính sách RLS không cho người dùng đọc bảng `core.people`. Quyền tải file dựa vào hàm `core.file_seen`, hàm này hỏi lại chính sách RLS của dòng đang giữ file.
 - Trường `text` dùng collation `vi-x-icu` để xếp đúng thứ tự tiếng Việt. Index của trường `unique` dùng collation `C`, nên không phải tạo lại index khi image PostgreSQL có phiên bản ICU mới.
 - PostgreSQL 18 không cho đổi biểu thức của cột ảo khi bảng có ràng buộc `CHECK`. Do đó, cột `search_text` được xóa rồi tạo lại. Cột này không lưu dữ liệu.
 
 ## Giao diện của lõi
 
-Giao diện do lõi phục vụ nằm trong thư mục [`saigonos_core/web`](https://github.com/tynnpdhsp/SaigonOS/tree/main/src/saigonos/stack/core/saigonos_core/web), gồm `console` cho console quản trị, `model` cho màn hình sinh từ mô hình và `shared` cho phần dùng chung. Giao diện viết bằng JavaScript module và không có bước build. Khi sửa phần này, cần tuân theo các quy tắc sau:
+Giao diện do lõi phục vụ nằm trong thư mục [`saigonos_core/web`](https://github.com/tynnpdhsp/SaigonOS/tree/main/src/saigonos/stack/core/saigonos_core/web), gồm `console` cho console quản trị, `model` cho màn hình sinh từ mô hình và `shared` cho phần dùng chung, trong đó có phần đọc và ghi file Excel. Giao diện viết bằng JavaScript module và không có bước build. Khi sửa phần này, cần tuân theo các quy tắc sau:
 
 - File được phục vụ tại `/console/assets/` và `/apps/<tên>/assets/` theo đúng cấu trúc thư mục, nên đường dẫn tương đối trong lệnh `import` đúng cả trên ổ cứng lẫn trên trình duyệt. File của `console` không được `import` file của `model` và ngược lại.
 - Chính sách `Content-Security-Policy` không cho script, style viết thẳng trong HTML và tài nguyên từ nơi khác. Trang `index.html` của `model` chỉ được thay tên và tiêu đề của ứng dụng, đã đổi các ký tự đặc biệt của HTML.

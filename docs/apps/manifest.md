@@ -34,6 +34,7 @@ Ví dụ bản khai báo của một ứng dụng đặt phòng máy có hai rol
 | `database` | Không | Thư mục chứa file SQL, có ít nhất một file `.sql`, như ở trang [Dữ liệu và API](database.md) |
 | `processes` | Không | Thư mục chứa file BPMN, có ít nhất một file `.bpmn`, như ở trang [Quy trình](workflow.md) |
 | `ui` | Không | Thư mục chứa giao diện, có file `index.html`, như ở trang [Giao diện](ui.md) |
+| `data` | Không | Thư mục chứa [các dòng có sẵn](entities.md#dữ-liệu-có-sẵn) của mô hình dữ liệu, có ít nhất một file `.json` |
 | `access` | Không | Danh sách luật truy cập API của ứng dụng, tối đa 20 luật, như ở trang [Luật truy cập của ứng dụng](access-rules.md) |
 | `search` | Không | Danh sách bảng cần tìm kiếm toàn văn, tối đa 20 bảng, như ở trang [Tìm kiếm](search.md) |
 | `archive` | Không | Danh sách bảng có dòng cũ được chuyển xuống hồ dữ liệu, tối đa 20 bảng, như ở trang [Lưu trữ và chốt số liệu](archive.md) |
@@ -46,7 +47,7 @@ Bản khai báo tuân theo các quy tắc sau:
 - Tên ứng dụng không bắt đầu bằng `pg-` và không trùng các tên mà lõi đã dùng cho schema, role của cơ sở dữ liệu, client của Keycloak, đường dẫn của API Gateway và catalog, schema của DuckDB khi đọc hồ dữ liệu. Các tên đó gồm `account`, `account-console`, `admin-cli`, `anon`, `api`, `apps`, `auth`, `auth-admin`, `authenticated`, `authenticator`, `broker`, `centrifugo`, `console`, `core`, `core-service`, `default-app`, `grafana`, `information-schema`, `keycloak`, `lake`, `main`, `memory`, `operaton`, `postgres`, `public`, `realm-management`, `realtime`, `saigonos`, `security-admin-console`, `snapshots`, `system`, `temp` và `workflow`.
 - Tên role có dạng `<tên ứng dụng>.<vai trò>`, ví dụ `phong-may.phu-trach`. Vai trò viết theo quy tắc của tên ứng dụng. Tên role dài tối đa 64 ký tự và không được khai báo hai lần.
 - Tên hiển thị dài tối đa 100 ký tự, mô tả của role dài tối đa 255 ký tự. Hai giá trị này không được để trống, không có khoảng trắng ở đầu hoặc cuối và không chứa ký tự điều khiển.
-- Đường dẫn của thư mục tính từ thư mục ứng dụng, ví dụ `ui` hoặc `web/dist`, và không trỏ ra ngoài thư mục ứng dụng. Ba thư mục không trùng nhau và không nằm trong nhau.
+- Đường dẫn của thư mục tính từ thư mục ứng dụng, ví dụ `ui` hoặc `web/dist`, và không trỏ ra ngoài thư mục ứng dụng. Các thư mục không trùng nhau và không nằm trong nhau.
 - Bản khai báo và các thư mục đã khai không chứa symlink, pipe, socket hay file thiết bị. Mọi file và thư mục con đều phải đọc được.
 - Bản khai báo chỉ có các trường trong bảng trên. Trường viết sai chính tả bị báo lỗi.
 

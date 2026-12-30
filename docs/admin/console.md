@@ -31,16 +31,24 @@ Kết quả giống khi [cài đặt bằng lệnh trên máy chủ](../apps/man
 
 Console không xóa hẳn dữ liệu của ứng dụng. Việc này chỉ làm được trên máy chủ, ví dụ bằng lệnh `saigonos remove phong-may --purge`.
 
+## Quản lý người dùng
+
+Trang Người dùng liệt kê mọi tài khoản cùng đơn vị, email và vai trò. Mỗi tài khoản đăng nhập được mọi ứng dụng mà người đó có vai trò.
+
+- Nút Tạo tài khoản tạo tài khoản mới từ họ tên. Tên đăng nhập và mật khẩu lần đầu được gợi ý sẵn. Người dùng phải đổi mật khẩu này ở lần đăng nhập đầu tiên. Khi email bỏ trống, người dùng tự nhập ở lần đó.
+- Đơn vị là phòng, ban của người dùng. Ứng dụng dùng đơn vị để [cấp quyền](../apps/entities.md#quyền), ví dụ trưởng phòng chỉ thấy đơn của phòng mình. Người cùng đơn vị phải có tên đơn vị giống hệt nhau, nên ô này gợi ý các tên đã có.
+- Trang của mỗi người có nút sửa thông tin, đặt lại mật khẩu và khóa tài khoản. Người bị khóa bị đăng xuất và không đăng nhập được nữa. Dữ liệu và vai trò của người đó được giữ nguyên.
+
+Việc gán role `admin`, quản lý nhóm và mã OTP được thực hiện trong Admin Console của Keycloak. Nút Mở ở Keycloak ở trang của mỗi người mở trang này.
+
 ## Gán role cho người dùng
 
 Trên console, role của ứng dụng được gọi là vai trò. Có hai cách gán:
 
 - Theo ứng dụng: ở trang của ứng dụng, phần Vai trò và người dùng liệt kê người đang có từng vai trò. Nút Thêm người tìm và thêm người khác. Nút có dấu x cạnh tên gỡ người đó khỏi vai trò.
-- Theo người dùng: trang Người dùng tìm người dùng theo tên, email hoặc tên đăng nhập. Bấm Chọn vai trò để mở trang của một người, chọn các vai trò ở từng ứng dụng rồi bấm Lưu thay đổi.
+- Theo người dùng: trang Người dùng tìm người dùng theo tên, email hoặc tên đăng nhập. Bấm vào tên để mở trang của một người, chọn các vai trò ở từng ứng dụng rồi bấm Lưu vai trò.
 
 Thay đổi có hiệu lực sau tối đa 1 phút, khi access token của người dùng được cấp lại.
-
-Console chỉ gán các role của ứng dụng. Việc tạo tài khoản, đặt lại mật khẩu và gán role `admin` được thực hiện trong Admin Console của Keycloak. Nút Tạo tài khoản ở Keycloak mở trang này.
 
 ## Trạng thái hệ thống
 
