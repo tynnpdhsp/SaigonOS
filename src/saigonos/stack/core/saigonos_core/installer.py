@@ -9,6 +9,7 @@ from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import gettempdir
+from time import monotonic
 from typing import Any, NamedTuple
 from uuid import UUID
 
@@ -17,13 +18,17 @@ import asyncpg
 from saigonos_core import apps
 from saigonos_core.app_database import ApplyError, app_state, connect
 from saigonos_core.app_folders import keep_new, locked, put_in_place, remove_copy, restore_old
+from saigonos_core.app_keycloak import AdminApi
 from saigonos_core.callers import administers
 from saigonos_core.manifest import check_app
 from saigonos_core.packages import PackageError, unpack
+from saigonos_core.people import refresh
 from saigonos_core.plans import Plan, plan_of
 from saigonos_core.tokens import InvalidTokenError, KeysUnavailableError, TokenVerifier
 
 CHANNEL = "app_jobs"
+PEOPLE = "people"
+PEOPLE_EVERY = 60
 BEAT = 30
 FLUSH = 0.5
 RETRY = 5
@@ -66,6 +71,11 @@ CLEAN = "DELETE FROM core.app_packages WHERE created_at < now() - interval '1 da
 SEEN = """
 UPDATE core.installer_state
 SET seen_at = now(), disk_free = $1, disk_total = $2, backups = $3::jsonb
+"""
+
+PEOPLE_SEEN = """
+UPDATE core.installer_state
+SET people_at = CASE WHEN $1::text IS NULL THEN now() ELSE people_at END, people_error = $1
 """
 
 STOPPED = "Service installer đã dừng giữa chừng. Hãy kiểm tra trang Ứng dụng rồi thử lại."
@@ -135,8 +145,11 @@ class Installer:
         backups: Path = BACKUPS,
         alive: Path = ALIVE,
         beat: float = BEAT,
+        keycloak: AdminApi | None = None,
     ) -> None:
         self.verifier = verifier
+        self.keycloak = keycloak
+        self.people_due = 0.0
         self.folder = folder
         self.backups = backups
         self.alive = alive
@@ -157,6 +170,12 @@ class Installer:
     async def serve(self, connection: asyncpg.Connection) -> None:
         wake = asyncio.Event()
         await connection.add_listener(CHANNEL, lambda *_: wake.set())
+
+        def people_changed(*_: object) -> None:
+            self.people_due = 0.0
+            wake.set()
+
+        await connection.add_listener(PEOPLE, people_changed)
         shutil.rmtree(self.folder / WORK, ignore_errors=True)
         await connection.execute(BREAK, STOPPED)
         while True:
@@ -164,8 +183,21 @@ class Installer:
             await self.report(connection)
             while (row := await connection.fetchrow(TAKE)) is not None:
                 await self.work(connection, Job(**row))
+            await self.follow_people(connection)
             with suppress(TimeoutError):
                 await asyncio.wait_for(wake.wait(), self.beat)
+
+    async def follow_people(self, connection: asyncpg.Connection) -> None:
+        if self.keycloak is None or monotonic() < self.people_due:
+            return
+        self.people_due = monotonic() + PEOPLE_EVERY
+        problem = None
+        try:
+            await refresh(connection, self.keycloak)
+        except ApplyError as error:
+            problem = str(error)
+            logger.warning("Chưa đồng bộ được người dùng từ Keycloak: %s", error)
+        await connection.execute(PEOPLE_SEEN, problem)
 
     async def report(self, connection: asyncpg.Connection) -> None:
         disk = shutil.disk_usage(self.folder)
@@ -279,7 +311,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     os.umask(0o022)
     verifier = TokenVerifier(os.environ["JWT_ISSUER"], os.environ["JWKS_URL"])
-    asyncio.run(Installer(verifier).run())
+    asyncio.run(Installer(verifier, keycloak=apps.admin_settings().keycloak).run())
 
 
 if __name__ == "__main__":

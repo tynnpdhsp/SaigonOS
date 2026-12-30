@@ -279,7 +279,7 @@ def test_model_is_built_before_files_in_one_transaction_with_its_record(server, 
     assert record[1] == RECORD_MODEL
     [stored] = json.loads(record[2])
     assert stored["entity"] == MODELED["entities"][0]
-    assert set(stored["programs"]) == {"turn", "rights"}
+    assert set(stored["programs"]) == {"turn", "seen", "history", "rights", "owner_unit"}
     assert server.queries("ghi_chu") == [
         *("begin", RUN, SECURE, RECORD_MODEL, "commit"),
         *("begin", RUN, SECURE, RECORD, "commit") * 2,

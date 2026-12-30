@@ -21,11 +21,14 @@ SELECT id, type, size, sha256 FROM core.files
 WHERE status = 'pending_scan' AND id <> ALL($1::uuid[])
 ORDER BY uploaded_at, id
 LIMIT 1
-FOR UPDATE SKIP LOCKED
 """
-MARK_CLEAN = "UPDATE core.files SET status = 'clean', scanned_at = now() WHERE id = $1"
+MARK_CLEAN = """
+UPDATE core.files SET status = 'clean', scanned_at = now()
+WHERE id = $1 AND status = 'pending_scan'
+"""
 MARK_INFECTED = """
-UPDATE core.files SET status = 'infected', malware = $2, scanned_at = now() WHERE id = $1
+UPDATE core.files SET status = 'infected', malware = $2, scanned_at = now()
+WHERE id = $1 AND status = 'pending_scan'
 """
 
 logger = logging.getLogger(__name__)
@@ -58,24 +61,26 @@ class Scans:
     async def scan_pending(self) -> None:
         ready = False
         while True:
+            # Không giữ khóa dòng trong lúc quét, vì transaction khác có thể đang chờ dòng này
             async with self.database.transaction() as connection:
                 file = await connection.fetchrow(NEXT, self.postponed())
-                if file is None:
-                    return
-                try:
-                    if not ready:
-                        await run_in_threadpool(self.clamav.ping)
-                        ready = True
-                    malware = await run_in_threadpool(self.check, file)
-                except ClamAVUnavailableError as error:
-                    if ready:
-                        self.postpone(file["id"], error)
-                    else:
-                        logger.warning("Chưa quét được file vì chưa kết nối được ClamAV: %s", error)
-                    return
-                except (ScanError, StorageError) as error:
+            if file is None:
+                return
+            try:
+                if not ready:
+                    await run_in_threadpool(self.clamav.ping)
+                    ready = True
+                malware = await run_in_threadpool(self.check, file)
+            except ClamAVUnavailableError as error:
+                if ready:
                     self.postpone(file["id"], error)
-                    continue
+                else:
+                    logger.warning("Chưa quét được file vì chưa kết nối được ClamAV: %s", error)
+                return
+            except (ScanError, StorageError) as error:
+                self.postpone(file["id"], error)
+                continue
+            async with self.database.transaction() as connection:
                 if malware is None:
                     await connection.execute(MARK_CLEAN, file["id"])
                 else:

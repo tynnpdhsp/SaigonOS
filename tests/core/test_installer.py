@@ -60,12 +60,12 @@ class FakeDatabase:
         self.packages = {}
         self.signed = []
         self.state = None
-        self.listener = None
+        self.people = []
+        self.listeners = {}
         self.closed = 0
 
     async def add_listener(self, channel, callback):
-        assert channel == "app_jobs"
-        self.listener = callback
+        self.listeners[channel] = callback
 
     async def close(self):
         self.closed += 1
@@ -91,8 +91,8 @@ class FakeDatabase:
             "plan": None,
         }
         self.tokens[job_id] = token
-        if self.listener:
-            self.listener()
+        if "app_jobs" in self.listeners:
+            self.listeners["app_jobs"]()
         return self.jobs[job_id]
 
     async def execute(self, query, *values):
@@ -116,6 +116,8 @@ class FakeDatabase:
             self.signed.append(values[:2])
         elif query == installer.SEEN:
             self.state = values
+        elif query == installer.PEOPLE_SEEN:
+            self.people.append(values[0])
         else:
             assert query == installer.CLEAN
 
@@ -473,12 +475,63 @@ def test_main_reads_settings_of_realm(monkeypatch):
     seen = []
 
     async def run(self):
-        seen.append((self.verifier.issuer, self.folder))
+        seen.append((self.verifier.issuer, self.folder, self.keycloak))
 
     monkeypatch.setattr(Installer, "run", run)
+    monkeypatch.setattr(apps, "admin_settings", lambda: SimpleNamespace(keycloak="keycloak"))
     monkeypatch.setenv("JWT_ISSUER", "https://dx.example.com/auth/realms/saigonos")
     monkeypatch.setenv("JWKS_URL", "http://keycloak:8080/certs")
 
     installer.main()
 
-    assert seen == [("https://dx.example.com/auth/realms/saigonos", apps.APPS)]
+    assert seen == [("https://dx.example.com/auth/realms/saigonos", apps.APPS, "keycloak")]
+
+
+def followed(worker, database, *notes):
+    async def wait():
+        task = asyncio.create_task(worker.run())
+        deadline = time.monotonic() + 10
+        for count, note in enumerate(notes, 1):
+            while len(database.people) < count:
+                assert time.monotonic() < deadline, database.people
+                assert not task.done(), task.exception()
+                await asyncio.sleep(0.01)
+            if note:
+                database.listeners["people"]()
+        await asyncio.sleep(0.12)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(wait())
+
+
+def test_people_are_read_at_start_and_when_console_asks(worker, database, monkeypatch):
+    asked = []
+
+    async def refresh(connection, keycloak):
+        asked.append(keycloak)
+
+    monkeypatch.setattr(installer, "refresh", refresh)
+    worker.keycloak = "keycloak"
+
+    followed(worker, database, True, False)
+
+    assert asked == ["keycloak"] * 2
+    assert database.people == [None, None]
+
+
+def test_unreachable_keycloak_is_noted_and_worker_keeps_working(
+    realm, worker, database, calls, monkeypatch
+):
+    async def refresh(connection, keycloak):
+        raise ApplyError("Không kết nối được Keycloak.")
+
+    monkeypatch.setattr(installer, "refresh", refresh)
+    worker.keycloak = "keycloak"
+    job = database.add_job("remove", admin_token(realm), realm.subject, app="don-tu")
+
+    run(worker, database, job)
+    followed(worker, database, False)
+
+    assert job["status"] == "done"
+    assert database.people[0] == "Không kết nối được Keycloak."

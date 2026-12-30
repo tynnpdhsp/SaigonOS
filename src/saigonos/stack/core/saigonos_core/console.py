@@ -23,6 +23,9 @@ from saigonos_core.manifest import NAME_LENGTH, NAME_PATTERN, REQUIRED_FILES
 from saigonos_core.processes import process_titles
 from saigonos_core.system import INSTALLER_SILENCE, STATE, System, system_of
 
+UNITS = """
+SELECT DISTINCT unit COLLATE "vi-x-icu" AS unit FROM core.people WHERE unit IS NOT NULL ORDER BY 1
+"""
 PART_SIZE = 1024 * 1024
 PREVIEW = "xem-thu"
 PREVIEW_INDEX = "preview.html"
@@ -208,6 +211,18 @@ def app_info(row: Record, base: Path, keys: frozenset[str]) -> AppInfo:
             for service in manifest.get("services", [])
         ],
     )
+
+
+@router.get("/units")
+async def list_units(request: Request, admin: Admin) -> list[str]:
+    async with request.app.state.database.service_session(admin) as connection:
+        return [row["unit"] for row in await connection.fetch(UNITS)]
+
+
+@router.post("/people/sync", status_code=202)
+async def sync_people(request: Request, admin: Admin) -> None:
+    async with request.app.state.database.service_session(admin) as connection:
+        await connection.execute("SELECT pg_notify('people', '')")
 
 
 @router.get("/apps")
