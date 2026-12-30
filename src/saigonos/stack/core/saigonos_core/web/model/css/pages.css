@@ -170,3 +170,161 @@
   color: var(--muted);
   font-size: 14px;
 }
+
+.fields .choices {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 4px 16px;
+  padding: 4px 0;
+}
+
+.measured {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.measured .input {
+  flex: 1;
+}
+
+.unit {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.result {
+  display: block;
+  min-height: 32px;
+  padding: 4px 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.form-note {
+  margin: 0 0 16px;
+}
+
+.line-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line-head {
+  display: none;
+}
+
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 16px 24px;
+  padding: 16px 64px 16px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.line-remove {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+}
+
+.lines .empty {
+  padding: 24px;
+}
+
+.wide .line-head,
+.wide .line {
+  display: grid;
+  grid-template-columns: var(--columns);
+  gap: 0 16px;
+  padding: 10px 24px;
+}
+
+.wide .line-head {
+  border-bottom: 1px solid var(--line);
+  background: var(--head);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.wide .field-wide {
+  grid-column: auto;
+}
+
+.wide .field-label {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.wide .field-hint {
+  display: none;
+}
+
+.wide .line-remove {
+  position: static;
+}
+
+.wide textarea.input {
+  height: 32px;
+  min-height: 32px;
+}
+
+.line-end {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  padding: 16px 24px;
+}
+
+.line-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 40px;
+  margin-left: auto;
+}
+
+.line-totals .field-label {
+  margin-bottom: 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.line-totals .result {
+  min-height: 0;
+  padding: 0;
+  font-weight: 600;
+}
+
+.line-totals .field-hint {
+  display: none;
+}
+
+.table-wrap + .line-end {
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 640px) {
+  .line {
+    padding: 16px 56px 16px 16px;
+  }
+
+  .line-remove {
+    right: 8px;
+  }
+
+  .line-end {
+    padding: 16px;
+  }
+
+  .line-totals {
+    margin-left: 0;
+  }
+}

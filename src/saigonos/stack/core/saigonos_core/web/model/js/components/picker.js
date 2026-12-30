@@ -4,7 +4,7 @@ import { options } from "../services/rows.js";
 
 const PAUSE = 250;
 
-export function picker(target, id, start) {
+export function picker(target, id, start, columns) {
   let chosen = start;
   let shown = [];
   let active = -1;
@@ -44,7 +44,7 @@ export function picker(target, id, start) {
   }
 
   function choose(row) {
-    chosen = row && { id: row.id, name: target.fullNameOf(row) };
+    chosen = row && { id: row.id, name: target.fullNameOf(row), row };
     input.value = chosen?.name ?? "";
     close();
     input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -78,7 +78,7 @@ export function picker(target, id, start) {
     asking = new AbortController();
     const { signal } = asking;
     try {
-      const rows = await options(target, typed, signal);
+      const rows = await options(target, typed, columns, signal);
       if (!signal.aborted) {
         active = -1;
         draw(rows);
@@ -103,8 +103,9 @@ export function picker(target, id, start) {
     timer = setTimeout(() => ask(typedText()), PAUSE);
   });
   input.addEventListener("blur", () => {
-    if (input.value.trim() === "") {
+    if (input.value.trim() === "" && chosen) {
       chosen = null;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
     }
     input.value = chosen?.name ?? "";
     close();
@@ -123,5 +124,10 @@ export function picker(target, id, start) {
       mark((active + step + shown.length) % shown.length);
     }
   });
-  return { input, node: h("div", { class: "picker" }, input, list), read: () => chosen?.id ?? null };
+  return {
+    input,
+    node: h("div", { class: "picker" }, input, list),
+    read: () => chosen?.id ?? null,
+    linked: () => (chosen ? chosen.row : null),
+  };
 }

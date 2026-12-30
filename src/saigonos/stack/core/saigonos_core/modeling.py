@@ -393,10 +393,11 @@ def described_field(model: Model, entity: Entity, field: EntityField) -> dict[st
         found["max_length"] = field.longest
     if field.type in ("formula", "rollup"):
         found["result"] = model.kind(entity, field)
-        found["decimals"] = 0 if field.rollup and field.rollup.take == "count" else field.scale
+        scale = 0 if field.rollup and field.rollup.take == "count" else field.scale
+        found |= {} if scale is None else {"decimals": scale}
     if field.type == "formula":
-        found["tree"] = model.formula(entity, field).tree
-        found["given"] = list(model.formula(entity, field).given)
+        formula = model.formula(entity, field)
+        found |= {"tree": formula.tree, "names": list(formula.names), "given": list(formula.given)}
     return found
 
 

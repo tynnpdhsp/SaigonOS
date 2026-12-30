@@ -3,6 +3,17 @@ import { fullName } from "../../../shared/js/utils/format.js";
 
 const NAME_LENGTH = 80;
 const CODES = new Set(["text", "integer"]);
+const COMPUTED = new Set(["code", "formula", "rollup"]);
+const KINDS = { long_text: "text", code: "text", choice: "text", integer: "number", reference: "link", multi_choice: "list" };
+
+export const kindOf = (field) => field.result ?? KINDS[field.type] ?? field.type;
+export const isComputed = (field) => COMPUTED.has(field.type);
+export const alias = (field) => `${field.name}Row`;
+export const WHOLE = "wholeRow";
+
+export function inner(title) {
+  return /^\p{Lu}\p{Ll}/u.test(title) ? title.charAt(0).toLowerCase() + title.slice(1) : title;
+}
 
 function shortened(text) {
   const [first] = text.split("\n");
@@ -10,26 +21,51 @@ function shortened(text) {
 }
 
 class Entity {
-  constructor(data, person) {
+  constructor(data, person, model) {
     Object.assign(this, data);
     this.person = person;
-    this.rules = data.access.filter((rule) => rule.roles.some((role) => person.roles.has(role)));
-    this.code = data.fields.find((field) => field.unique && field.name !== data.label && CODES.has(field.type))?.name;
-    this.naming = [...new Set(["id", data.label, this.code].filter(Boolean))].join(",");
+    this.model = model;
+    this.rights = data.access.filter((rule) => rule.roles.some((role) => person.roles.has(role)));
+    this.code = data.fields.find((field) => field.name !== data.label && (field.type === "code" || (field.unique && CODES.has(field.type))))?.name;
+    this.naming = [...new Set(["id", data.label, this.code].filter(Boolean))];
+  }
+
+  get whole() {
+    return this.part_of ? this.model.entity(this.part_of) : null;
+  }
+
+  get lines() {
+    return this.parts.map((name) => this.model.entity(name));
   }
 
   can(right, row = null) {
-    return this.rules.some(
-      (rule) => rule.allow.includes(right) && (row === null || !rule.own || row.owner === this.person.id),
-    );
+    if (this.whole) {
+      return this.whole.can(right === "read" ? "read" : "update", row && (row[WHOLE] ?? {}));
+    }
+    return this.rights.some((rule) => rule.allow.includes(right) && (row === null || !rule.own || row.owner === this.person.id));
   }
 
   field(name) {
     return this.fields.find((field) => field.name === name);
   }
 
+  kindAt(path) {
+    const [name, inside] = path.split(".");
+    const field = this.field(name);
+    return kindOf(inside ? this.model.entity(field.entity).field(inside) : field);
+  }
+
+  columnsFor(field) {
+    const target = this.model.entity(field.entity);
+    return [...new Set([...target.naming, ...(this.linked[field.name] ?? [])])];
+  }
+
   path(...parts) {
     return ["du-lieu", this.name, ...parts].join("/");
+  }
+
+  pathOf(row) {
+    return this.whole ? this.whole.path(row.parent) : this.path(row.id);
   }
 
   nameOf(row) {
@@ -56,7 +92,7 @@ export class Model {
   constructor(data, claims) {
     const person = { id: claims.sub, name: fullName(claims), roles: new Set(claims.realm_access?.roles ?? []) };
     this.title = data.title;
-    this.entities = data.entities.map((entity) => new Entity(entity, person));
+    this.entities = data.entities.map((entity) => new Entity(entity, person, this));
   }
 
   entity(name) {
@@ -73,9 +109,3 @@ export class Model {
       });
   }
 }
-
-export function inner(title) {
-  return /^\p{Lu}\p{Ll}/u.test(title) ? title.charAt(0).toLowerCase() + title.slice(1) : title;
-}
-
-export const alias = (field) => `${field.name}Row`;

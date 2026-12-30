@@ -13,7 +13,8 @@ export function listRows(model, entity, { words = [], filters = [], sort = null,
 }
 
 export const rowOf = (model, entity, id, signal) => source.rowOf(model, entity, id, signal);
-export const options = (entity, typed, signal) => source.options(entity, typed, signal);
-export const createRow = (entity, values) => source.createRow(entity, values);
-export const updateRow = (entity, row, values) => source.updateRow(entity, row, values);
+export const linesOf = (model, entity, id, signal) => source.linesOf(model, entity, id, signal);
+export const options = (entity, typed, columns, signal) => source.options(entity, typed, columns, signal);
+export const createRow = (entity, values, lines) => source.createRow(entity, values, lines);
+export const updateRow = (entity, row, values, lines) => source.updateRow(entity, row, values, lines);
 export const deleteRow = (entity, row) => source.deleteRow(entity, row);

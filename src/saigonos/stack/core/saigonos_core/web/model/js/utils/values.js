@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { h } from "../../../shared/js/components/dom.js";
-import { link } from "../../../shared/js/components/link.js";
+import { link, outside } from "../../../shared/js/components/link.js";
 import { tag } from "../../../shared/js/components/panel.js";
 import { moment } from "../../../shared/js/utils/format.js";
 import { dayText } from "./days.js";
-import { alias } from "./model.js";
-import { numberText } from "./numbers.js";
+import { alias, kindOf } from "./model.js";
+import { measured } from "./numbers.js";
 
 const HIDDEN = "Không có quyền xem";
-const NUMERIC = new Set(["integer", "number", "date", "datetime"]);
+const NUMERIC = new Set(["number", "date", "datetime", "time"]);
+const CONTACTS = {
+  email: (value) => h("a", { href: `mailto:${value}`, class: "text-link" }, value),
+  phone: (value) => h("a", { href: `tel:${value.replace(/[^+\d]/g, "")}`, class: "text-link" }, value),
+  url: (value) => outside(value, value.replace(/^https?:\/\//, "").replace(/\/$/, "")),
+};
 
-export const isNumeric = (field) => NUMERIC.has(field.type);
+export const isNumeric = (field) => NUMERIC.has(kindOf(field));
 
 function reference(model, field, row, detailed) {
   const target = model.entity(field.entity);
@@ -18,33 +23,46 @@ function reference(model, field, row, detailed) {
   if (!found) {
     return HIDDEN;
   }
-  const place = link(target.path(found.id), target.nameOf(found));
+  const place = target.whole ? target.nameOf(found) : link(target.path(found.id), target.nameOf(found));
   const code = detailed ? target.codeOf(found) : null;
   return code === null ? place : [place, h("span", { class: "code" }, String(code))];
 }
 
-export function shown(model, field, row, detailed = false) {
-  const value = row[field.name];
-  if (value === null || value === undefined) {
-    return null;
-  }
-  switch (field.type) {
-    case "integer":
+function chosen(field, value) {
+  const choice = field.choices.find((item) => item.value === value);
+  return tag(choice?.title ?? value, choice?.color ?? "gray");
+}
+
+export function valueText(field, value) {
+  switch (kindOf(field)) {
     case "number":
-      return numberText(value);
+      return measured(value, field.unit);
     case "boolean":
       return value ? "Có" : "Không";
     case "date":
       return dayText(value);
     case "datetime":
       return moment(value);
-    case "choice": {
-      const choice = field.choices.find((item) => item.value === value);
-      return tag(choice?.title ?? value, choice?.color ?? "gray");
-    }
+    case "time":
+      return value.slice(0, 5);
+    default:
+      return String(value);
+  }
+}
+
+export function shown(model, field, row, detailed = false) {
+  const value = row[field.name] ?? null;
+  if (value === null) {
+    return null;
+  }
+  switch (field.type) {
+    case "choice":
+      return chosen(field, value);
+    case "multi_choice":
+      return h("span", { class: "tags" }, field.choices.filter((choice) => value.includes(choice.value)).map((choice) => chosen(field, choice.value)));
     case "reference":
       return reference(model, field, row, detailed);
     default:
-      return value;
+      return field.format ? CONTACTS[field.format](value) : valueText(field, value);
   }
 }

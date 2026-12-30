@@ -16,6 +16,8 @@ const NOTES = [
 const WHOLE = [12, 5, 30, 8, 20, 3, 15, 10];
 const MONEY = [1_500_000, 320_000, 5_400_000, 780_000, 12_900_000, 2_150_000, 450_000, 8_600_000];
 const DAYS = [-2, 5, -14, 12, -30, 1, -7, 21];
+const TIMES = ["08:30", "14:00", "09:15", "15:45"];
+const COMPUTED = new Set(["code", "formula", "rollup"]);
 
 const pick = (list, index) => list[index % list.length];
 
@@ -26,10 +28,13 @@ function initials(title) {
 
 function textOf(entity, field, index) {
   const title = ` ${plain(field.title)} `;
-  if (title.includes("email")) {
+  if (field.format === "url") {
+    return `https://example.com/${initials(field.title).toLowerCase()}-${index + 1}`;
+  }
+  if (field.format === "email" || title.includes("email")) {
     return `${plain(pick(PEOPLE, index)).replaceAll(" ", ".")}@example.com`;
   }
-  if (/ (dien thoai|sdt|so dt) /.test(title)) {
+  if (field.format === "phone" || / (dien thoai|sdt|so dt) /.test(title)) {
     return `0900 000 ${String(index + 1).padStart(3, "0")}`;
   }
   if (/ (ho va ten|ho ten|nguoi) /.test(title)) {
@@ -64,9 +69,13 @@ function valueOf(entity, field, index, now) {
     case "date":
       return dayOf(index, now);
     case "datetime":
-      return `${dayOf(index, now)}T${pick(["08:30", "14:00", "09:15", "15:45"], index)}:00+07:00`;
+      return `${dayOf(index, now)}T${pick(TIMES, index)}:00+07:00`;
+    case "time":
+      return `${pick(TIMES, index)}:00`;
     case "choice":
       return pick(field.choices, index).value;
+    case "multi_choice":
+      return [...new Set([index, index % 3 === 0 ? index + 1 : index].map((place) => pick(field.choices, place).value))];
     case "reference":
       return field.entity === entity.name ? null : (index % COUNT) + 1;
     case "long_text":
@@ -76,22 +85,36 @@ function valueOf(entity, field, index, now) {
   }
 }
 
-function made(entity, now) {
-  return Array.from({ length: COUNT }, (_, index) => Object.fromEntries(entity.fields.map((field) => [field.name, valueOf(entity, field, index, now)])));
+function placesIn(entity, parents) {
+  if (!entity.part_of) {
+    return Array.from({ length: COUNT }, () => ({}));
+  }
+  return Array.from({ length: parents }, (_, parent) => Array.from({ length: 1 + (parent % 3) }, (__, index) => ({ parent: parent + 1, position: index + 1 }))).flat();
+}
+
+function made(entity, now, parents) {
+  return placesIn(entity, parents).map((place, index) => ({
+    ...place,
+    ...Object.fromEntries(entity.fields.map((field) => [field.name, COMPUTED.has(field.type) ? null : valueOf(entity, field, index, now)])),
+  }));
 }
 
 function fitted(entity, rows, now) {
-  return rows.map((row, index) =>
-    Object.fromEntries(
-      entity.fields.map((field) => [field.name, field.name in row ? row[field.name] : field.required ? valueOf(entity, field, index, now) : null]),
-    ),
-  );
+  const seen = {};
+  return rows.map((row, index) => {
+    const values = entity.fields.map((field) => {
+      const needed = field.required && !COMPUTED.has(field.type);
+      return [field.name, field.name in row ? row[field.name] : needed ? valueOf(entity, field, index, now) : null];
+    });
+    seen[row.parent] = (seen[row.parent] ?? 0) + 1;
+    return { ...(entity.part_of ? { parent: row.parent, position: seen[row.parent] } : {}), ...Object.fromEntries(values) };
+  });
 }
 
 export function sampleTables(entities, given = {}, now = Date.now()) {
   const tables = {};
-  for (const entity of entities) {
-    const rows = given[entity.name] ? fitted(entity, given[entity.name], now) : made(entity, now);
+  for (const entity of [...entities].sort((first, second) => Boolean(first.part_of) - Boolean(second.part_of))) {
+    const rows = given[entity.name] ? fitted(entity, given[entity.name], now) : made(entity, now, tables[entity.part_of]?.length);
     tables[entity.name] = rows.map((row, index) => {
       const person = index % 3 === 1 ? OTHER : ME;
       const at = new Date(now - (rows.length - index) * DAY).toISOString();

@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: Apache-2.0
+import { allHold } from "./conditions.js";
+import { changedIn, figures, shownPart, takenFrom } from "./figures.js";
+import { ordered } from "./formulas.js";
+import { kindOf } from "./model.js";
+import { dayOf } from "./moments.js";
+
+const PASSES = 20;
+const STOPS = { check: [400, "23514"], unique: [409, "23505"], no_overlap: [400, "23P01"] };
+
+const namesIn = (conditions) => conditions.flatMap(({ field, other }) => (other === undefined ? [field] : [field, other]));
+
+function codeOf(pattern, number, day) {
+  const [year, month] = day.split("-");
+  return pattern.replace(/\{number:(\d)\}/, (_, digits) => String(number).padStart(Number(digits), "0")).replace("{year}", year).replace("{month}", month);
+}
+
+export function ledger(model, tables, refuse) {
+  const rowsOf = (entity) => (tables[entity.name] ??= []);
+  const linkedOf = (entity, row) => (name) => rowsOf(model.entity(entity.field(name).entity)).find((item) => item.id === row[name]) ?? null;
+
+  function readerOf(entity, row) {
+    const linked = linkedOf(entity, row);
+    return {
+      kindOf: (path) => entity.kindAt(path),
+      valueOf: (path) => (path.includes(".") ? (linked(path.split(".")[0])?.[path.split(".")[1]] ?? null) : (row[path] ?? null)),
+    };
+  }
+
+  function compute(entity, before, row) {
+    const found = figures(entity, { before, values: row, linked: linkedOf(entity, row), taken: (field) => row[field.name] ?? null });
+    for (const field of entity.fields.filter((item) => item.type === "formula")) {
+      row[field.name] = found.valueOf(field.name) ?? null;
+    }
+  }
+
+  function taken(entity, field, row) {
+    const source = model.entity(field.rollup.table);
+    const link = field.rollup.link ?? "parent";
+    return takenFrom(
+      field,
+      rowsOf(source)
+        .filter((item) => item[link] === row.id)
+        .map((item) => readerOf(source, item)),
+    );
+  }
+
+  function settle() {
+    for (let pass = 0, moved = true; moved && pass < PASSES; pass += 1) {
+      moved = false;
+      for (const entity of model.entities) {
+        const rollups = entity.fields.filter((field) => field.type === "rollup");
+        for (const row of rollups.length > 0 ? rowsOf(entity) : []) {
+          const before = { ...row };
+          for (const field of rollups) {
+            row[field.name] = taken(entity, field, row);
+          }
+          compute(entity, before, row);
+          moved ||= entity.fields.some(({ name }) => (row[name] ?? null) !== (before[name] ?? null) && !Array.isArray(row[name]));
+        }
+      }
+    }
+  }
+
+  function broken(entity, field, kind) {
+    const name = `${entity.name}_${field.name}_${kind}`;
+    if (kind === "unique") {
+      refuse(409, "23505", `duplicate key value violates unique constraint "${name}"`);
+    }
+    refuse(400, "23514", `new row for relation "${entity.name}" violates check constraint "${name}"`);
+  }
+
+  function check(entity, row) {
+    for (const field of entity.fields) {
+      const value = row[field.name] ?? null;
+      if (value === null) {
+        if (field.required && !(field.show_when.length > 0)) {
+          refuse(400, "23502", `null value in column "${field.name}" of relation "${entity.name}"`);
+        }
+        continue;
+      }
+      if (typeof value === "string" && field.max_length && value.length > field.max_length) {
+        broken(entity, field, "text");
+      }
+      if (value < (field.min ?? -Infinity) || value > (field.max ?? Infinity)) {
+        broken(entity, field, "range");
+      }
+      if (field.unique && rowsOf(entity).some((other) => other.id !== row.id && other[field.name] === value)) {
+        broken(entity, field, "unique");
+      }
+    }
+  }
+
+  function stop(rule, message = rule.message) {
+    const [status, code] = STOPS[message === rule.message ? rule.kind : "check"];
+    refuse(status, code, message);
+  }
+
+  function twin(entity, rule, row) {
+    const others = rowsOf(entity).filter((other) => other.id !== row.id && allHold(rule.when, readerOf(entity, other)));
+    const alike = others.filter((other) => rule.fields.every((name) => (other[name] ?? null) !== null && other[name] === row[name]));
+    if (rule.kind === "unique") {
+      return alike.length > 0;
+    }
+    const kind = kindOf(entity.field(rule.start));
+    const least = kind === "date" ? 1 : 0;
+    const before = (first, second) => ordered(kind, first, second) < least;
+    return alike.some((other) => other[rule.start] && other[rule.end] && before(other[rule.start], row[rule.end]) && before(row[rule.start], other[rule.end]));
+  }
+
+  function checkRule(entity, rule, before, row) {
+    const names = [...namesIn(rule.when), ...namesIn(rule.check), ...rule.fields, rule.start, rule.end].filter(Boolean);
+    const reader = readerOf(entity, row);
+    if (!changedIn(entity, names, before, row)) {
+      return;
+    }
+    if (rule.kind === "no_overlap" && row[rule.start] && row[rule.end]) {
+      const [start, end] = [entity.field(rule.start), entity.field(rule.end)];
+      const order = ordered(kindOf(start), row[rule.end], row[rule.start]);
+      if (order < 0 || (order === 0 && kindOf(start) === "datetime")) {
+        stop(rule, kindOf(start) === "datetime" ? `${end.title} phải sau ${start.title}.` : `${end.title} không được trước ${start.title}.`);
+      }
+    }
+    if (allHold(rule.when, reader) && (rule.kind === "check" ? !allHold(rule.check, reader, true) : twin(entity, rule, row))) {
+      stop(rule);
+    }
+  }
+
+  function put(entity, before, row) {
+    const { hidden, values } = shownPart(entity, row, linkedOf(entity, row));
+    for (const field of entity.fields.filter(({ name }) => hidden.has(name))) {
+      row[field.name] = values[field.name];
+    }
+    const missing = entity.fields.find((field) => field.show_when.length > 0 && field.required && !hidden.has(field.name) && (row[field.name] ?? null) === null);
+    if (missing) {
+      refuse(400, "23502", `null value in column "${missing.name}" of relation "${entity.name}"`);
+    }
+    compute(entity, before, row);
+    check(entity, row);
+  }
+
+  function number(entity, row) {
+    const day = dayOf(row.created_at);
+    for (const field of entity.fields.filter((item) => item.type === "code" && !row[item.name])) {
+      const used = new Set(rowsOf(entity).map((other) => other[field.name]));
+      let next = 1;
+      while (used.has(codeOf(field.pattern, next, day))) {
+        next += 1;
+      }
+      row[field.name] = codeOf(field.pattern, next, day);
+    }
+  }
+
+  return {
+    fill() {
+      for (const entity of model.entities) {
+        for (const row of rowsOf(entity)) {
+          number(entity, row);
+          Object.assign(row, shownPart(entity, row, linkedOf(entity, row)).values);
+        }
+      }
+      for (let pass = 0; pass < 3; pass += 1) {
+        model.entities.forEach((entity) => rowsOf(entity).forEach((row) => compute(entity, null, row)));
+        settle();
+      }
+    },
+
+    add(entity, values) {
+      const now = new Date().toISOString();
+      const { person } = entity;
+      const blank = Object.fromEntries(entity.fields.map((field) => [field.name, field.type === "rollup" && ["count", "sum"].includes(field.rollup.take) ? 0 : null]));
+      const id = Math.max(0, ...rowsOf(entity).map((item) => item.id)) + 1;
+      const row = { id, owner: person.id, owner_name: person.name, created_at: now, updated_at: now, ...blank, ...values };
+      number(entity, row);
+      put(entity, null, row);
+      rowsOf(entity).push(row);
+      return row;
+    },
+
+    change(entity, id, values) {
+      const row = rowsOf(entity).find((item) => item.id === id);
+      const before = { ...row };
+      Object.assign(row, values, { updated_at: new Date().toISOString() });
+      put(entity, before, row);
+    },
+
+    save(work) {
+      const kept = structuredClone(tables);
+      try {
+        const result = work();
+        settle();
+        for (const entity of model.entities.filter((item) => item.rules.length > 0)) {
+          const old = new Map((kept[entity.name] ?? []).map((row) => [row.id, row]));
+          for (const row of rowsOf(entity)) {
+            entity.rules.forEach((rule) => checkRule(entity, rule, old.get(row.id) ?? null, row));
+          }
+        }
+        return result;
+      } catch (error) {
+        Object.assign(tables, kept);
+        throw error;
+      }
+    },
+  };
+}

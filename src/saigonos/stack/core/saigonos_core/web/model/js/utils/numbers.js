@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 const GROUPED = /^-?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/;
 const PLAIN = /^-?\d+(?:[.,]\d+)?$/;
+const NBSP = "\u00a0";
 const formatter = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 20 });
 
 export const numberText = (value) => formatter.format(value);
+export const measured = (value, unit) => (unit ? `${numberText(value)}${unit === "%" ? "" : NBSP}${unit}` : numberText(value));
 
 export function numberIn(text) {
   const typed = text.replace(/\s/g, "");
@@ -11,4 +13,9 @@ export function numberIn(text) {
     return Number(typed.replaceAll(".", "").replace(",", "."));
   }
   return PLAIN.test(typed) ? Number(typed.replace(",", ".")) : null;
+}
+
+export function decimalsOf(value) {
+  const [, digits = "", power = "0"] = /^-?\d+(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(value)) ?? [];
+  return Math.max(0, digits.length - Number(power));
 }
