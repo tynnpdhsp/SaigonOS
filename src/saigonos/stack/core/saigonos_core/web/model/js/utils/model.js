@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { fullName } from "../../../shared/js/utils/format.js";
+import { inner } from "../../../shared/js/utils/names.js";
 import { Flow, STATE } from "./flow.js";
 
 const NAME_LENGTH = 80;
