@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Published } from "./manifest.js";
+import { complete, Published } from "./manifest.js";
 
 const PAUSE = 700;
 const STEP = 1200;
@@ -9,9 +9,10 @@ export class Editor {
   constructor(draft, save) {
     this.id = draft.id;
     this.revision = draft.revision;
-    this.manifest = draft.manifest;
+    this.manifest = complete(draft.manifest);
     this.template = draft.template;
     this.problems = draft.problems;
+    this.kinds = draft.kinds;
     this.savedAt = draft.updated_at;
     this.published = new Published(draft.published);
     this.save = save;
@@ -25,6 +26,7 @@ export class Editor {
     this.listeners = new Set();
     this.selected = 0;
     this.opened = null;
+    this.openedRule = null;
     this.tables = null;
   }
 
@@ -102,6 +104,7 @@ export class Editor {
       this.state = this.manifest === sent ? "saved" : "waiting";
       if (this.state === "saved") {
         this.problems = saved.problems;
+        this.kinds = { ...this.kinds, ...saved.kinds };
       }
     } catch (error) {
       this.state = error.status === 409 || error.status === 404 ? "conflict" : "failed";

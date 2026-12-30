@@ -4,7 +4,8 @@ import json
 import pytest
 
 from saigonos_core.entities import ENTITY_LENGTH, FIELD_LENGTH, Entity
-from saigonos_core.model_sql import ACCENTED, PLAIN, STORED, Stored, model_change
+from saigonos_core.model_columns import ACCENTED, PLAIN
+from saigonos_core.model_sql import STORED, model_change
 
 MANAGER, STAFF = "thiet-bi.quan-ly", "thiet-bi.nhan-vien"
 ALL = [{"roles": [MANAGER], "allow": ["read", "create", "update", "delete"]}]
@@ -21,13 +22,17 @@ def entity(*fields, name="phong", access=ALL, **changes):
 
 
 def change(old, new):
-    return model_change("thiet_bi_user", [Stored(entity=item) for item in old], new)
+    return model_change("thiet_bi", model_change("thiet_bi", [], old).state, new)
+
+
+def entities(state):
+    return [item.entity for item in state]
 
 
 def altered(before, after):
     found = change([entity(*before)], [entity(*after)])
     assert found.problems == []
-    rights = ("DROP POLICY", "CREATE POLICY", "GRANT", "REVOKE")
+    rights = ("DROP POLICY", "CREATE POLICY", "GRANT", "REVOKE", "SET ")
     return [item for item in found.statements if not item.startswith(rights)], found
 
 
@@ -53,7 +58,7 @@ def test_new_entity_gets_table_rules_rights_and_triggers():
         "Thêm bảng Phòng (bao_hong) có 4 trường.",
         "Thêm bảng Phòng (phong) có 2 trường.",
     ]
-    assert found.state == [Stored(entity=broken), Stored(entity=rooms)]
+    assert entities(found.state) == [broken, rooms]
     for expected in (
         '"ma" text COLLATE "vi-x-icu" NOT NULL,',
         'CREATE UNIQUE INDEX "phong_ma_unique" ON "phong" ("ma" COLLATE "C")',
@@ -64,6 +69,7 @@ def test_new_entity_gets_table_rules_rights_and_triggers():
         'ALTER TABLE "bao_hong" ENABLE ROW LEVEL SECURITY',
         'ON "phong" FOR EACH ROW EXECUTE FUNCTION core.audit()',
         'ON "phong" FOR EACH ROW EXECUTE FUNCTION core.touch_row()',
+        'ON "phong" FOR EACH STATEMENT EXECUTE FUNCTION core.take_turn()',
         'GRANT INSERT ("tom_tat", "phong", "muc", "so") ON "bao_hong" TO "thiet_bi_user"',
         'GRANT UPDATE ("ma", "ten") ON "phong" TO "thiet_bi_user"',
         'GRANT SELECT ON "phong" TO "thiet_bi_user"',
@@ -96,8 +102,8 @@ def test_policies_join_rules_and_keep_own_rows():
 def test_unchanged_model_has_no_statement():
     found = change([entity()], [entity()])
 
-    assert (found.statements, found.lines, found.problems) == ([], [], [])
-    assert found.state == [Stored(entity=entity())]
+    assert (found.statements, found.lines, found.problems, found.counts) == ([], [], [], [])
+    assert found.state == change([], [entity()]).state
 
 
 def test_text_in_statements_is_quoted():
@@ -119,13 +125,30 @@ def test_new_field_is_added_with_its_default_and_enters_search():
     assert found.lines == ["Thêm trường Tên (mo_ta) vào bảng Phòng."]
 
 
-def test_required_field_added_to_existing_table_needs_default():
-    found = change([entity()], [entity(field(), field("ma", required=True))])
+@pytest.mark.parametrize(
+    ("before", "needed", "reason"),
+    [
+        ([field()], field("ma", required=True), "Hãy đặt giá trị mặc định cho trường này."),
+        ([field()], field(required=True), "Hãy đặt giá trị mặc định cho trường này."),
+        (
+            [field()],
+            field("phong", type="reference", entity="phong_cha", required=True),
+            "Hãy bỏ bắt buộc, cài đặt, điền đủ các dòng này rồi mới đặt bắt buộc.",
+        ),
+    ],
+    ids=["truong-moi", "truong-cu", "lien-ket"],
+)
+def test_required_field_counts_rows_without_value(before, needed, reason):
+    parent = entity(name="phong_cha")
+    after = [needed] if needed["name"] == "ten" else [*before, needed]
 
-    assert found.problems == [
-        "Trường Tên là bắt buộc nhưng bảng Phòng đã có từ trước. "
-        "Hãy đặt giá trị mặc định cho trường này để các dòng cũ có giá trị."
-    ]
+    found = change([entity(*before), parent], [entity(*after), parent])
+
+    [count] = found.counts
+    assert (found.problems, count.kind) == ([], "problem")
+    assert count.text == (
+        "Trường Tên là bắt buộc nhưng bảng Phòng có {count} dòng chưa có giá trị. " + reason
+    )
 
 
 @pytest.mark.parametrize(
@@ -177,10 +200,13 @@ def test_changed_rules_alter_column(old, new, expected):
 def test_field_that_becomes_required_fills_old_rows_first():
     found = change([entity()], [entity(field(required=True, default="Chưa rõ"))])
 
-    assert found.statements == [
+    assert [item for item in found.statements if "saigonos." not in item][1:] == [
         """ALTER TABLE "phong" ALTER COLUMN "ten" SET DEFAULT 'Chưa rõ'::text""",
         """UPDATE "phong" SET "ten" = 'Chưa rõ'::text WHERE "ten" IS NULL""",
         'ALTER TABLE "phong" ALTER COLUMN "ten" SET NOT NULL',
+    ]
+    assert [count.text for count in found.counts] == [
+        "Điền giá trị mặc định vào trường Tên cho {count} dòng của bảng Phòng."
     ]
 
 
@@ -222,7 +248,7 @@ def test_dropped_field_is_hidden_and_comes_back_with_its_data():
     ) in hidden.statements
     assert [item.name for item in hidden.state[0].hidden_fields] == ["ghi_chu"]
 
-    shown = model_change("thiet_bi_user", hidden.state, [entity(field(), note)])
+    shown = model_change("thiet_bi", hidden.state, [entity(field(), note)])
 
     assert shown.lines == ["Dùng lại trường Tên (ghi_chu) của bảng Phòng cùng dữ liệu cũ."]
     assert (
@@ -231,7 +257,7 @@ def test_dropped_field_is_hidden_and_comes_back_with_its_data():
     )
     assert 'GRANT SELECT ON "phong" TO "thiet_bi_user"' in shown.statements
     assert not any('ADD COLUMN "' in statement for statement in shown.statements)
-    assert shown.state == [Stored(entity=entity(field(), note))]
+    assert shown.state == change([], [entity(field(), note)]).state
 
 
 def test_dropped_entity_is_hidden_and_comes_back_with_its_data():
@@ -240,9 +266,9 @@ def test_dropped_entity_is_hidden_and_comes_back_with_its_data():
     assert hidden.lines == ["Bỏ bảng Phòng (tang), dữ liệu đã nhập được giữ lại."]
     assert hidden.statements[-1] == 'REVOKE ALL ON "tang" FROM "thiet_bi_user"'
     assert not any("DROP TABLE" in statement for statement in hidden.statements)
-    assert model_change("thiet_bi_user", hidden.state, [entity()]).state == hidden.state
+    assert model_change("thiet_bi", hidden.state, [entity()]).state == hidden.state
 
-    shown = model_change("thiet_bi_user", hidden.state, [entity(), entity(name="tang")])
+    shown = model_change("thiet_bi", hidden.state, [entity(), entity(name="tang")])
 
     assert shown.lines == ["Dùng lại bảng Phòng (tang) cùng dữ liệu cũ."]
     assert 'GRANT SELECT ON "tang" TO "thiet_bi_user"' in shown.statements
@@ -270,10 +296,10 @@ def test_changed_words_are_told_and_run_no_statement():
     old = entity(field(), field("muc", type="choice", choices=CHOICES))
     new = entity(field(hint="Tên đầy đủ."), field("muc", type="choice", choices=choices))
 
-    assert change([old], [new]).lines == ["Đổi chữ hiển thị của bảng Phòng."]
+    assert change([old], [new]).lines == ["Đổi cách hiển thị của bảng Phòng."]
     assert change([old], [new]).statements == []
     assert change([old], [entity(*old.fields, title="Buồng")]).lines == [
-        "Đổi chữ hiển thị của bảng Buồng."
+        "Đổi cách hiển thị của bảng Buồng."
     ]
 
 

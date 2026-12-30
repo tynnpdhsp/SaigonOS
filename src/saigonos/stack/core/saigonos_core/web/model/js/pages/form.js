@@ -3,71 +3,105 @@ import { h } from "../../../shared/js/components/dom.js";
 import { button } from "../../../shared/js/components/link.js";
 import { notice } from "../../../shared/js/components/notice.js";
 import { panel } from "../../../shared/js/components/panel.js";
-import { control } from "../components/fields.js";
-import { createRow, rowOf, updateRow } from "../services/rows.js";
+import { linesForm } from "../components/lines.js";
+import { rowForm } from "../components/rowform.js";
+import { createRow, linesOf, rowOf, updateRow } from "../services/rows.js";
 import { explained } from "../utils/errors.js";
-import { alias, inner } from "../utils/model.js";
+import { same, takenFrom } from "../utils/figures.js";
+import { layoutOf } from "../utils/layout.js";
+import { inner } from "../utils/model.js";
 
 const NOT_ALLOWED = "Tài khoản không có quyền sửa dữ liệu này.";
 const WRONG = "Có ô chưa đúng. Hãy xem lời nhắc dưới từng ô.";
 
-function formPage({ entity, go }, { controls, title, back, store }) {
+const seenOnNew = (entity) => (field) => field.type !== "code" && (field.type !== "rollup" || entity.parts.includes(field.rollup.table));
+
+function formPage({ model, entity, go }, { row = null, lines = [], starts = {}, title, back, store }) {
+  const { groups, parts } = layoutOf(entity);
+  let taken = {};
+  const form = rowForm(entity, {
+    row,
+    starts,
+    taken: (field) => (entity.parts.includes(field.rollup.table) ? takenFrom(field, taken[field.rollup.table] ?? []) : (row?.[field.name] ?? null)),
+  });
+  const tables = parts.map(({ part, totals }, index) => linesForm(part, lines[index] ?? [], totals.map((field) => form.nodeOf(field)), refresh));
+  if (!row) {
+    tables.forEach((table) => table.add());
+  }
+  const shown = row ? groups : groups.map((group) => ({ ...group, fields: group.fields.filter(seenOnNew(entity)) }));
+  const panels = shown
+    .filter(({ fields }) => fields.length > 0)
+    .map((group) => ({ fields: group.fields, node: panel(group.title, h("div", { class: "fields" }, group.fields.map((field) => form.nodeOf(field)))) }));
   const problem = h("div");
   const save = h("button", { type: "submit", class: "button" }, "Lưu");
-  const form = h(
+  const needed = [entity, ...entity.lines].some((item) => item.fields.some((field) => field.required));
+  const node = h(
     "form",
-    { novalidate: true },
+    { novalidate: true, oninput: refresh, onchange: refresh },
     problem,
-    panel(
-      "Thông tin",
-      [
-        h("div", { class: "fields" }, controls.map((item) => item.node)),
-        controls.some((item) => item.field.required) ? h("p", { class: "field-note" }, "Ô có dấu * phải có giá trị.") : null,
-      ],
-    ),
+    panels.map((item) => item.node),
+    tables.map((item) => item.node),
+    needed ? h("p", { class: "field-note form-note" }, "Ô có dấu * phải có giá trị.") : null,
     h("div", { class: "actions" }, save, entity.can("read") ? button("Hủy", () => go(back[0]), { kind: "secondary" }) : null),
   );
 
+  function refresh() {
+    taken = Object.fromEntries(tables.map((table) => [table.part.name, table.refresh()]));
+    form.refresh();
+    panels.forEach((item) => {
+      item.node.hidden = item.fields.every((field) => form.nodeOf(field).hidden);
+    });
+  }
+
+  function place(field) {
+    const found = field && form.controlOf(field);
+    return found && !found.node.hidden ? found : null;
+  }
+
   async function submit() {
-    const found = controls.map((item) => [item, item.read()]);
-    const wrong = found.find(([, result]) => !result.ok);
+    const main = form.read();
+    const rest = tables.map((table) => [table.part.name, table.read()]);
+    const wrong = main.wrong ?? rest.map(([, found]) => found.wrong).find(Boolean);
     if (wrong) {
       problem.replaceChildren(notice("error", WRONG));
-      wrong[0].focus();
+      wrong.focus();
       return;
     }
     problem.replaceChildren();
     save.disabled = true;
     try {
-      await store(Object.fromEntries(found.map(([item, result]) => [item.field.name, result.value])));
+      await store(main.values, Object.fromEntries(rest.map(([name, { values }]) => [name, values])));
     } catch (error) {
-      const { field, text } = store.explain(error);
-      const place = field && controls.find((item) => item.field === field);
-      if (place) {
-        place.fail(text);
-        place.focus();
+      const { field, text } = explained(error, model, entity);
+      const found = place(field);
+      found?.fail(text);
+      problem.replaceChildren(notice("error", found ? WRONG : text));
+      if (found) {
+        found.focus();
+      } else {
+        problem.scrollIntoView({ block: "center" });
       }
-      problem.replaceChildren(notice("error", place ? WRONG : text));
     } finally {
       save.disabled = false;
     }
   }
 
-  form.addEventListener("submit", (event) => {
+  node.addEventListener("submit", (event) => {
     event.preventDefault();
     submit();
   });
-  return { title, back: entity.can("read") ? back : null, content: [form] };
+  refresh();
+  return { title, back: entity.can("read") ? back : null, content: [node] };
 }
 
 async function startOf(model, field, query, signal) {
   const id = field.entity && query.get(field.name);
   if (!id || !/^[0-9]+$/.test(id)) {
-    return null;
+    return [field.name, null];
   }
   const target = model.entity(field.entity);
   const row = await rowOf(model, target, id, signal);
-  return { id: row.id, name: target.fullNameOf(row) };
+  return [field.name, { id: row.id, name: target.fullNameOf(row), row }];
 }
 
 export async function newPage(context) {
@@ -75,44 +109,30 @@ export async function newPage(context) {
   if (!entity.can("create")) {
     throw new Error("Tài khoản không có quyền thêm dữ liệu.");
   }
-  const starts = await Promise.all(entity.fields.map((field) => startOf(model, field, query, signal)));
-  const controls = entity.fields.map((field, index) => control(model, field, field.default ?? null, starts[index]));
+  const starts = Object.fromEntries(await Promise.all(entity.fields.map((field) => startOf(model, field, query, signal))));
   const name = inner(entity.title);
 
-  async function store(values) {
-    const id = await createRow(entity, values);
+  async function store(values, lines) {
+    const id = await createRow(entity, values, lines);
     go(id === null ? entity.path("them") : entity.path(id), `Đã thêm ${name}.`);
   }
-  store.explain = (error) => explained(error, model, entity);
-  return formPage(context, { controls, title: `Thêm ${name}`, back: [entity.path(), entity.title], store });
+  return formPage(context, { starts, title: `Thêm ${name}`, back: [entity.path(), entity.title], store });
 }
 
 export async function editPage(context) {
   const { model, entity, id, signal, go } = context;
-  const row = await rowOf(model, entity, id, signal);
+  const [row, ...lines] = await Promise.all([rowOf(model, entity, id, signal), ...entity.lines.map((part) => linesOf(model, part, id, signal))]);
   if (!entity.can("update", row)) {
     throw new Error(NOT_ALLOWED);
   }
-  const controls = entity.fields.map((field) => {
-    const found = field.entity && row[alias(field)];
-    const linked = row[field.name] === null || !field.entity ? null : { id: row[field.name], name: model.entity(field.entity).fullNameOf(found || { id: row[field.name] }) };
-    return control(model, field, row[field.name], linked);
-  });
 
-  async function store(values) {
+  async function store(values, found) {
     const changed = Object.entries(values).filter(([name, value]) => !same(entity.field(name), value, row[name]));
-    if (changed.length > 0) {
-      await updateRow(entity, row, Object.fromEntries(changed));
+    const whole = entity.parts.length > 0;
+    if (whole || changed.length > 0) {
+      await updateRow(entity, row, whole ? values : Object.fromEntries(changed), found);
     }
-    go(entity.path(id), changed.length > 0 ? "Đã lưu thay đổi." : null);
+    go(entity.path(id), whole || changed.length > 0 ? "Đã lưu thay đổi." : null);
   }
-  store.explain = (error) => explained(error, model, entity);
-  return formPage(context, { controls, title: `Sửa ${entity.mention(row)}`, back: [entity.path(id), entity.nameOf(row)], store });
-}
-
-const toMinute = (value) => Math.floor(new Date(value).getTime() / 60_000);
-
-function same(field, typed, stored) {
-  const timed = field.type === "datetime" && typed && stored;
-  return timed ? toMinute(typed) === toMinute(stored) : typed === stored;
+  return formPage(context, { row, lines, title: `Sửa ${entity.mention(row)}`, back: [entity.path(id), entity.nameOf(row)], store });
 }

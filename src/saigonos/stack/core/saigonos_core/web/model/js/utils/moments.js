@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+import { fromLocal, toLocal } from "../../../shared/js/utils/format.js";
+
+export const DAY = 86_400_000;
+export const HOUR = 3_600_000;
+
+const localDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short" });
+
+export const today = () => localDay.format(new Date());
+export const dayOf = (moment) => localDay.format(new Date(moment));
+export const dayNumber = (day) => Date.parse(`${day}T00:00:00Z`) / DAY;
+export const dayAt = (number) => new Date(number * DAY).toISOString().slice(0, 10);
+export const clockSeconds = (time) => time.split(":").reduce((sum, part) => sum * 60 + Number(part), 0) * (time.length > 5 ? 1 : 60);
+export const momentAt = (milliseconds) => fromLocal(toLocal(milliseconds));
+
+export function defaultOf(field) {
+  if (field.type === "date" && field.default === "today") {
+    return today();
+  }
+  return field.type === "datetime" && field.default === "now" ? new Date().toISOString() : (field.default ?? null);
+}

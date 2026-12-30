@@ -52,9 +52,11 @@ Mỗi thực thể là một bảng trong schema của ứng dụng. Ví dụ sa
 |---|---|---|
 | `name` | Có | Tên bảng, gồm chữ thường không dấu, chữ số và dấu gạch dưới, dài tối đa 28 ký tự |
 | `title` | Có | Tên hiện trên menu và màn hình |
-| `label` | Không | Trường dùng làm tên của mỗi dòng, ví dụ khi thực thể khác trỏ tới dòng đó. Trường này có kiểu `text` hoặc `long_text`. Mặc định là trường `text` đầu tiên |
+| `label` | Không | Trường dùng làm tên của mỗi dòng, ví dụ khi thực thể khác trỏ tới dòng đó. Trường này có kiểu `text`, `long_text` hoặc `code`. Mặc định là trường `text` đầu tiên |
 | `fields` | Có | Các trường của thực thể, tối đa 60 trường |
-| `access` | Có | Quyền của các role, như ở mục [Quyền](#quyền) |
+| `access` | Có | Quyền của các role, như ở mục [Quyền](#quyền). Bảng con không khai mục này |
+| `part_of` | Không | Tên thực thể cha, khi thực thể này là [bảng con](entity-logic.md#bảng-con) |
+| `rules` | Không | Các [quy tắc](entity-logic.md#quy-tắc) mà mỗi dòng phải đạt |
 
 Một ứng dụng có tối đa 40 thực thể.
 
@@ -62,24 +64,37 @@ Một ứng dụng có tối đa 40 thực thể.
 
 | Kiểu | Giá trị | Tùy chọn riêng |
 |---|---|---|
-| `text` | Một dòng chữ. Đây là kiểu mặc định | `max_length`, mặc định 200 |
+| `text` | Một dòng chữ. Đây là kiểu mặc định | `max_length`, mặc định 200, và `format` |
 | `long_text` | Đoạn văn bản nhiều dòng | `max_length`, mặc định 5000 |
-| `integer` | Số nguyên | `min`, `max` |
-| `number` | Số có phần thập phân | `min`, `max` |
+| `integer` | Số nguyên | `min`, `max`, `unit` |
+| `number` | Số có phần thập phân | `min`, `max`, `unit`, `decimals` |
 | `boolean` | Có hoặc không | |
 | `date` | Ngày | |
 | `datetime` | Ngày và giờ | |
+| `time` | Giờ trong ngày | |
 | `choice` | Một trong các lựa chọn khai ở `choices` | `choices`, bắt buộc |
+| `multi_choice` | Một hoặc nhiều lựa chọn khai ở `choices` | `choices`, bắt buộc |
 | `reference` | Một dòng của thực thể khác, hoặc của chính thực thể đó | `entity`, bắt buộc |
+| `code` | [Mã tự tăng](entity-logic.md#mã-tự-tăng), ví dụ `DN-2026-0001` | `pattern`, bắt buộc |
+| `formula` | Kết quả của một [công thức](entity-logic.md#công-thức) | `formula`, bắt buộc, `unit`, `decimals` |
+| `rollup` | Số liệu [tính từ các dòng của thực thể khác](entity-logic.md#số-liệu-từ-bảng-khác) | `rollup`, bắt buộc, `unit`, `decimals` |
 
-Mỗi trường có tên cột `name` dài tối đa 26 ký tự, tên hiển thị `title` và các tùy chọn chung sau:
+Mỗi trường có tên cột `name` dài tối đa 26 ký tự, tên hiển thị `title` và các tùy chọn sau:
 
 - `required`: trường phải có giá trị.
-- `unique`: hai dòng không được có cùng giá trị. Tùy chọn này không dùng được với `long_text` và `boolean`. Trường `text` có tùy chọn này dài tối đa 500 ký tự.
-- `default`: giá trị mặc định, không dùng được với `reference`. Ngày viết theo dạng `2026-12-30`, ngày giờ viết kèm múi giờ như `2026-12-30T08:00:00+07:00`.
+- `unique`: hai dòng không được có cùng giá trị. Tùy chọn này không dùng được với `long_text`, `boolean` và `multi_choice`. Trường `text` có tùy chọn này dài tối đa 500 ký tự.
+- `default`: giá trị mặc định, không dùng được với `reference` và `multi_choice`. Ngày viết theo dạng `2026-12-30`, ngày giờ viết kèm múi giờ như `2026-12-30T08:00:00+07:00`. Giá trị `today` là ngày nhập, `now` là thời điểm nhập.
+- `format`: dạng của trường `text`, là `email`, `phone` hoặc `url`.
+- `unit`: đơn vị hiện sau số, ví dụ `đồng` hoặc `%`.
+- `decimals`: số chữ số thập phân.
 - `hint`: câu hướng dẫn hiện dưới ô nhập.
+- `group`: tên của một nhóm mới trên form, bắt đầu từ trường này.
+- `wide`: ô nhập rộng cả dòng của form.
+- `show_when`: trường [chỉ hiện khi đạt điều kiện](entity-logic.md#trường-hiện-theo-điều-kiện).
 
-Mỗi lựa chọn của kiểu `choice` có giá trị lưu `value`, chữ hiển thị `title` và màu của nhãn `color`. Màu là `gray`, `blue`, `green`, `gold` hoặc `red`, mặc định là `gray`. Ví dụ:
+Ba kiểu `code`, `formula` và `rollup` do cơ sở dữ liệu tính. Người dùng không nhập được, và lời gọi API ghi vào các trường này bị từ chối.
+
+Mỗi lựa chọn của kiểu `choice` và `multi_choice` có giá trị lưu `value`, chữ hiển thị `title` và màu của nhãn `color`. Màu là `gray`, `blue`, `green`, `gold` hoặc `red`, mặc định là `gray`. Ví dụ:
 
 ```json
 {
@@ -115,7 +130,7 @@ Menu có một mục cho mỗi thực thể mà người dùng được xem ho�
 
 - Danh sách: 20 dòng mỗi trang, hiện trường `label` và tối đa 5 trường khác theo thứ tự khai báo. Bấm vào tên cột để sắp xếp. Danh sách lọc được theo 3 trường `choice` hoặc `boolean` đầu tiên và tìm được trong các trường `text`, gõ có dấu hay không dấu đều được.
 - Chi tiết: mọi trường của dòng, người tạo, thời điểm tạo và sửa, cùng các dòng của thực thể khác đang trỏ tới dòng này.
-- Thêm và sửa: mỗi trường có ô nhập theo kiểu của trường. Ô của trường `reference` tìm dòng theo các trường `text` và hiện kèm trường `unique` của dòng, ví dụ mã thiết bị. Khi hai người cùng sửa một dòng, người lưu sau nhận thông báo và phải mở lại trang.
+- Thêm và sửa: mỗi trường có ô nhập theo kiểu của trường. Kết quả của công thức hiện ngay khi gõ. Ô của trường `reference` tìm dòng theo các trường `text` và hiện kèm trường `unique` của dòng, ví dụ mã thiết bị. Khi hai người cùng sửa một dòng, người lưu sau nhận thông báo và phải mở lại trang.
 
 ![Chi tiết một phòng cùng các thiết bị trong phòng](../assets/entities/detail.png)
 
@@ -130,7 +145,8 @@ Lõi tạo sẵn các cột sau trong mỗi bảng. Trường của thực thể
 | `id` | Khóa chính, số tăng dần |
 | `owner`, `owner_name` | Mã và họ tên của người tạo |
 | `created_at`, `updated_at` | Thời điểm tạo và thời điểm sửa gần nhất |
-| `search_text` | Nội dung các trường `text`, đã bỏ dấu và đổi thành chữ thường, dùng để tìm kiếm |
+| `search_text` | Nội dung các trường `text` và `code`, đã bỏ dấu và đổi thành chữ thường, dùng để tìm kiếm |
+| `parent`, `position` | Mã của dòng cha và thứ tự trong dòng cha, chỉ có ở bảng con |
 
 API của ứng dụng dùng các bảng này như ở trang [Dữ liệu và API](database.md). Ví dụ, lời gọi sau tìm thiết bị theo tên và lấy kèm tên phòng:
 
@@ -158,10 +174,13 @@ Kế hoạch cài đặt:
 
 | Thay đổi | Kết quả |
 |---|---|
-| Thêm thực thể hoặc trường | Bảng hoặc cột được tạo. Trường bắt buộc thêm vào thực thể đã có phải khai `default`, để các dòng cũ có giá trị |
-| Bỏ thực thể hoặc trường | Bảng hoặc cột bị ẩn khỏi API và màn hình, dữ liệu được giữ lại. Khai báo lại thì dữ liệu cũ hiện lại |
-| Đổi `title`, `hint`, `label` hoặc màu của lựa chọn | Màn hình dùng giá trị mới |
-| Đổi `required`, `unique`, `max_length`, `min`, `max` hoặc các giá trị của `choices` | Quy tắc của bảng được đổi. Khi dữ liệu đang có không đạt quy tắc mới, lệnh cài đặt dừng và không thay đổi gì |
+| Thêm thực thể hoặc trường | Bảng hoặc cột được tạo. Trường bắt buộc thêm vào thực thể đã có dòng phải khai `default`, để các dòng cũ có giá trị |
+| Bỏ thực thể hoặc trường | Bảng hoặc cột bị ẩn khỏi API và màn hình, dữ liệu được giữ lại. Khai báo lại thì dữ liệu cũ hiện lại. Trường `formula` và `rollup` được xóa, vì tính lại được |
+| Đổi `title`, `hint`, `label`, `group` hoặc màu của lựa chọn | Màn hình dùng giá trị mới |
+| Đổi `required`, `unique`, `format`, `max_length`, `min`, `max` hoặc `decimals` | Quy tắc của bảng được đổi. Kế hoạch đếm số dòng không đạt quy tắc mới, và lệnh cài đặt dừng khi còn dòng như vậy |
+| Bỏ một lựa chọn trong `choices` | Khi còn dòng đang chọn giá trị đó, lệnh cài đặt dừng. Để chuyển các dòng này sang lựa chọn khác, khai giá trị cũ ở `replaces` của lựa chọn thay thế |
+| Đổi `formula` hoặc `rollup` | Mọi dòng được tính lại |
+| Đổi `rules` | Dòng cũ không đạt quy tắc `check` được giữ nguyên. Với `unique` và `no_overlap`, lệnh cài đặt dừng khi còn dòng không đạt |
 | Đổi kiểu | Chỉ đổi được `text` sang `long_text` và `integer` sang `number`. Với kiểu khác, hãy thêm một trường mới |
 | Đổi `name` | Được coi là bỏ trường cũ và thêm trường mới. Để đổi chữ trên màn hình, sửa `title` |
 
@@ -169,4 +188,4 @@ Mọi thay đổi của mô hình nằm trong một transaction. Mỗi lần đ�
 
 ## Dùng cùng file SQL
 
-Ứng dụng có `entities` vẫn dùng được các phần khác của bản khai báo. Các file trong thư mục `database` chạy sau khi mô hình đã được áp dụng, nên thêm được trigger, hàm và view cho các bảng của mô hình. File SQL không nên sửa cột, quy tắc và quyền do lõi tạo, vì lõi không biết các thay đổi này. View cần ghi rõ tên cột thay cho `SELECT *`. Lõi tạo lại cột `search_text` khi các trường `text` thay đổi, và việc này bị PostgreSQL từ chối khi có view đang dùng cột đó.
+Ứng dụng có `entities` vẫn dùng được các phần khác của bản khai báo. Các file trong thư mục `database` chạy sau khi mô hình đã được áp dụng, nên thêm được trigger, hàm và view cho các bảng của mô hình. File SQL không nên sửa cột, quy tắc và quyền do lõi tạo, vì lõi không biết các thay đổi này. View cần ghi rõ tên cột thay cho `SELECT *`. Lõi tạo lại cột `search_text` khi các trường `text` và `code` thay đổi, và việc này bị PostgreSQL từ chối khi có view đang dùng cột đó.

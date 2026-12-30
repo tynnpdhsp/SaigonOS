@@ -10,6 +10,7 @@ export function problemList(editor, open) {
     if (place.entity !== null) {
       editor.selected = place.entity;
       editor.opened = place.field;
+      editor.openedRule = place.rule;
     }
     open(place.tab);
   };

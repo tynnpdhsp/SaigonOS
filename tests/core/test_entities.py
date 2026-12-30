@@ -65,12 +65,38 @@ def problems(tmp_path):
         field(type="boolean", required=True, default=False),
         field(type="date", default="2026-12-30"),
         field(type="datetime", default="2026-12-30T08:00:00+07:00"),
+        field(type="time", unique=True, default="08:30"),
         field(type="choice", choices=CHOICE, default="tot"),
+        field(type="multi_choice", choices=CHOICE, required=True),
         field(type="reference", entity="phong", unique=True),
+        field(type="code", pattern="TB-{year}{month}-{number:4}"),
+        field(type="formula", formula="tang * 2", unit="m", decimals=1),
+        field(type="rollup", rollup={"table": "phong", "link": "cha", "take": "count"}),
     ],
     ids=TYPES,
 )
 def test_every_type_takes_its_options(problems, found):
+    floor = field(name="tang", type="integer", group="Vị trí", wide=True)
+    above = field(name="cha", type="reference", entity="phong")
+    shown = [{"field": "tang", "op": ">", "value": 1}]
+    more = {"show_when": shown} if "default" in found else {}
+
+    assert problems(entity(floor, above, found | more)) == []
+
+
+@pytest.mark.parametrize(
+    "found",
+    [
+        field(format="email", default="a@b.vn"),
+        field(format="phone"),
+        field(format="url"),
+        field(type="number", unit="đồng", decimals=0),
+        field(type="date", default="today"),
+        field(type="datetime", default="now"),
+    ],
+    ids=["email", "dien-thoai", "duong-dan", "don-vi", "hom-nay", "bay-gio"],
+)
+def test_options_of_known_types(problems, found):
     assert problems(entity(found)) == []
 
 
@@ -117,6 +143,41 @@ def test_every_type_takes_its_options(problems, found):
             field(type="choice", choices=[CHOICE[0] | {"color": "tím"}]),
             f"{FIELD}.choices[0].color: Màu của lựa chọn phải là gray, blue, green, gold hoặc red.",
         ),
+        (
+            field(type="choice", choices=[CHOICE[0] | {"replaces": ["hong"]}, CHOICE[1]]),
+            f"{FIELD}: Mỗi giá trị cũ chỉ được thay bằng một lựa chọn và không được trùng một "
+            "lựa chọn đang dùng.",
+        ),
+        (field(type="code"), f"{FIELD}: Kiểu code cần có pattern."),
+        (
+            field(type="code", pattern="TB-{year}"),
+            f"{FIELD}: Mẫu mã phải có đúng một phần số thứ tự, ví dụ {{number:4}}.",
+        ),
+        (
+            field(type="code", pattern="TB-{month}-{number:4}"),
+            f"{FIELD}: Mẫu mã có {{month}} thì phải có cả {{year}}, để mã không trùng giữa các "
+            "năm.",
+        ),
+        (
+            field(type="code", pattern="Thiết bị {number:4}"),
+            f"{FIELD}: Mẫu mã gồm chữ cái không dấu, chữ số, các dấu . / _ - và các phần "
+            "{year}, {month}, {number:4}.",
+        ),
+        (
+            field(type="code", pattern="TB{number:4}", required=True),
+            f"{FIELD}: Kiểu code không dùng được required.",
+        ),
+        (field(type="number", format="email"), f"{FIELD}: Kiểu number không dùng được format."),
+        (field(format="so"), f"{FIELD}.format: Dạng của trường chữ phải là email, phone hoặc url."),
+        (
+            field(show_when=[{"field": "tang", "op": "="}]),
+            f"{FIELD}.show_when[0]: Điều kiện filled, empty không cần giá trị. Các phép so sánh "
+            "khác cần value hoặc other.",
+        ),
+        (
+            field(show_when=[{"field": "tang", "op": "trong", "value": 1}]),
+            f"{FIELD}.show_when[0].op: Phép so sánh phải là =, !=, <, <=, >, >=, filled, empty.",
+        ),
     ],
     ids=[
         "ten-co-dau",
@@ -135,6 +196,16 @@ def test_every_type_takes_its_options(problems, found):
         "lua-chon-lap",
         "gia-tri-lua-chon-co-dau",
         "mau-la",
+        "thay-gia-tri-dang-dung",
+        "ma-thieu-mau",
+        "ma-thieu-so",
+        "ma-thieu-nam",
+        "ma-co-dau",
+        "ma-bat-buoc",
+        "dang-cua-so",
+        "dang-la",
+        "dieu-kien-thieu-gia-tri",
+        "phep-so-sanh-la",
     ],
 )
 def test_each_invalid_field_has_its_own_message(problems, found, expected):
@@ -194,7 +265,7 @@ def test_names_are_declared_once_and_label_is_a_field(problems):
     assert problems(entity(field(), field()), entity(label="ma")) == [
         'entities[1].name: Thực thể "phong" được khai báo hai lần.',
         'entities[0].fields[1].name: Trường "ten" được khai báo hai lần.',
-        'entities[1].label: Thực thể không có trường "ma" kiểu text hoặc long_text.',
+        'entities[1].label: Thực thể không có trường "ma" kiểu text, long_text hoặc code.',
     ]
 
 
@@ -269,7 +340,7 @@ def test_label_is_first_text_field_unless_declared():
 
 def test_label_must_be_text(problems):
     assert problems(entity(field(name="tang", type="integer"), label="tang")) == [
-        'entities[0].label: Thực thể không có trường "tang" kiểu text hoặc long_text.'
+        'entities[0].label: Thực thể không có trường "tang" kiểu text, long_text hoặc code.'
     ]
 
 
@@ -298,21 +369,3 @@ def test_schema_describes_defaults_and_columns_of_core():
     assert str(LONG_TEXT_LENGTH) in described["max_length"]["description"]
     assert described["type"]["enum"] == list(TYPES)
     assert {"id", "owner", "owner_name", "created_at", "updated_at"} < set(SYSTEM_FIELDS)
-
-
-def test_description_for_pages_spells_out_limits_and_rights():
-    access = [{"roles": ["thiet-bi.quan-ly"], "allow": ["update"], "own": True}]
-    fields = [field(), field(name="muc", type="choice", choices=CHOICE)]
-    data = APP | {"entities": [entity(*fields, access=access)]}
-
-    [found] = [item.described() for item in Manifest.model_validate(data).entities]
-
-    assert (found["name"], found["title"], found["label"]) == ("phong", "Phòng", "ten")
-    assert found["fields"][0] == {
-        **{"name": "ten", "title": "Tên", "type": "text", "required": False, "unique": False},
-        "max_length": TEXT_LENGTH,
-    }
-    assert found["fields"][1]["choices"][0] == CHOICE[0] | {"color": "gray"}
-    assert found["access"] == [
-        {"roles": ["thiet-bi.quan-ly"], "allow": ["read", "update"], "own": True}
-    ]

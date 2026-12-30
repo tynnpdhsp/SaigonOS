@@ -31,8 +31,8 @@ from saigonos_core.entities import (
     ENTITY_LITERALS,
     ENTITY_RULES,
     Entity,
-    entity_errors,
 )
+from saigonos_core.entity_checks import entity_errors
 from saigonos_core.patterns import (
     NAME_PATTERN,
     SQL_NAME_PATTERN,

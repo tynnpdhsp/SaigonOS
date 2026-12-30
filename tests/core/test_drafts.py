@@ -237,10 +237,12 @@ def test_samples_of_template_fit_its_tables(name):
         fields = {field.name: field for field in entity.fields}
         assert sizes[entity.name] >= 3
         for row in template.samples[entity.name]:
-            assert set(row) <= set(fields)
-            assert {name for name, field in fields.items() if field.required} <= set(row)
-            for key, value in row.items():
-                field = fields[key]
+            assert set(row) <= {*fields, *(["parent"] if entity.part_of else [])}
+            needed = {name for name, field in fields.items() if field.needed}
+            assert {name for name in needed if fields[name].default is None} <= set(row)
+            assert row.get("parent", 1) <= sizes[entity.part_of or entity.name]
+            for key in row.keys() & fields.keys():
+                field, value = fields[key], row[key]
                 if field.type == "reference":
                     assert 1 <= value <= sizes[field.entity]
                 if field.type == "choice":
@@ -436,28 +438,31 @@ def test_next_version_raises_the_middle_number(installed, expected):
     assert next_version(installed) == expected
 
 
-def test_required_field_added_to_published_table_needs_value_for_old_rows(call):
-    draft = new(call, app="don-tu")
-    manifest = draft["manifest"]
-    manifest["entities"][0]["fields"] = [
-        {"name": "ten", "title": "Tên", "required": True},
-        {"name": "muc", "title": "Mức", "type": "integer", "required": True, "default": 1},
-        {"name": "cha", "title": "Cha", "type": "reference", "entity": "moi", "required": True},
-    ]
-    fresh = {"name": "moi", "title": "Mới", "access": manifest["entities"][0]["access"]}
-    fresh["fields"] = [{"name": "ten", "title": "Tên", "required": True}]
-    manifest["entities"].append(fresh)
-
-    reply = call("PUT", f"drafts/{draft['id']}", json={"revision": 1, "manifest": manifest})
-
-    assert reply.json()["problems"] == [
-        {"path": ["entities", 0, "fields", 0, "default"], "message": drafts.NEEDS_DEFAULT},
-        {"path": ["entities", 0, "fields", 2, "required"], "message": drafts.NO_REQUIRED_LINK},
-    ]
-    assert refused(call("POST", f"drafts/{draft['id']}/package")) == (409, drafts.NOT_READY)
-
-
 def test_each_folder_of_code_is_a_problem():
     manifest = OLD | {"database": "database", "processes": "processes"}
 
     assert [problem.path for problem in problems_of(manifest)] == [["database"], ["processes"]]
+
+
+def test_kinds_of_computed_fields_are_told_even_when_another_table_is_wrong(call):
+    draft = new(call, template="mua-sam")
+    manifest = draft["manifest"]
+    order, line, goods = manifest["entities"]
+    order["fields"].append(
+        {"name": "han", "title": "Hạn", "type": "formula", "formula": "ngay_can + 7"}
+    )
+    order["fields"].append(
+        {"name": "sai", "title": "Sai", "type": "formula", "formula": "khong_co * 2"}
+    )
+    goods["title"] = " "
+
+    saved = call("PUT", f"drafts/{draft['id']}", json={"revision": 1, "manifest": manifest}).json()
+
+    assert draft["kinds"] == {
+        **{"de_nghi.so_dong": "number", "de_nghi.tong_tien": "number"},
+        **{"dong_hang.don_gia": "number", "dong_hang.thanh_tien": "number"},
+        "mat_hang.da_dat": "number",
+    }
+    assert saved["kinds"]["de_nghi.han"] == "date"
+    assert "de_nghi.sai" not in saved["kinds"]
+    assert line["fields"][2]["formula"] == "mat_hang.don_gia"

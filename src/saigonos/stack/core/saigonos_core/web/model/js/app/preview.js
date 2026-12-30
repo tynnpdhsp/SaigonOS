@@ -5,6 +5,7 @@ import { drawPerson } from "../../../shared/js/layout/account.js";
 import { drawFrame, drawMenu } from "../../../shared/js/layout/frame.js";
 import { memorySource } from "../services/memory.js";
 import { readFrom } from "../services/rows.js";
+import { ledger } from "../utils/ledger.js";
 import { Model } from "../utils/model.js";
 import { keptTables, ME } from "../utils/samples.js";
 import { routesOf } from "./routes.js";
@@ -19,6 +20,7 @@ function start({ model: data, role, tables, samples }) {
   drawPerson(ME.name, role.description);
   const model = new Model(data, { sub: ME.id, name: ME.name, preferred_username: ME.name, realm_access: { roles: [role.name] } });
   const kept = keptTables(model.entities, tables ?? {}, samples);
+  ledger(model, kept).fill();
   tell({ tables: kept });
   readFrom(memorySource(model, kept, (changed) => tell({ tables: changed })));
   const { items, find } = routesOf(model);

@@ -7,6 +7,24 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.11.0] - 2026-12-30
+
+### Thêm
+
+- Năm kiểu trường mới trong `entities`: `time` là giờ, `multi_choice` là chọn nhiều, `code` là mã tự tăng như `DN-2026-0001`, `formula` là công thức và `rollup` là số liệu tính từ các dòng của bảng khác. Trang `docs/apps/entity-logic.md` hướng dẫn cách dùng.
+- Trường `text` có dạng email, số điện thoại, đường dẫn. Số có đơn vị và số chữ số thập phân. Mặc định của ngày nhận giá trị ngày nhập.
+- Bảng con: các dòng chi tiết được nhập ngay trong form của dòng cha, lưu trong cùng một transaction và có quyền theo dòng cha.
+- Quy tắc có câu báo lỗi riêng: điều kiện phải đạt, không trùng theo nhiều trường, không trùng khoảng thời gian.
+- Form chia nhóm, có trường chỉ hiện khi đạt điều kiện. Kết quả của công thức hiện ngay khi gõ.
+- Trình tạo ứng dụng trên console soạn được các phần trên. Công thức viết bằng tên trường tiếng Việt.
+- Hai mẫu ứng dụng có sẵn: đề nghị mua sắm, đặt phòng họp.
+- Kế hoạch cài đặt đếm số dòng chưa đạt quy tắc mới và số dòng sẽ được tính lại. Lựa chọn bị bỏ có thể khai lựa chọn thay thế ở `replaces`.
+
+### Thay đổi
+
+- Trường bắt buộc không có giá trị mặc định thêm được vào bảng chưa có dòng nào.
+- Các lệnh ghi vào bảng sinh từ `entities` chạy lần lượt, để số liệu tổng luôn đúng khi nhiều người cùng sửa.
+
 ## [1.10.0] - 2026-12-30
 
 ### Thêm

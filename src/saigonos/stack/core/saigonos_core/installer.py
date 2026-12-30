@@ -240,7 +240,7 @@ class Installer:
             plan = Plan(problems=[str(item) for item in problems])
             plan.warnings = [str(item) for item in warnings]
             return Result(True, None, plan)
-        plan = plan_of(manifest, folder, asyncio.run(app_state(manifest.name)))
+        plan = plan_of(manifest, folder, asyncio.run(app_state(manifest)))
         plan.warnings = [*(str(item) for item in warnings), *plan.warnings]
         try:
             apps.check_services(apps.admin_settings(), manifest)

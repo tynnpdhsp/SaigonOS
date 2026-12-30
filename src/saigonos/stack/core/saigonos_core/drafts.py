@@ -3,6 +3,7 @@ import io
 import json
 import re
 import zipfile
+from contextlib import suppress
 from datetime import datetime
 from typing import Annotated, Any
 
@@ -24,6 +25,7 @@ from saigonos_core.console import (
 )
 from saigonos_core.downloads import attachment
 from saigonos_core.entities import Entity
+from saigonos_core.expressions import FormulaError
 from saigonos_core.manifest import (
     MANIFEST,
     NAME_LENGTH,
@@ -36,6 +38,7 @@ from saigonos_core.manifest import (
     without_rule_kind,
 )
 from saigonos_core.model_sql import STORED
+from saigonos_core.modeling import Model, described
 from saigonos_core.naming import app_name, renamed
 from saigonos_core.patterns import TEXT_PATTERN, TITLE_LENGTH
 from saigonos_core.plans import version_key
@@ -100,13 +103,6 @@ NOT_READY = "Bản nháp còn chỗ chưa đúng nên chưa phát hành được
 NOT_VALID = "Bản nháp còn chỗ chưa đúng nên chưa xem thử được"
 NEEDS_TITLE = "Hãy đặt tên cho ứng dụng"
 NO_ENTITIES = "Ứng dụng chưa có bảng nào."
-NEEDS_DEFAULT = (
-    "Bảng đã có từ trước nên trường bắt buộc này cần giá trị mặc định để điền cho các dòng cũ."
-)
-NO_REQUIRED_LINK = (
-    "Bảng đã có từ trước nên trường liên kết mới không đặt bắt buộc được, vì các dòng cũ chưa "
-    "có giá trị."
-)
 
 Title = Annotated[str, Field(pattern=TEXT_PATTERN, max_length=TITLE_LENGTH)]
 AppName = Annotated[str, Field(pattern=NAME_PATTERN, max_length=NAME_LENGTH)]
@@ -155,6 +151,7 @@ class Draft(DraftRef):
     manifest: dict[str, Any]
     template: str | None
     problems: list[DraftProblem]
+    kinds: dict[str, str]
     updated_at: datetime
     updated_name: str | None
     published: Published | None
@@ -169,6 +166,7 @@ class Saved(BaseModel):
     revision: int
     updated_at: datetime
     problems: list[DraftProblem]
+    kinds: dict[str, str]
 
 
 class NewName(BaseModel):
@@ -206,26 +204,7 @@ def blank(name: str, title: str) -> dict[str, Any]:
     return {"name": name, "title": title, "version": FIRST_VERSION, "roles": roles, "entities": []}
 
 
-def unfilled(manifest: dict[str, Any], live: dict[str, Any]) -> list[DraftProblem]:
-    known = {
-        entity["name"]: {field["name"]: field for field in entity["fields"]}
-        for entity in live.get("entities", [])
-    }
-    problems = []
-    for index, entity in enumerate(manifest["entities"]):
-        for place, field in enumerate(entity["fields"]):
-            old = known.get(entity["name"], {}).get(field["name"], {})
-            if entity["name"] not in known or not field.get("required") or old.get("required"):
-                continue
-            path = ["entities", index, "fields", place]
-            if field.get("type") == "reference":
-                problems.append(DraftProblem(path=[*path, "required"], message=NO_REQUIRED_LINK))
-            elif field.get("default") is None:
-                problems.append(DraftProblem(path=[*path, "default"], message=NEEDS_DEFAULT))
-    return problems
-
-
-def problems_of(manifest: dict[str, Any], live: dict[str, Any] | None = None) -> list[DraftProblem]:
+def problems_of(manifest: dict[str, Any]) -> list[DraftProblem]:
     problems = [
         DraftProblem(path=[key], message=f"{HAS_CODE}.")
         for key in REQUIRED_FILES
@@ -240,7 +219,22 @@ def problems_of(manifest: dict[str, Any], live: dict[str, Any] | None = None) ->
             DraftProblem(path=list(without_rule_kind(detail["loc"])), message=message(detail))
             for detail in error.errors()
         ]
-    return problems or unfilled(manifest, live or {})
+    return problems
+
+
+def kinds_of(manifest: dict[str, Any]) -> dict[str, str]:
+    entities = []
+    for entity in manifest.get("entities", []):
+        with suppress(ValidationError):
+            entities.append(Entity.model_validate(entity))
+    model = Model(entities)
+    found = {}
+    for entity in entities:
+        for field in entity.fields:
+            with suppress(FormulaError):
+                if field.type in ("formula", "rollup"):
+                    found[f"{entity.name}.{field.name}"] = model.kind(entity, field)
+    return found
 
 
 def next_version(installed: str | None) -> str:
@@ -285,11 +279,6 @@ async def published_of(connection: Connection, app: str) -> Published | None:
         manifest=json.loads(row["manifest"]),
         hidden=Hidden(entities=entities, fields=fields),
     )
-
-
-async def live_of(connection: Connection, app: str) -> dict[str, Any] | None:
-    row = await installed_of(connection, app)
-    return row and json.loads(row["manifest"])
 
 
 async def taken_names(connection: Connection) -> set[str]:
@@ -395,7 +384,8 @@ async def get_draft(draft_id: int, request: Request, admin: Admin) -> Draft:
         revision=row["revision"],
         manifest=manifest,
         template=row["template"],
-        problems=problems_of(manifest, published and published.manifest),
+        problems=problems_of(manifest),
+        kinds=kinds_of(manifest),
         updated_at=row["updated_at"],
         updated_name=row["updated_name"],
         published=published,
@@ -414,7 +404,7 @@ async def get_model(draft_id: int, request: Request, admin: Admin) -> DraftModel
         name=manifest["name"],
         title=manifest["title"],
         roles=manifest["roles"],
-        entities=[entity.described() for entity in entities],
+        entities=described(entities),
     )
 
 
@@ -430,8 +420,7 @@ async def store(
         raise HTTPException(409, NAME_TAKEN) from None
     if saved is None:
         raise HTTPException(409, CHANGED.format(name=row["updated_name"] or SOMEONE))
-    live = await live_of(connection, manifest["name"])
-    return Saved(**saved, problems=problems_of(manifest, live))
+    return Saved(**saved, problems=problems_of(manifest), kinds=kinds_of(manifest))
 
 
 @router.put("/drafts/{draft_id}")
@@ -468,7 +457,7 @@ async def packed(connection: Connection, draft_id: int) -> tuple[str, str, bytes
     row = await draft_of(connection, draft_id)
     manifest = json.loads(row["manifest"])
     installed = await installed_of(connection, row["app"])
-    if problems_of(manifest, installed and json.loads(installed["manifest"])):
+    if problems_of(manifest):
         raise HTTPException(409, NOT_READY)
     version = next_version(installed["version"] if installed else None)
     return row["app"], version, package_of(manifest, version)

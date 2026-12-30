@@ -7,13 +7,13 @@ const PATH = /^du-lieu\/([a-z0-9_]+)(?:\/(?:(them)|([0-9]+)(?:\/(sua))?))?$/;
 
 export function routesOf(model) {
   const items = model.entities
-    .filter((entity) => entity.can("read") || entity.can("create"))
+    .filter((entity) => !entity.whole && (entity.can("read") || entity.can("create")))
     .map((entity) => ({ path: entity.path(), label: entity.title, icon: "table" }));
 
   function find(path) {
     const [, name, creating, id, editing] = PATH.exec(path) ?? [];
     const entity = model.entity(name);
-    if (!entity) {
+    if (!entity || entity.whole) {
       return null;
     }
     let page = creating || !entity.can("read") ? newPage : rowsPage;

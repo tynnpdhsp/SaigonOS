@@ -6,6 +6,7 @@ import re
 
 import asyncpg
 import pytest
+from pydantic import TypeAdapter
 
 from saigonos_core import app_database
 from saigonos_core.app_database import (
@@ -33,7 +34,9 @@ from saigonos_core.app_database import (
     known_app,
     remove_database,
 )
+from saigonos_core.entities import Entity
 from saigonos_core.manifest import MANIFEST, Manifest
+from saigonos_core.model_sql import STORED, model_change
 
 FIRST = "CREATE TABLE notes (id bigint);\n"
 SECOND = "CREATE TABLE tags (id bigint);\nSELEC 1;\n"
@@ -274,7 +277,9 @@ def test_model_is_built_before_files_in_one_transaction_with_its_record(server, 
     assert run[2].endswith('GRANT INSERT ("ten") ON "nhan" TO "ghi_chu_user";')
     assert secure == ("ghi_chu", SECURE)
     assert record[1] == RECORD_MODEL
-    assert json.loads(record[2]) == [{"entity": MODELED["entities"][0]}]
+    [stored] = json.loads(record[2])
+    assert stored["entity"] == MODELED["entities"][0]
+    assert set(stored["programs"]) == {"turn", "rights"}
     assert server.queries("ghi_chu") == [
         *("begin", RUN, SECURE, RECORD_MODEL, "commit"),
         *("begin", RUN, SECURE, RECORD, "commit") * 2,
@@ -283,17 +288,51 @@ def test_model_is_built_before_files_in_one_transaction_with_its_record(server, 
     assert said[1:3] == ["Thêm bảng Nhãn (nhan) có 1 trường.", "Đã chạy file 0001_notes.sql."]
 
 
+def stored(entities):
+    found = TypeAdapter(list[Entity]).validate_python(entities)
+    state = model_change("ghi_chu", [], found).state
+    return STORED.dump_json(state, exclude_defaults=True).decode()
+
+
 def test_unchanged_model_never_opens_login(server, folder):
     server.answers[APPLIED] = [
         ("0001_notes.sql", checksum(FIRST)),
         ("0002_tags.sql", checksum(SECOND)),
     ]
-    server.answers[MODEL] = json.dumps([{"entity": MODELED["entities"][0]}])
+    server.answers[MODEL] = stored(MODELED["entities"])
 
     apply(folder, MODELED)
 
     assert OPEN_LOGIN not in server.queries("postgres")
     assert server.events[-2][-1] is False
+
+
+def needed(**changes):
+    field = MODELED["entities"][0]["fields"][0] | {"required": True} | changes
+    return MODELED | {"entities": [MODELED["entities"][0] | {"fields": [field]}]}
+
+
+def test_rows_that_break_new_model_stop_it_before_anything_changes(server, folder):
+    server.answers[MODEL] = stored(MODELED["entities"])
+    server.answers['SELECT count(*) FROM "ghi_chu"."nhan" AS item WHERE "ten" IS NULL'] = 1234
+
+    assert failure_of(folder, needed()) == (
+        "Trường Tên là bắt buộc nhưng bảng Nhãn có 1.234 dòng chưa có giá trị. "
+        "Hãy đặt giá trị mặc định cho trường này."
+    )
+    assert OPEN_LOGIN not in server.queries("postgres")
+
+
+def test_changed_rows_are_counted_before_and_told_after(server, folder):
+    server.answers[MODEL] = stored(MODELED["entities"])
+    server.answers['SELECT count(*) FROM "ghi_chu"."nhan" AS item WHERE "ten" IS NULL'] = 2
+
+    _, said = apply(folder, needed(default="Khác"))
+
+    assert said[1:3] == [
+        "Đổi quy tắc của trường Tên (ten) trong bảng Nhãn.",
+        "Điền giá trị mặc định vào trường Tên cho 2 dòng của bảng Nhãn.",
+    ]
 
 
 def test_model_that_cannot_change_stops_before_any_file_runs(server, folder):

@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: Apache-2.0
+from collections.abc import Iterable
+from typing import Any
+
+from pydantic_core import InitErrorDetails, PydanticCustomError
+
+from saigonos_core.entities import LABELS, Entity
+from saigonos_core.modeling import model_flaws
+
+
+def problem(
+    kind: str, text: str, loc: tuple[str | int, ...], value: Any, **context: Any
+) -> InitErrorDetails:
+    return InitErrorDetails(type=PydanticCustomError(kind, text, context), loc=loc, input=value)
+
+
+def repeated(names: Iterable[str]) -> list[tuple[int, str]]:
+    seen: set[str] = set()
+    found = []
+    for index, name in enumerate(names):
+        if name in seen:
+            found.append((index, name))
+        seen.add(name)
+    return found
+
+
+def entity_errors(entities: list[Entity], roles: set[str] | None) -> list[InitErrorDetails]:
+    names = [entity.name for entity in entities]
+    errors = [
+        problem(
+            "duplicate_entity",
+            'Thực thể "{name}" được khai báo hai lần.',
+            (index, "name"),
+            name,
+            name=name,
+        )
+        for index, name in repeated(names)
+    ]
+    for index, entity in enumerate(entities):
+        fields = [field.name for field in entity.fields]
+        labels = [field.name for field in entity.fields if field.type in LABELS]
+        errors += [
+            problem(
+                "duplicate_field",
+                'Trường "{name}" được khai báo hai lần.',
+                (index, "fields", place, "name"),
+                name,
+                name=name,
+            )
+            for place, name in repeated(fields)
+        ]
+        if entity.label is not None and entity.label not in labels:
+            errors.append(
+                problem(
+                    "entity_label",
+                    'Thực thể không có trường "{name}" kiểu text, long_text hoặc code.',
+                    (index, "label"),
+                    entity.label,
+                    name=entity.label,
+                )
+            )
+        errors += [
+            problem(
+                "entity_missing",
+                'Không có thực thể "{name}" trong entities.',
+                (index, "fields", place, "entity"),
+                field.entity,
+                name=field.entity,
+            )
+            for place, field in enumerate(entity.fields)
+            if field.entity is not None and field.entity not in names
+        ]
+        errors += [
+            problem(
+                "entity_itself",
+                "Trường trỏ tới chính thực thể của nó phải có tên khác tên thực thể. "
+                "Ví dụ: cap_tren.",
+                (index, "fields", place, "name"),
+                field.name,
+            )
+            for place, field in enumerate(entity.fields)
+            if field.entity == entity.name == field.name
+        ]
+        errors += [
+            problem(
+                "entity_role",
+                'Role "{role}" chưa được khai báo trong roles của ứng dụng.',
+                (index, "access", place, "roles", position),
+                role,
+                role=role,
+            )
+            for place, rule in enumerate(entity.access)
+            for position, role in enumerate(rule.roles)
+            if roles is not None and role not in roles
+        ]
+    if errors:
+        return errors
+    return [
+        problem(flaw.kind, "{problem}", flaw.path, None, problem=flaw.message)
+        for flaw in model_flaws(entities)
+    ]

@@ -35,6 +35,10 @@ const DATA = {
     },
   ],
 };
+for (const entity of DATA.entities) {
+  Object.assign(entity, { parts: [], part_of: null, linked: {}, rules: [] });
+  entity.fields.forEach((field) => Object.assign(field, { show_when: [] }));
+}
 const ASKED = { words: [], filters: [], sort: null, page: 1, size: 20 };
 let tables;
 let saved;

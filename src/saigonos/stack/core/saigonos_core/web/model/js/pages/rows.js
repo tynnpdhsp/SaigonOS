@@ -8,6 +8,8 @@ import { listRows, PAGE_SIZE, rowOf } from "../services/rows.js";
 import { inner } from "../utils/model.js";
 
 const CHOICE_FILTERS = 3;
+const FILTERED = new Set(["choice", "multi_choice", "boolean"]);
+const SEARCHED = new Set(["text", "code"]);
 const PAST_THE_END = 416;
 
 function askedIn(entity, query) {
@@ -82,7 +84,7 @@ export async function rowsPage({ model, entity, query, signal, go }) {
   const { rows, total } = found;
   const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const name = inner(entity.title);
-  const choices = entity.fields.filter((field) => field.type === "choice" || field.type === "boolean").slice(0, CHOICE_FILTERS);
+  const choices = entity.fields.filter((field) => FILTERED.has(field.type)).slice(0, CHOICE_FILTERS);
   const references = asked.filters.filter(([field]) => entity.field(field).entity);
 
   const input = h("input", { type: "search", name: "tim", value: asked.search, placeholder: "Tìm kiếm", "aria-label": `Tìm ${name}` });
@@ -95,7 +97,7 @@ export async function rowsPage({ model, entity, query, signal, go }) {
         open({ filters: value ? [...others, [field.name, value]] : others });
       }),
     ),
-    entity.fields.some((field) => field.type === "text") ? input : null,
+    entity.fields.some((field) => SEARCHED.has(field.type)) ? input : null,
   );
   form.addEventListener("submit", (event) => {
     event.preventDefault();

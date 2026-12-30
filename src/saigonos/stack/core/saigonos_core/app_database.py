@@ -63,6 +63,12 @@ class SqlFile(NamedTuple):
     text: str
 
 
+class Counted(NamedTuple):
+    lines: list[str]
+    warnings: list[str]
+    problems: list[str]
+
+
 class AppState(NamedTuple):
     version: str | None
     removed: bool
@@ -70,6 +76,7 @@ class AppState(NamedTuple):
     keys: frozenset[str]
     applied: dict[str, str]
     model: list[Stored]
+    counted: Counted = Counted([], [], [])
 
 
 def schema_of(app: str) -> str:
@@ -97,8 +104,18 @@ async def stored_model(admin: asyncpg.Connection, app: str) -> list[Stored]:
 
 
 def change_of(manifest: Manifest, stored: list[Stored]) -> Change | None:
-    change = model_change(f"{schema_of(manifest.name)}_user", stored, manifest.entities)
+    change = model_change(schema_of(manifest.name), stored, manifest.entities)
     return None if change.state == stored and not change.problems else change
+
+
+async def counted(admin: asyncpg.Connection, change: Change | None) -> Counted:
+    found = Counted([], [], [])
+    places = {"line": found.lines, "warning": found.warnings, "problem": found.problems}
+    for count in change.counts if change and not change.problems else []:
+        number = await admin.fetchval(count.query)
+        if number:
+            places[count.kind].append(count.text.format(count=f"{number:,}".replace(",", ".")))
+    return found
 
 
 def changed_file(name: str) -> str:
@@ -199,6 +216,7 @@ async def run_as_app(
     admin: asyncpg.Connection,
     app: str,
     change: Change | None,
+    lines: list[str],
     files: list[SqlFile],
     say: Callable[[str], None],
 ) -> None:
@@ -209,7 +227,7 @@ async def run_as_app(
         try:
             if change is not None:
                 await run_model(connection, change)
-                for line in change.lines:
+                for line in [*change.lines, *lines]:
                     say(line)
             for file in files:
                 await run_file(connection, file)
@@ -254,10 +272,14 @@ async def apply_database(
                 raise ApplyError(changed_file(file.name))
         pending = [file for file in files if file.name not in applied]
         change = change_of(manifest, await stored_model(admin, app))
-        if change is not None and change.problems:
-            raise ApplyError(" ".join(change.problems))
+        found = await counted(admin, change)
+        problems = [*(change.problems if change else []), *found.problems]
+        if problems:
+            raise ApplyError(" ".join(problems))
+        for line in found.warnings:
+            say(line)
         if pending or change is not None:
-            await run_as_app(admin, app, change, pending, say)
+            await run_as_app(admin, app, change, found.lines, pending, say)
         wanted = json.dumps([table.model_dump() for table in manifest.search])
         searched = await admin.fetchval(SEARCH, app, wanted) or []
         for line in searched:
@@ -284,21 +306,23 @@ def declared(manifest: dict[str, Any], field: str, key: str) -> frozenset[str]:
     return frozenset(item[key] for item in items if item.get(key) is not None)
 
 
-async def app_state(app: str) -> AppState | None:
+async def app_state(manifest: Manifest) -> AppState | None:
     async with admin_connection() as admin:
-        row = await admin.fetchrow(STATE, app)
+        row = await admin.fetchrow(STATE, manifest.name)
         if row is None:
             return None
-        applied = dict(await admin.fetch(APPLIED, app))
-        model = await stored_model(admin, app)
-    manifest = json.loads(row["manifest"] or "{}")
+        applied = dict(await admin.fetch(APPLIED, manifest.name))
+        model = await stored_model(admin, manifest.name)
+        found = await counted(admin, change_of(manifest, model))
+    installed = json.loads(row["manifest"] or "{}")
     return AppState(
         row["version"],
         row["removed"],
-        declared(manifest, "roles", "name"),
-        declared(manifest, "services", "key"),
+        declared(installed, "roles", "name"),
+        declared(installed, "services", "key"),
         applied,
         model,
+        found,
     )
 
 

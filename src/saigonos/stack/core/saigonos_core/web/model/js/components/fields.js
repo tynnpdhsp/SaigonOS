@@ -1,24 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
 import { h, icon } from "../../../shared/js/components/dom.js";
 import { fromLocal, toLocal } from "../../../shared/js/utils/format.js";
-import { localIn, localText } from "../utils/days.js";
-import { numberIn, numberText } from "../utils/numbers.js";
+import { dayIn, dayText, localText, momentIn, timeIn } from "../utils/days.js";
+import { formatProblem, tooManyDecimals } from "../utils/errors.js";
+import { decimalsOf, measured, numberIn, numberText } from "../utils/numbers.js";
+import { valueText } from "../utils/values.js";
 import { picker } from "./picker.js";
 
 const NEEDED = "Hãy nhập giá trị.";
 const NOT_CHOSEN = "Hãy chọn một giá trị.";
-const DAY_SHAPE = ["ngày/tháng/năm", "Hãy nhập ngày theo dạng 31/12/2026."];
-const MOMENT_SHAPE = ["ngày/tháng/năm giờ:phút", "Hãy nhập theo dạng 31/12/2026 08:30."];
+const LATER = "Tính khi lưu";
+const YES_NO = [{ value: "true", title: "Có" }, { value: "false", title: "Không" }];
+const FORMATS = {
+  email: /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/,
+  phone: /^\+?[0-9][0-9 .()-]{5,18}[0-9]$/,
+  url: /^https?:\/\/\S+$/,
+};
+const MODES = { email: "email", phone: "tel", url: "url" };
+const MOMENTS = {
+  date: { native: "date", shape: "ngày/tháng/năm", wrong: "Hãy nhập ngày theo dạng 31/12/2026.", read: dayIn, show: dayText, start: (value) => value },
+  datetime: {
+    native: "datetime-local",
+    shape: "ngày/tháng/năm giờ:phút",
+    wrong: "Hãy nhập theo dạng 31/12/2026 08:30.",
+    read: momentIn,
+    show: localText,
+    start: toLocal,
+    keep: fromLocal,
+  },
+  time: { native: "time", shape: "giờ:phút", wrong: "Hãy nhập giờ theo dạng 08:30.", read: timeIn, show: (value) => value, start: (value) => value.slice(0, 5) },
+};
+const CHOSEN = new Set(["boolean", "choice", "multi_choice", "reference"]);
 
 class InvalidValue extends Error {}
 
-function rangeOf({ min = null, max = null }) {
+function rangeOf({ min = null, max = null, unit }) {
   if (min === null) {
-    return `Giá trị lớn nhất là ${numberText(max)}.`;
+    return `Giá trị lớn nhất là ${measured(max, unit)}.`;
   }
-  return max === null
-    ? `Giá trị nhỏ nhất là ${numberText(min)}.`
-    : `Giá trị phải từ ${numberText(min)} đến ${numberText(max)}.`;
+  return max === null ? `Giá trị nhỏ nhất là ${measured(min, unit)}.` : `Giá trị phải từ ${numberText(min)} đến ${measured(max, unit)}.`;
 }
 
 function textBox(field, id, value) {
@@ -26,8 +46,15 @@ function textBox(field, id, value) {
   const input =
     field.type === "long_text"
       ? h("textarea", { ...common, rows: "5" }, value ?? "")
-      : h("input", { ...common, type: "text", autocomplete: "off", value });
-  return { input, read: () => input.value.trim() || null };
+      : h("input", { ...common, type: "text", inputmode: MODES[field.format], autocomplete: "off", value });
+  function read() {
+    const typed = input.value.trim();
+    if (typed && field.format && !FORMATS[field.format].test(typed)) {
+      throw new InvalidValue(formatProblem(field.format));
+    }
+    return typed || null;
+  }
+  return { input, read };
 }
 
 function numberBox(field, id, value) {
@@ -52,31 +79,33 @@ function numberBox(field, id, value) {
     if (number === null || (whole && !Number.isSafeInteger(number))) {
       throw new InvalidValue(whole ? "Hãy nhập một số nguyên." : "Hãy nhập một số.");
     }
+    if (field.decimals !== undefined && decimalsOf(number) > field.decimals) {
+      throw new InvalidValue(tooManyDecimals(field.decimals));
+    }
     if (number < (field.min ?? -Infinity) || number > (field.max ?? Infinity)) {
       throw new InvalidValue(rangeOf(field));
     }
     return number;
   }
-  return { input, read };
+  return field.unit ? { input, read, node: h("div", { class: "measured" }, input, h("span", { class: "unit" }, field.unit)) } : { input, read };
 }
 
-function dayBox(field, id, value) {
-  const timed = field.type === "datetime";
-  const [shape, wrong] = timed ? MOMENT_SHAPE : DAY_SHAPE;
-  const start = value && localText(timed ? toLocal(value) : value);
-  const input = h("input", { id, class: "input", type: "text", inputmode: "numeric", autocomplete: "off", placeholder: shape, value: start });
+function momentBox(field, id, value) {
+  const { native: kind, shape, wrong, read: parse, show, start, keep = (found) => found } = MOMENTS[field.type];
+  const input = h("input", { id, class: "input", type: "text", inputmode: "numeric", autocomplete: "off", placeholder: shape, value: value && show(start(value)) });
   const native = h("input", {
-    type: timed ? "datetime-local" : "date",
+    type: kind,
     tabindex: "-1",
     "aria-hidden": "true",
     onchange: () => {
-      input.value = native.value ? localText(native.value) : "";
+      input.value = native.value ? show(native.value) : "";
+      input.dispatchEvent(new Event("change", { bubbles: true }));
     },
   });
-  const opener = h("button", { type: "button", class: "day-opener", "aria-label": "Chọn trong lịch", onclick: open }, icon("calendar"));
+  const opener = h("button", { type: "button", class: "day-opener", "aria-label": kind === "time" ? "Chọn giờ" : "Chọn trong lịch", onclick: open }, icon(kind === "time" ? "clock" : "calendar"));
 
   function open() {
-    native.value = localIn(input.value, timed) ?? "";
+    native.value = parse(input.value.trim()) ?? "";
     native.showPicker();
   }
 
@@ -84,17 +113,17 @@ function dayBox(field, id, value) {
     if (input.value.trim() === "") {
       return null;
     }
-    const found = localIn(input.value, timed);
+    const found = parse(input.value.trim());
     if (!found) {
       throw new InvalidValue(wrong);
     }
-    return timed ? fromLocal(found) : found;
+    return keep(found);
   }
   return { input, node: h("div", { class: "day" }, input, native, opener), read };
 }
 
 function choiceBox(field, id, value) {
-  const choices = field.type === "boolean" ? [{ value: "true", title: "Có" }, { value: "false", title: "Không" }] : field.choices;
+  const choices = field.type === "boolean" ? YES_NO : field.choices;
   const current = value === null ? "" : String(value);
   const blank = field.required && current ? [] : [h("option", { value: "", selected: !current }, "Chưa chọn")];
   const input = h(
@@ -112,28 +141,48 @@ function choiceBox(field, id, value) {
   return { input, read };
 }
 
-function boxOf(model, field, id, value, linked) {
+function choicesBox(field, id, value) {
+  const boxes = field.choices.map((choice, index) =>
+    h("input", { type: "checkbox", id: index === 0 ? id : null, value: choice.value, checked: value?.includes(choice.value) ?? false }),
+  );
+  const node = h(
+    "div",
+    { class: "choices", role: "group", "aria-label": field.title },
+    field.choices.map((choice, index) => h("label", { class: "choice" }, boxes[index], h("span", {}, choice.title))),
+  );
+  function read() {
+    const found = boxes.filter((box) => box.checked).map((box) => box.value);
+    return found.length > 0 ? found : null;
+  }
+  return { input: boxes[0], node, read };
+}
+
+function boxOf(entity, field, id, value, linked) {
   switch (field.type) {
     case "integer":
     case "number":
       return numberBox(field, id, value);
     case "date":
     case "datetime":
-      return dayBox(field, id, value);
+    case "time":
+      return momentBox(field, id, value);
     case "boolean":
     case "choice":
       return choiceBox(field, id, value);
+    case "multi_choice":
+      return choicesBox(field, id, value);
     case "reference":
-      return picker(model.entity(field.entity), id, linked);
+      return picker(entity.model.entity(field.entity), id, linked, entity.columnsFor(field));
     default:
       return textBox(field, id, value);
   }
 }
 
-export function control(model, field, value, linked) {
-  const id = `o-${field.name}`;
-  const box = boxOf(model, field, id, value, linked);
-  const chosen = ["boolean", "choice", "reference"].includes(field.type);
+const placeOf = (field) => (field.wide || field.type === "long_text" ? "field field-wide" : "field");
+
+export function control(entity, field, value, { linked = null, prefix = "o" } = {}) {
+  const id = `${prefix}-${field.name}`;
+  const box = boxOf(entity, field, id, value, linked);
   const hint = field.hint ? h("p", { id: `${id}-hint`, class: "field-hint" }, field.hint) : null;
   const problem = h("p", { id: `${id}-problem`, class: "field-problem", role: "alert", hidden: true });
   box.input.setAttribute("aria-describedby", hint ? `${id}-hint ${id}-problem` : `${id}-problem`);
@@ -147,12 +196,26 @@ export function control(model, field, value, linked) {
     box.input.toggleAttribute("aria-invalid", Boolean(text));
   }
 
+  function peek() {
+    try {
+      return box.read();
+    } catch (error) {
+      if (error instanceof InvalidValue) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
   function read() {
     fail("");
+    if (node.hidden) {
+      return { ok: true, value: null };
+    }
     try {
       const found = box.read();
       if (found === null && field.required) {
-        throw new InvalidValue(chosen ? NOT_CHOSEN : NEEDED);
+        throw new InvalidValue(CHOSEN.has(field.type) ? NOT_CHOSEN : NEEDED);
       }
       return { ok: true, value: found };
     } catch (error) {
@@ -167,11 +230,29 @@ export function control(model, field, value, linked) {
   const mark = field.required ? h("span", { class: "needed", "aria-hidden": "true" }, " *") : null;
   const node = h(
     "div",
-    { class: field.type === "long_text" ? "field field-wide" : "field", oninput: () => fail(""), onchange: () => fail("") },
+    { class: placeOf(field), oninput: () => fail(""), onchange: () => fail("") },
     h("label", { for: id, class: "field-label" }, field.title, mark),
     box.node ?? box.input,
     hint,
     problem,
   );
-  return { field, node, read, fail, focus: () => box.input.focus() };
+  return { field, node, read, peek, fail, linked: box.linked ?? (() => null), focus: () => box.input.focus() };
+}
+
+export function result(field, prefix = "o") {
+  const id = `${prefix}-${field.name}`;
+  const output = h("output", { id, class: "result" });
+  const node = h(
+    "div",
+    { class: placeOf(field) },
+    h("label", { for: id, class: "field-label" }, field.title),
+    output,
+    field.hint ? h("p", { class: "field-hint" }, field.hint) : null,
+  );
+  function show(value) {
+    const blank = value === null ? "" : LATER;
+    output.textContent = value === null || value === undefined ? blank : valueText(field, value);
+    output.classList.toggle("muted", value === undefined);
+  }
+  return { field, node, show };
 }
