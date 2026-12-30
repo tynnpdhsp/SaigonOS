@@ -243,30 +243,30 @@ def confirmed(name: str) -> bool:
     return True
 
 
-def remove(name: str, purge: bool, yes: bool) -> int:
+def remove(name: str, purge: bool, yes: bool, say: Say = print) -> int:
     if not re.fullmatch(NAME_PATTERN, name):
-        print(f"Tên ứng dụng {name} không hợp lệ.")
+        say(f"Tên ứng dụng {name} không hợp lệ.")
         return 1
     try:
         services = admin_settings()
         if not asyncio.run(known_app(name)):
-            print(NOT_INSTALLED.format(name=name))
+            say(NOT_INSTALLED.format(name=name))
             return 1
         if purge and not yes and not confirmed(name):
             return 1
         check_operaton(services.operaton)
         processes = delete_processes if purge else suspend_processes
-        changed = processes(services.operaton, name, print)
-        changed = remove_gateway(services.apisix, name, print) or changed
-        changed = remove_keycloak(services.keycloak, name, purge, print) or changed
-        changed = asyncio.run(remove_database(name, purge, print)) or changed
+        changed = processes(services.operaton, name, say)
+        changed = remove_gateway(services.apisix, name, say) or changed
+        changed = remove_keycloak(services.keycloak, name, purge, say) or changed
+        changed = asyncio.run(remove_database(name, purge, say)) or changed
     except ApplyError as error:
-        print(error)
+        say(str(error))
         return 1
     if not changed:
-        print(NOTHING_CHANGED)
+        say(NOTHING_CHANGED)
     else:
-        print((PURGED if purge else REMOVED).format(name=name))
+        say((PURGED if purge else REMOVED).format(name=name))
     return 0
 
 

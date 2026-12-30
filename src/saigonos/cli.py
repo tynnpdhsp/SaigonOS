@@ -23,7 +23,6 @@ from saigonos.apps import (
 )
 from saigonos.audit import verify as verify_chain
 from saigonos.backup import (
-    BACKUP_FOLDER,
     BundleError,
     create_backup,
     restore_data,
@@ -33,6 +32,7 @@ from saigonos.backup import (
 from saigonos.doctor import run_checks
 from saigonos.home import (
     APPS_FOLDER,
+    BACKUP_FOLDER,
     DEFAULT_ADMIN_PORT,
     DEFAULT_CENTRIFUGO_PORT,
     DEFAULT_HTTP_HOST,

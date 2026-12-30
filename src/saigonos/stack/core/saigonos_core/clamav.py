@@ -2,6 +2,7 @@
 import socket
 import struct
 from dataclasses import dataclass
+from datetime import datetime
 from typing import BinaryIO
 
 CHUNK_SIZE = 64 * 1024
@@ -10,6 +11,7 @@ CLEAN = "stream: OK"
 PREFIX = "stream: "
 SUFFIX = " FOUND"
 END = struct.pack(">I", 0)
+SIGNATURE_TIME = "%a %b %d %H:%M:%S %Y"
 
 
 class ClamAVUnavailableError(Exception):
@@ -40,6 +42,13 @@ class ClamAV:
         reply = self.send(b"zPING\0")
         if reply != "PONG":
             raise ClamAVUnavailableError(f"ClamAV trả lời {reply} cho lệnh PING")
+
+    def signatures(self) -> datetime | None:
+        moment = self.send(b"zVERSION\0").rpartition("/")[2]
+        try:
+            return datetime.strptime(moment, SIGNATURE_TIME)
+        except ValueError:
+            return None
 
     def scan(self, content: BinaryIO) -> str | None:
         reply = self.send(b"zINSTREAM\0", content)

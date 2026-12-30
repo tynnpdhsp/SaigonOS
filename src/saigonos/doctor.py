@@ -25,6 +25,8 @@ DISCOVERY_PATH = f"{REALM_PATH}/.well-known/openid-configuration"
 API_PATH = "/api/"
 CORE_HEALTH_PATH = "/core/health"
 CORE_USER_PATH = "/core/me"
+CONSOLE_PATH = "/console/"
+CONSOLE_API_PATH = "/console/api/apps"
 AUTHORIZATION_PATH = f"{REALM_PATH}/protocol/openid-connect/auth"
 OPERATON_LOGIN_PATH = "/operaton/oauth2/authorization/operaton"
 OPERATON_CALLBACK_PATH = "/operaton/login/oauth2/code/operaton"
@@ -173,6 +175,14 @@ def core_state(health: int, invalid: int) -> tuple[bool, str]:
     return True, "service core trả lời, access token không hợp lệ bị từ chối"
 
 
+def console_state(page: int, api: int) -> tuple[bool, str]:
+    if page != 200:
+        return False, f"lời gọi {CONSOLE_PATH} nhận mã {page}, đúng ra là 200"
+    if api != 401:
+        return False, f"lời gọi API không có access token nhận mã {api}, đúng ra là 401"
+    return True, f"trang quản trị trả lời tại {CONSOLE_PATH}, API đòi đăng nhập"
+
+
 def operaton_state(url: str, status: int, location: str | None, rest: int) -> tuple[bool, str]:
     if status != 302:
         return False, f"lời gọi {OPERATON_LOGIN_PATH} nhận mã {status}, đúng ra là 302"
@@ -259,6 +269,12 @@ def core_check(url: str, certificate: str | None) -> tuple[bool, str]:
     return core_state(health.status, invalid.status)
 
 
+def console_check(url: str, certificate: str | None) -> tuple[bool, str]:
+    page = fetch(f"{url}{CONSOLE_PATH}", certificate)
+    api = fetch(f"{url}{CONSOLE_API_PATH}", certificate)
+    return console_state(page.status, api.status)
+
+
 def operaton_check(url: str, certificate: str | None) -> tuple[bool, str]:
     login = fetch(f"{url}{OPERATON_LOGIN_PATH}", certificate)
     rest = fetch(f"{url}{OPERATON_REST_PATH}", certificate)
@@ -284,6 +300,7 @@ PROBES = (
     ("Đăng nhập", login_check),
     ("API", api_check),
     ("Core API", core_check),
+    ("Console", console_check),
     ("Operaton", operaton_check),
     ("Centrifugo", realtime_check),
 )

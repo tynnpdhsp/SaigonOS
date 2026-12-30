@@ -149,6 +149,11 @@ def form_of(element: ElementTree.Element | None) -> Form:
     return tuple(fields.values())
 
 
+def process_titles(xml: str) -> list[str]:
+    found = ElementTree.fromstring(xml).iter(f"{{{BPMN}}}process")
+    return [element.get("name") or element.get("id") or "" for element in found]
+
+
 def initial_event(process: ElementTree.Element) -> ElementTree.Element | None:
     for event in process.findall(f"{{{BPMN}}}startEvent"):
         if not any(item.tag.endswith(("EventDefinition", "eventDefinitionRef")) for item in event):

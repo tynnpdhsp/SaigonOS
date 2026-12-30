@@ -1,0 +1,36 @@
+{
+  "name": "console",
+  "desc": "Service core: console quản trị của lõi. OPA kiểm tra dải IP, role admin và việc đăng nhập bằng OTP trước khi chuyển lời gọi",
+  "uris": ["/console", "/console/*"],
+  "plugins": {
+    "openid-connect": {
+      "_meta": {
+        "filter": [["http_authorization", "~~", "."]]
+      },
+      "client_id": "apisix",
+      "discovery": "http://keycloak:8080/auth/realms/saigonos/.well-known/openid-configuration",
+      "realm": "saigonos",
+      "bearer_only": true,
+      "use_jwks": true,
+      "iat_slack": 0
+    },
+    "limit-count": {
+      "count": 300,
+      "time_window": 10,
+      "key_type": "var",
+      "key": "remote_addr",
+      "rejected_code": 429,
+      "rejected_msg": "Gọi API quá nhiều lần, vui lòng thử lại sau"
+    },
+    "opa": {
+      "host": "http://opa:8181",
+      "policy": "saigonos/admin/decision"
+    }
+  },
+  "upstream": {
+    "type": "roundrobin",
+    "nodes": {
+      "core:8000": 1
+    }
+  }
+}

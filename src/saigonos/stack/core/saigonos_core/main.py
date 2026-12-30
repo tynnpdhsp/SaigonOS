@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from saigonos_core import (
     __version__,
+    console,
     external,
     files,
     notifications,
@@ -281,7 +282,8 @@ def create_app(
     storage = storage or Storage(
         settings.storage_url, settings.storage_access_key, settings.storage_secret_key
     )
-    scans = scans or Scans(database, storage, ClamAV(settings.clamav_host, settings.clamav_port))
+    clamav = ClamAV(settings.clamav_host, settings.clamav_port)
+    scans = scans or Scans(database, storage, clamav)
     deletions = Deletions(database, storage)
     operaton = operaton or Operaton(settings.operaton_url, settings.operaton_password)
     definitions = Processes(operaton)
@@ -326,6 +328,7 @@ def create_app(
     app.state.database = database
     app.state.storage = storage
     app.state.scans = scans
+    app.state.clamav = clamav
     app.state.downloads = DownloadLinks(settings.download_key)
     app.state.operaton = operaton
     app.state.processes = definitions
@@ -351,4 +354,6 @@ def create_app(
     app.include_router(notifications.router)
     app.include_router(telegram_links.router)
     app.include_router(ui.router)
+    app.include_router(console.router)
+    app.include_router(console.pages)
     return app

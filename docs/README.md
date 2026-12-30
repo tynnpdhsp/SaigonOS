@@ -10,6 +10,7 @@ Repo SaigonOS gồm lõi và một ứng dụng mẫu quản lý việc đặt p
 
 ## Quản trị
 
+- [Console quản trị](admin/console.md)
 - [Cấu hình](admin/configuration.md)
 - [Triển khai lên máy chủ](admin/deploy.md)
 - [Luật truy cập](admin/access-rules.md)

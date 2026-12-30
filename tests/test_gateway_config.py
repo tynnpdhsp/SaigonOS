@@ -84,9 +84,20 @@ def test_coraza_runs_in_rewrite_phase_right_after_plugin_that_hands_it_the_body(
 
 @pytest.mark.parametrize(
     "uri",
-    ["/api", "/api/", "/api/notes", "/apps/thu/", "/apps/thu/api/notes", "/core", "/core/files"],
+    [
+        "/api",
+        "/api/",
+        "/api/notes",
+        "/apps/thu/",
+        "/apps/thu/api/notes",
+        "/core",
+        "/core/files",
+        "/console/",
+        "/console/api/jobs",
+        "/console/api/packages/0b9c/parts/0/khac",
+    ],
 )
-def test_waf_checks_api_apps_and_core(uri):
+def test_waf_checks_api_apps_core_and_console(uri):
     for plugin in WAF["plugins"].values():
         assert matches(plugin["_meta"]["filter"], uri)
 
@@ -95,6 +106,7 @@ def test_waf_checks_api_apps_and_core(uri):
     "uri",
     [
         "/core/files/0b9c/content",
+        "/console/api/packages/0b9c/parts/12",
         "/auth/realms/saigonos",
         "/auth/admin/saigonos/console/",
         "/operaton/app/cockpit/",
@@ -287,6 +299,20 @@ def test_waf_and_opa_mark_the_requests_they_refuse():
     assert 'core.response.set_header("X-SaigonOS-Denied-By", "waf")' in PLUGIN
     for name in ("admin.rego", "apps.rego"):
         assert '"X-SaigonOS-Denied-By": "opa"' in (policies / name).read_text(encoding="utf-8")
+
+
+def test_console_route_checks_token_then_asks_opa_like_admin_pages():
+    route = json.loads((APISIX / "routes" / "console.json").read_text(encoding="utf-8"))
+    core = json.loads((APISIX / "routes" / "core.json").read_text(encoding="utf-8"))
+    operaton = json.loads((APISIX / "routes" / "operaton.json").read_text(encoding="utf-8"))
+
+    assert route["uris"] == ["/console", "/console/*"]
+    assert route["plugins"] == {
+        "openid-connect": core["plugins"]["openid-connect"],
+        "limit-count": core["plugins"]["limit-count"],
+        "opa": operaton["plugins"]["opa"],
+    }
+    assert route["upstream"]["nodes"] == {"core:8000": 1}
 
 
 def test_grafana_route_follows_monitoring_profile_and_asks_opa_like_admin_pages():

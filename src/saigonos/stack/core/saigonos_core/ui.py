@@ -139,14 +139,19 @@ def packed(info: os.stat_result, content: bytes) -> bytes:
     return found
 
 
-def file_response(request: Request, opened: tuple[int, os.stat_result], name: str) -> Response:
+def file_response(
+    request: Request,
+    opened: tuple[int, os.stat_result],
+    name: str,
+    security: dict[str, str] = SECURITY,
+) -> Response:
     found, info = opened
     index = name == INDEX
     packable = PurePosixPath(name).suffix.lower() in COMPRESSIBLE and info.st_size >= SMALLEST
     zipped = packable and accepts_gzip(request.headers.get("accept-encoding", ""))
     variant = "-gzip" if zipped else ""
     tag = f'"{info.st_mtime_ns:x}-{info.st_size:x}{variant}"'
-    headers = SECURITY | {
+    headers = security | {
         "Cache-Control": "no-store" if index else "no-cache",
         "ETag": tag,
         "Last-Modified": formatdate(info.st_mtime, usegmt=True),

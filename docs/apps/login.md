@@ -9,6 +9,6 @@ Người dùng đăng nhập vào ứng dụng bằng Keycloak. Lệnh cài đ�
 
 Ứng dụng đăng nhập theo các địa chỉ trong tài liệu discovery `/auth/realms/saigonos/.well-known/openid-configuration`, với `client_id` là tên ứng dụng. Giao diện của ứng dụng mẫu đăng nhập bằng PKCE trong file [`ui/app.js`](https://github.com/tynnpdhsp/SaigonOS/blob/main/examples/phong-may/ui/app.js), không dùng thư viện ngoài.
 
-Để gán role của ứng dụng cho người dùng, mở Admin Console của realm `saigonos`, chọn Users, chọn người dùng, mở thẻ Role mapping, bấm Assign role rồi chọn role của ứng dụng.
+Để gán role của ứng dụng cho người dùng, mở trang Người dùng của [console quản trị](../admin/console.md#gán-role-cho-người-dùng), bấm Gán role, chọn role của ứng dụng rồi bấm Lưu thay đổi. Role cũng gán được trong Admin Console của realm `saigonos`, ở thẻ Role mapping của người dùng.
 
 Mỗi lần cài đặt, client và mô tả của realm role được đặt lại theo bản khai báo. Thiết lập đã sửa trong Admin Console đều trở về như trên. Role bị bỏ khỏi bản khai báo vẫn được giữ cùng với việc gán role, nhưng access token của ứng dụng không mang role đó nữa. SaigonOS ghi tên ứng dụng vào thuộc tính `saigonos.app` của client và realm role. Client hoặc realm role trùng tên mà không mang thuộc tính này không bị lệnh cài đặt đụng tới.

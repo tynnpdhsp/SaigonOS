@@ -37,7 +37,11 @@ default otp := false
 
 otp if "otp" in claims.amr
 
-keycloak_admin if startswith(input.request.path, "/auth/admin/")
+console_api if startswith(input.request.path, "/console/api/")
+
+needs_otp if startswith(input.request.path, "/auth/admin/")
+
+needs_otp if console_api
 
 deny contains message if {
 	some message in config_errors
@@ -46,9 +50,15 @@ deny contains message if {
 deny contains "Địa chỉ IP này không được vào trang quản trị." if not address_allowed
 
 deny contains "Trang quản trị cần đăng nhập bằng mật khẩu và mã OTP." if {
-	keycloak_admin
+	needs_otp
 	authorization
 	not otp
+}
+
+deny contains "Chỉ tài khoản quản trị mới vào được trang này." if {
+	console_api
+	authorization
+	not "admin" in object.get(claims, ["realm_access", "roles"], [])
 }
 
 decision := {"allow": true} if count(deny) == 0

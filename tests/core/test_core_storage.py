@@ -68,6 +68,11 @@ def s3():
             self.end_headers()
             self.wfile.write(body[: len(body) - fake.cut])
 
+        def do_HEAD(self):
+            fake.requests.append((self.command, self.path, dict(self.headers), b""))
+            self.send_response(fake.status)
+            self.end_headers()
+
         def do_DELETE(self):
             fake.requests.append((self.command, self.path, dict(self.headers), b""))
             fake.objects.pop(self.path, None)
@@ -189,6 +194,17 @@ def test_delete_sends_signed_request_and_accepts_no_content(s3):
     assert headers["x-amz-content-sha256"] == EMPTY_HASH
     assert signed_by_storage(method, path, headers)
     assert s3.objects == {}
+
+
+def test_check_asks_for_bucket_and_fails_when_storage_refuses(s3):
+    s3.storage().check(CLEAN)
+
+    [(method, path, headers, _)] = s3.requests
+    assert (method, path) == ("HEAD", "/clean")
+    assert signed_by_storage(method, path, headers)
+    s3.status = 403
+    with pytest.raises(StorageError, match="mã 403"):
+        s3.storage().check(CLEAN)
 
 
 def test_put_fails_when_storage_cannot_be_reached():

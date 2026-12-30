@@ -19,13 +19,13 @@ from typing import BinaryIO, NamedTuple
 from saigonos import __version__, compose
 from saigonos.home import APPS_FOLDER, init_home
 
-BACKUP_FOLDER = "backups"
 MANIFEST = "manifest.json"
 SUMS = "SHA256SUMS"
 ENV = "env"
 DATABASE = "postgres.sql"
 FILES = "seaweedfs.tar"
 APPS = "apps.tar"
+PACKAGES = "./.packages"
 CADDY = "caddy.tar"
 CADDY_FOLDER = Path("data") / "caddy"
 SEAWEEDFS = "seaweedfs"
@@ -95,10 +95,13 @@ def write_bundle(target: Path, parts: dict[str, Path], moment: datetime) -> None
         raise
 
 
-def pack_folder(folder: Path, target: Path) -> None:
+def pack_apps(folder: Path, target: Path) -> None:
+    def kept(info: tarfile.TarInfo) -> tarfile.TarInfo | None:
+        return None if info.name == PACKAGES else info
+
     with tarfile.open(target, "w", format=tarfile.PAX_FORMAT) as tar:
         if folder.is_dir():
-            tar.add(folder, arcname=".")
+            tar.add(folder, arcname=".", filter=kept)
 
 
 def wait_healthy(home: Path, service: str) -> None:
@@ -114,7 +117,7 @@ def wait_healthy(home: Path, service: str) -> None:
 def collect(home: Path, work: Path) -> dict[str, Path]:
     parts = {ENV: work / ENV, DATABASE: work / DATABASE, FILES: work / FILES, APPS: work / APPS}
     shutil.copyfile(home / ".env", parts[ENV])
-    pack_folder(home / APPS_FOLDER, parts[APPS])
+    pack_apps(home / APPS_FOLDER, parts[APPS])
     compose.to_file(
         home,
         parts[DATABASE],

@@ -5,10 +5,12 @@ API Gateway hỏi Open Policy Agent (OPA) trước khi cho lời gọi tới cá
 
 ## Trang quản trị
 
-Luật trong file [`config/opa/admin.rego`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/config/opa/admin.rego) áp dụng cho Admin Console của realm `saigonos` tại `/auth/admin/`, Operaton tại `/operaton/` và Grafana tại `/grafana/`. Lời gọi chỉ được cho qua khi đạt cả hai điều kiện sau:
+Luật trong file [`config/opa/admin.rego`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/config/opa/admin.rego) áp dụng cho Admin Console của realm `saigonos` tại `/auth/admin/`, [console quản trị](console.md) tại `/console/`, Operaton tại `/operaton/` và Grafana tại `/grafana/`. Lời gọi chỉ được cho qua khi đạt các điều kiện sau:
 
 - Địa chỉ IP của người gọi thuộc một dải mạng trong `SAIGONOS_ADMIN_NETWORKS` của file `.env`. Khi giá trị này trống hoặc không có, mọi địa chỉ IP đều đạt.
 - Lời gọi tới Admin REST API mang access token của một lần đăng nhập có mã OTP. Lần đăng nhập này dùng được tới hết SSO Session Max của realm, mặc định là 10 giờ.
+
+Lời gọi tới API của console, tại `/console/api/`, phải đạt thêm điều kiện access token có realm role `admin`.
 
 Lời gọi không đạt nhận mã 403 kèm lý do. Khi OPA dừng, các route quản trị bị từ chối, còn trang đăng nhập và các route khác vẫn hoạt động.
 
