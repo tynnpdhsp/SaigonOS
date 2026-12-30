@@ -83,6 +83,8 @@ export function renameEntity(manifest, entity, fresh) {
 const PAIRED = new Set(["text", "integer", "boolean", "date", "choice", "reference", "person"]);
 const fieldsIn = (entity) => [...entity.fields.filter((field) => field.title), MAKER];
 
+const titled = (field) => field.title.trim().toLowerCase();
+
 export function sourcesOf(manifest, entity, kinds = {}) {
   const linked = manifest.entities.flatMap((source) => [
     ...(source.part_of === entity.name ? [{ table: source.name, title: source.title, source }] : []),
@@ -107,11 +109,7 @@ export function pairsOf(entity, source, kinds) {
 
 export function firstPair(entity, source, kinds, used = []) {
   const free = pairsOf(entity, source, kinds).filter(({ field }) => !used.some((pair) => pair.field === field.name));
-  const people = free.find(({ field }) => field.type === "person") ?? free[0];
-  if (!people) {
-    return null;
-  }
-  const { field, matches } = people;
-  const same = matches.find((other) => other.title.trim().toLowerCase() === field.title.trim().toLowerCase()) ?? matches[0];
-  return { field: field.name, to: same.name };
+  const alike = ({ field, matches }) => field !== MAKER && matches.find((other) => titled(other) === titled(field));
+  const found = free.find(alike) ?? free.find(({ field }) => field.type === "person") ?? free[0];
+  return found ? { field: found.field.name, to: (alike(found) || found.matches[0]).name } : null;
 }

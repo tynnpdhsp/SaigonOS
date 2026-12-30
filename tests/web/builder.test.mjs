@@ -110,11 +110,11 @@ test("số liệu lấy từ bảng không liên kết ghép theo người và t
   const source = sourcesOf(app, item).find((found) => found.matched && found.table === "de_nghi");
 
   const rollup = edit.sourceIn(item, source);
-  assert.deepEqual(rollup, { table: "de_nghi", match: [{ field: "nguoi", to: "owner" }], take: "count" });
-  assert.deepEqual(firstPair(item, order, {}, [...rollup.match, { field: "owner" }]), { field: "nam", to: "nam" });
-  item.fields.push({ name: "so_don", title: "Số đơn", type: "rollup", rollup: { ...rollup, match: [...rollup.match, { field: "nam", to: "nam" }] } });
+  assert.deepEqual(rollup, { table: "de_nghi", match: [{ field: "nam", to: "nam" }], take: "count" });
+  rollup.match.push(firstPair(item, order, {}, rollup.match));
+  item.fields.push({ name: "so_don", title: "Số đơn", type: "rollup", rollup });
   edit.retitleField(app, order, fresh, order.fields.at(-1), "Năm đề nghị");
-  assert.deepEqual(item.fields.at(-1).rollup.match, [{ field: "nguoi", to: "owner" }, { field: "nam", to: "nam_de_nghi" }]);
+  assert.deepEqual(rollup.match, [{ field: "nam", to: "nam_de_nghi" }, { field: "nguoi", to: "owner" }]);
   assert.ok(!sourcesOf(app, order).some((found) => found.table === "de_nghi"));
 });
 
