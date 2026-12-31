@@ -10,6 +10,7 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 ### Sửa lỗi
 
 - Trang Theo dõi xử lý báo lỗi không có quyền khi bảng có trường đã bỏ. Lỗi có từ phiên bản 1.13.0.
+- Không cài đặt được khi bật chọn nhiều người cho một trường `person` đang dùng. Lỗi có từ phiên bản 1.13.0.
 
 ## [1.14.0] - 2026-12-31
 

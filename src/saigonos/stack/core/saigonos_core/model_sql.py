@@ -41,6 +41,7 @@ from saigonos_core.workflows import DUE_AT, FLOW_COLUMNS, STATE, STATE_AT, Workf
 WIDER = {("text", "long_text"), ("integer", "number")}
 RIGHTS = ("read", "create", "update", "delete")
 DERIVED = ("formula", "rollup")
+LISTED = ("people",)
 TYPE_FIXED = (
     "Trường {field} của bảng {table} đang có kiểu {old}, không đổi được sang {new}. "
     "Hãy thêm một trường mới."
@@ -569,7 +570,8 @@ class Builder:
                     fields = [*(new.choices or []), *(Choice(value=v, title=v) for v in gone)]
                     rule = rules_of(new.model_copy(update={"choices": fields}))[kind]
                     text = CHOICE_IN_USE
-                self.count(entity, f"NOT ({rule})", text.format(**names), "problem")
+                if kind not in LISTED:
+                    self.count(entity, f"NOT ({rule})", text.format(**names), "problem")
         self.columns += [*statements, *self.indexed(entity, old, new, names)]
         logic = {"show_when", "required", "editors", "role", "at"}
         moved = bool(statements) or old.single != new.single

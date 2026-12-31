@@ -253,3 +253,18 @@ def test_table_of_older_core_learns_unit_of_its_owners(stack, office):
         "id": row,
         "owner_unit": "HC",
     }
+
+
+def test_field_for_one_person_takes_many_people_later(stack, office):
+    row = request(office, office.anh, "2027-12-01", "2027-12-01", ban_giao=office.dat.id)
+    manifest = office.folder / "saigonos-app.json"
+    data = json.loads(manifest.read_text(encoding="utf-8")) | {"version": "9.0.0"}
+    [field] = [item for item in data["entities"][0]["fields"] if item["name"] == "ban_giao"]
+    field["many"] = True
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+
+    install(stack, office.folder)
+
+    path = f"don?id=eq.{row}&ban_giao=cs.{{{office.dat.id}}}&select=ban_giao,ban_giao_name"
+    kept = {"ban_giao": [office.dat.id], "ban_giao_name": "Lê Quốc Đạt"}
+    assert office.api.wait(office.dat, path) == [kept]
