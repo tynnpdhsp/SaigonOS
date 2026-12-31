@@ -19,8 +19,8 @@ LEAKED = (
     "trường {} trong các vai trò đó."
 )
 GUESSED = (
-    "Trường {} chỉ một số vai trò được xem, nên người sửa được trường {} dò ra được giá trị qua "
-    "điều kiện này. Hãy giới hạn người nhập trường {} trong các vai trò đó."
+    "Trường {0} chỉ một số vai trò được xem, nên người nhập được trường {1} dò ra được giá trị qua "
+    "điều kiện này. Hãy giới hạn người nhập trường {1} trong các vai trò đó."
 )
 
 
@@ -80,6 +80,32 @@ def problems(*entities):
 LINK = field("phong", "reference", entity="phong")
 HIGHER = {"field": "luong", "op": "<=", "other": "muc"}
 LIMIT = field("muc", "number")
+KEPT = {"editors": [PAY]}
+FACTOR = field("he_so", "number")
+BONUS = field("thuong", "formula", formula="luong * he_so", **SEEN)
+EXTRA = field("phu", "rollup", rollup={"table": "phu_cap", "take": "sum", "field": "tien"}, **SEEN)
+FUND = field(
+    "quy",
+    "rollup",
+    rollup={"table": "nhan_vien", "link": "phong", "take": "sum", "field": "luong"},
+    **SEEN,
+)
+CAPPED = rule({"field": "quy", "op": "<=", "value": 1000})
+WITHIN = rule({"field": "luong", "op": ">=", "other": "phu"})
+ABOVE = {"field": "luong", "op": ">", "other": "muc"}
+
+
+def extras(*fields, **options):
+    return table("phu_cap", *(fields or [field("tien", "number")]), part_of="nhan_vien", **options)
+
+
+def request(limits, **link):
+    fund = field("muc", "number", **SEEN)
+    asked = [field("ten"), field("xin", "number", **limits), LINK | link]
+    check = rule({"field": "xin", "op": "<=", "other": "phong.muc"})
+    return [table("don", *asked, **check), table("phong", field("ten"), fund)]
+
+
 FLAWS = {
     "cong-thuc": (
         [staff(field("thuong", "formula", formula="luong * 2"))],
@@ -169,12 +195,12 @@ FLAWS = {
     "quy-tac-so-hai-truong": (
         [staff(LIMIT, **rule(HIGHER))],
         "0/rules/0/check/0",
-        GUESSED.format("Luong", "Muc", "Muc"),
+        GUESSED.format("Luong", "Muc"),
     ),
     "quy-tac-viet-nguoc": (
         [staff(LIMIT, **rule({"field": "muc", "op": ">=", "other": "luong"}))],
         "0/rules/0/check/0",
-        GUESSED.format("Luong", "Muc", "Muc"),
+        GUESSED.format("Luong", "Muc"),
     ),
     "quy-tac-so-voi-cong-thuc": (
         [
@@ -185,7 +211,7 @@ FLAWS = {
             )
         ],
         "0/rules/0/check/0",
-        GUESSED.format("Luong", "Hệ số", "Hệ số"),
+        GUESSED.format("Luong", "Hệ số"),
     ),
     "quy-tac-so-voi-dong-lien-ket": (
         [
@@ -193,12 +219,65 @@ FLAWS = {
             table("phong", field("ten"), LIMIT),
         ],
         "0/rules/0/check/0",
-        GUESSED.format("Luong", "Phong", "Phong"),
+        GUESSED.format("Luong", "Phong"),
     ),
     "dieu-kien-cua-nut": (
         [staff(LIMIT, **flow(when=[HIGHER]))],
         "0/workflow/actions/0/when/0",
-        GUESSED.format("Luong", "Muc", "Muc"),
+        GUESSED.format("Luong", "Muc"),
+    ),
+    "quy-tac-so-voi-tong-cua-bang-con": (
+        [staff(EXTRA, **WITHIN), extras()],
+        "0/rules/0/check/0",
+        GUESSED.format("Luong", "Tien của bảng Phu_cap"),
+    ),
+    "quy-tac-so-voi-so-dong-con": (
+        [
+            staff(field("phu", "rollup", rollup={"table": "phu_cap", "take": "count"}), **WITHIN),
+            extras(),
+        ],
+        "0/rules/0/check/0",
+        "Trường Luong chỉ một số vai trò được xem nên không so sánh được với trường Phu, vì người "
+        "thêm dòng dò ra được giá trị.",
+    ),
+    "quy-tac-tren-cong-thuc-co-truong-de-ngo": (
+        [staff(FACTOR, BONUS, **rule({"field": "thuong", "op": "<=", "value": 1000}))],
+        "0/rules/0/check/0",
+        GUESSED.format("Luong", "He so"),
+    ),
+    "quy-tac-tren-tong-ma-ai-cung-them-dong": (
+        [staff(LINK), table("phong", field("ten"), FUND, **CAPPED)],
+        "1/rules/0/check/0",
+        GUESSED.format("Luong của bảng Nhan_vien", "Luong của bảng Nhan_vien"),
+    ),
+    "quy-tac-lay-tu-dong-lien-ket-luc-them": (
+        request(SEEN, **KEPT),
+        "0/rules/0/check/0",
+        GUESSED.format("Muc của bảng Phong", "Xin"),
+    ),
+    "quy-tac-lay-tu-dong-lien-ket-tu-chon": (
+        request(SEEN | KEPT, **SEEN),
+        "0/rules/0/check/0",
+        GUESSED.format("Muc của bảng Phong", "Phong"),
+    ),
+    "dieu-kien-cua-nut-so-voi-dong-lien-ket": (
+        [
+            staff(LINK | KEPT, **flow(when=[HIGHER | {"other": "phong.muc"}])),
+            table("phong", field("ten"), LIMIT),
+        ],
+        "0/workflow/actions/0/when/0",
+        GUESSED.format("Luong", "Muc của bảng Phong"),
+    ),
+    "nut-hoi-truong-duoc-so": (
+        [staff(LIMIT | KEPT, **flow(optional=["muc"]), **rule(HIGHER))],
+        "0/rules/0/check/0",
+        "Trường Luong chỉ một số vai trò được xem, nên người bấm Gửi dò ra được giá trị khi điền "
+        "trường Muc. Hãy bỏ trường Muc khỏi hành động này hoặc chỉ để các vai trò đó bấm.",
+    ),
+    "truong-bat-buoc-hien-theo-so-sanh": (
+        [staff(LIMIT, field("ly_do", required=True, show_when=[ABOVE], **SEEN))],
+        "0/fields/5/show_when/0",
+        GUESSED.format("Luong", "Muc"),
     ),
     "thong-bao": (
         [staff(**automation(body="Lương mới là {luong}"))],
@@ -254,6 +333,29 @@ RIGHT = {
     "quy-tac-so-voi-mot-so": [staff(**rule({"field": "luong", "op": ">", "value": 0}))],
     "quy-tac-so-voi-truong-chi-ke-toan-sua": [staff(LIMIT | {"editors": [PAY]}, **rule(HIGHER))],
     "quy-tac-so-hai-truong-cung-nguoi-xem": [staff(LIMIT | SEEN, **rule(HIGHER))],
+    "quy-tac-so-voi-tong-chi-ke-toan-nhap": [
+        staff(EXTRA, **WITHIN),
+        extras(field("loai"), field("tien", "number", **KEPT)),
+    ],
+    "quy-tac-tren-cong-thuc-cua-mot-truong": [
+        staff(
+            field("thuong", "formula", formula="luong * 2 + 1", **SEEN),
+            **rule({"field": "thuong", "op": "<=", "value": 1000}),
+        )
+    ],
+    "quy-tac-tren-tong-chi-ke-toan-nhap": [
+        staff(field("luong", "number", **SEEN, **KEPT), LINK),
+        table("phong", field("ten"), FUND, **CAPPED),
+    ],
+    "quy-tac-so-voi-dong-lien-ket-chi-ke-toan-chon": [
+        staff(LINK | KEPT, **rule(HIGHER | {"other": "phong.muc"})),
+        table("phong", field("ten"), LIMIT),
+    ],
+    "quy-tac-lay-tu-dong-lien-ket-chi-ke-toan-nhap": request(SEEN | KEPT, **KEPT),
+    "nut-hoi-truong-chi-ke-toan-bam": [
+        staff(LIMIT | KEPT, **flow(optional=["muc"], by=[{"roles": [PAY]}]), **rule(HIGHER))
+    ],
+    "dieu-kien-co-gia-tri": [staff(FACTOR, BONUS, **rule({"field": "thuong", "op": "filled"}))],
     "ten-bang-khong-dung-den": [ROOM, table("phong_view", field("ten"))],
 }
 

@@ -187,8 +187,8 @@ Người không có role này nhận giá trị trống ở danh sách, trang ch
 - API đọc bảng có trường như vậy qua view `<thực thể>_view`, ví dụ `thiet_bi_view?select=id,ten,gia_mua`. View có đủ các cột của bảng. Lời gọi đọc thẳng cột này ở bảng bị từ chối với mọi người. Lời gọi thêm, sửa và xóa vẫn dùng tên bảng.
 - Trường nhận giá trị từ trường này qua công thức, số liệu hoặc việc tự động phải có `viewers` không rộng hơn.
 - Trường này không làm được tên của dòng, hạn xử lý hoặc nội dung thông báo, và không dùng được để cấp quyền hay tìm kiếm.
-- Quy tắc chỉ so được trường này với một trường mà người khác không sửa được. Nếu không, họ dò ra giá trị bằng cách thử nhiều lần.
-- Khi trường có thêm `unique`, người nhập trùng vẫn được báo là giá trị đã được dùng.
+- Quy tắc và điều kiện của hành động chỉ so được trường này với một trường mà người khác không nhập được, kể cả khi so qua công thức hoặc trường tổng. Nếu không, họ dò ra giá trị bằng cách thử nhiều lần. Lõi báo lỗi và chỉ ra trường cần khai `editors`.
+- Khi trường có `unique` hoặc nằm trong quy tắc `unique`, `no_overlap`, người nhập trùng vẫn được báo là đã có dòng như vậy.
 - Audit log, hồ dữ liệu và bản sao lưu có đủ giá trị, vì chỉ quản trị viên của hệ thống đọc được.
 
 ## Màn hình
