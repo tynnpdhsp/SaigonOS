@@ -96,7 +96,7 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ### Thêm
 
-- Console tạo được ứng dụng mà không cần viết mã. Quản trị viên thêm bảng, trường, vai trò và quyền bằng cách chọn và điền, xem thử với dữ liệu mẫu rồi phát hành. Trang `docs/admin/app-builder.md` hướng dẫn từng bước.
+- Console tạo được ứng dụng mà không cần viết code. Quản trị viên thêm bảng, trường, vai trò và quyền bằng cách chọn và điền, xem thử với dữ liệu mẫu rồi phát hành. Trang `docs/admin/app-builder.md` hướng dẫn từng bước.
 - Ứng dụng chỉ có `saigonos-app.json` sửa được ngay trên console, kể cả khi được cài đặt bằng lệnh. Bản nháp tự lưu và không ảnh hưởng tới ứng dụng đang dùng.
 - Hai mẫu ứng dụng có sẵn: quản lý thiết bị, dự án và công việc.
 - Mọi bản đã cài đặt của ứng dụng được lưu lại. Bản cũ mở lại được thành bản nháp. Nút Xuất gói tải bản khai báo về dưới dạng gói `.zip`.

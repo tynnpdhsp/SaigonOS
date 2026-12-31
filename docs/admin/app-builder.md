@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Tạo ứng dụng trên console
 
-Quản trị viên tạo được ứng dụng ngay trên [console](console.md) bằng cách chọn và điền, không cần viết mã. Ứng dụng tạo theo cách này có cơ sở dữ liệu, quyền theo vai trò, quy trình duyệt, việc tự động, trang chủ có biểu đồ, các màn hình để xem và nhập dữ liệu, mẫu in, API và phần nhập, xuất Excel.
+Quản trị viên tạo được ứng dụng ngay trên [console](console.md) bằng cách chọn và điền, không cần viết code. Ứng dụng tạo theo cách này có cơ sở dữ liệu, quyền theo vai trò, quy trình duyệt, việc tự động, trang chủ có biểu đồ, các màn hình để xem và nhập dữ liệu, mẫu in, API và phần nhập, xuất Excel.
 
 Trang này giải thích từng mục của trang soạn, với ứng dụng quản lý thiết bị làm ví dụ. Để làm theo từng bước từ đầu, xem trang [Tạo ứng dụng nghỉ phép](leave-app.md).
 
