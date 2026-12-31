@@ -7,7 +7,7 @@ import { periodOf, rangeOf } from "./periods.js";
 const OPS = { "=": "eq", "!=": "neq", "<": "lt", "<=": "lte", ">": "gt", ">=": "gte", filled: "set", empty: "null" };
 const KNOWN = new Set([...Object.values(OPS), "in", "out", "during"]);
 const HOLDS = { eq: (order) => order === 0, lt: (order) => order < 0, lte: (order) => order <= 0, gt: (order) => order > 0, gte: (order) => order >= 0 };
-const MANY = new Set(["list", "people"]);
+const MANY = new Set(["list", "people", "links"]);
 
 export const isMoment = (kind) => kind === "date" || kind === "datetime";
 
@@ -50,7 +50,8 @@ export function holdsFilter(kind, cell, [, op, value]) {
     return (cell === null) === (op === "null");
   }
   if (MANY.has(kind)) {
-    const found = [value].flat().some((item) => (cell ?? []).includes(item));
+    const chosen = (cell ?? []).map(String);
+    const found = [value].flat().some((item) => chosen.includes(String(item)));
     return found === (op !== "neq" && op !== "out");
   }
   if (op === "in" || op === "out") {

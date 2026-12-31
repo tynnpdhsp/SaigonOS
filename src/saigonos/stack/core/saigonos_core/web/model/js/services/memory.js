@@ -8,6 +8,7 @@ import { alias, nameOf, WHOLE } from "../utils/model.js";
 import { ledger } from "../utils/ledger.js";
 import { dayOf, today } from "../utils/moments.js";
 import { span } from "../utils/periods.js";
+import { pointsAt } from "../utils/points.js";
 import { logOf } from "../utils/turns.js";
 
 const LOST = "Không tìm thấy dữ liệu này.";
@@ -32,8 +33,8 @@ export function memorySource(model, tables, changed, crowd = []) {
     const copy = { ...row };
     for (const field of entity.fields.filter((item) => item.entity)) {
       const target = model.entity(field.entity);
-      const found = target.can("read") ? rowsOf(target).find((item) => item.id === row[field.name]) : null;
-      copy[alias(field)] = found && target.can("read", found) ? found : null;
+      const found = [row[field.name] ?? []].flat().map((id) => rowsOf(target).find((item) => item.id === id)).filter((item) => item && target.can("read", item));
+      copy[alias(field)] = target.can("read") && field.many ? found : (found[0] ?? null);
     }
     if (entity.whole) {
       copy[WHOLE] = rowsOf(entity.whole).find((item) => item.id === row.parent) ?? null;
@@ -323,7 +324,7 @@ export function memorySource(model, tables, changed, crowd = []) {
         }
         for (const other of model.entities) {
           for (const field of other.fields.filter((item) => item.entity === entity.name)) {
-            if (rowsOf(other).some((item) => item[field.name] === kept.id)) {
+            if (rowsOf(other).some((item) => pointsAt(item[field.name], kept.id))) {
               const rule = `${other.name}_${field.name}_ref`;
               refuse(409, "23503", `update or delete on table "${entity.name}" violates foreign key constraint "${rule}"`);
             }

@@ -58,7 +58,7 @@ Với `schedule`, `every` là `day`, `week` hoặc `month`. Lịch mỗi tuần 
 | `kind` | Việc làm | Cần khai |
 |---|---|---|
 | `notify` | Gửi thông báo | `to`, `title`, có thể thêm `body`, `email`, `group` |
-| `set` | Đổi giá trị các trường của dòng, hoặc của dòng đang liên kết khi khai `link` | `values` |
+| `set` | Đổi giá trị các trường của dòng, hoặc của mọi dòng đang liên kết khi khai `link` | `values` |
 | `add` | Thêm một dòng vào bảng `table` | `table`, `values` |
 | `act` | Thực hiện một hành động của quy trình | `action` |
 

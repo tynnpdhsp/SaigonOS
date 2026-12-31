@@ -43,9 +43,9 @@ Bấm Thêm bảng, đặt tên bảng rồi bấm Thêm trường để chọn 
 | Chọn một, Chọn nhiều | Trạng thái, loại, nhãn. Mỗi lựa chọn có một màu |
 | Có hoặc không | Đã xử lý, còn sử dụng |
 | Ngày, Ngày và giờ, Giờ | Ngày mua, lúc bắt đầu, giờ mở cửa |
-| Người | Người duyệt, người phụ trách. Chọn được người có một vai trò của ứng dụng |
+| Người | Người duyệt, người phụ trách. Chọn một hoặc nhiều người, có thể giới hạn trong một vai trò |
 | File đính kèm | Ảnh, hợp đồng, biên bản. Nhận một hoặc nhiều file |
-| Liên kết bảng khác | Thiết bị thuộc phòng nào |
+| Liên kết bảng khác | Thiết bị thuộc phòng nào. Chọn một hoặc nhiều dòng của bảng kia |
 | Mã tự tăng | Số phiếu như `DN-2026-0001`, được cấp khi lưu hoặc khi tới một trạng thái. Số đếm lại mỗi năm được, kể cả khi mã không ghi năm như số văn bản `15/QĐ-VP` |
 | Công thức | Thành tiền, số ngày nghỉ |
 | Tính từ bảng khác | Tổng tiền các dòng, số lần mượn |

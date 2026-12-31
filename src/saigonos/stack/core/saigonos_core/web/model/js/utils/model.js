@@ -7,6 +7,7 @@ const NAME_LENGTH = 80;
 const CODES = new Set(["text", "integer"]);
 const COMPUTED = new Set(["code", "formula", "rollup"]);
 const KINDS = { long_text: "text", code: "text", choice: "text", integer: "number", reference: "link", multi_choice: "list" };
+const MANY = { person: "people", reference: "links" };
 const MAKER = { name: "owner", title: "Người tạo", type: "person" };
 const MADE = [
   { name: "id", title: "Số", type: "integer" },
@@ -19,8 +20,8 @@ const FLOWING = [
   { name: "due_at", title: "Hạn xử lý", type: "datetime" },
 ];
 
-export const isMany = (field) => field.type === "person" && field.many;
-export const kindOf = (field) => field.result ?? (isMany(field) ? "people" : (KINDS[field.type] ?? field.type));
+export const isMany = (field) => Boolean(field.many) && field.type in MANY;
+export const kindOf = (field) => field.result ?? (isMany(field) ? MANY[field.type] : (KINDS[field.type] ?? field.type));
 export const isComputed = (field) => COMPUTED.has(field.type);
 export const alias = (field) => `${field.name}Row`;
 export const nameOf = (field) => `${field.name}_name`;

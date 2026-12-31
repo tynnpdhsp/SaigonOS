@@ -16,9 +16,13 @@ export function chosenIn(entity, field, row) {
     }
     return { id, name, row: { id, full_name: name } };
   }
-  const found = row[alias(field)] ?? undefined;
   const target = entity.model.entity(field.entity);
-  return { id: row[field.name], name: target.fullNameOf(found ?? { id: row[field.name] }), row: found };
+  const rows = [row[alias(field)] ?? []].flat();
+  const chosen = [row[field.name]].flat().map((id) => {
+    const found = rows.find((item) => item.id === id);
+    return { id, name: target.fullNameOf(found ?? { id }), row: found };
+  });
+  return field.many ? chosen : chosen[0];
 }
 
 export function rowForm(entity, { row = null, starts = {}, given = {}, prefix = "o", taken = () => null } = {}) {

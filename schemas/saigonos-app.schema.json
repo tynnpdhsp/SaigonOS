@@ -1264,7 +1264,7 @@
         },
         "many": {
           "default": false,
-          "description": "Kiểu file nhận nhiều file, tối đa 20 file. Kiểu person chọn được nhiều người, tối đa 50 người.",
+          "description": "Kiểu file nhận nhiều file, tối đa 20 file. Kiểu person chọn được nhiều người, tối đa 50 người. Kiểu reference chọn được nhiều dòng, tối đa 50 dòng.",
           "type": "boolean"
         },
         "editors": {

@@ -148,6 +148,11 @@ class Office:
         changed = self.call(who, "PATCH", path, self.given(step["change"]))
         assert changed == ([] if step.get("kept") else [{"id": row}])
 
+    def do_drop(self, who, step):
+        table, row = self.rows[step["drop"]]
+        gone = self.call(who, "DELETE", f"{table}?id=eq.{row}&select=id")
+        assert gone == [{"id": row}]
+
     def do_turns(self, who, step):
         table, row = self.rows[step["turns"]]
         found = self.call(who, "GET", f"rpc/turns_{table}?item={row}")
@@ -216,7 +221,7 @@ class Office:
             assert refused == step.get("refused"), f"Bước {index} {step}"
 
 
-VERBS = ("add", "act", "change", "turns", "steps", "pass", "delegate", "waits", "sees")
+VERBS = ("add", "act", "change", "drop", "turns", "steps", "pass", "delegate", "waits", "sees")
 VERBS += ("has", "count", "told")
 
 

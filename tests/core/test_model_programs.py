@@ -390,6 +390,40 @@ def test_person_is_stored_with_name_that_nobody_writes():
     assert f"SELECT * FROM core.app_people({name}.q, '{MANAGER}', {name}.most);" in text
 
 
+BOX = table("hop", field("ten"), field("cac_hang", "reference", entity="hang", many=True))
+
+
+def test_links_to_many_rows_are_kept_by_triggers():
+    counted = altered(
+        GOODS,
+        field("so_hop", "rollup", rollup={"table": "hop", "link": "cac_hang", "take": "count"}),
+    )
+    text = script(BOX, counted)
+
+    assert '"cac_hang" bigint[]' in text
+    assert 'CHECK (cardinality("cac_hang") <= 50)' in text
+    assert 'CREATE INDEX "hop_cac_hang_idx" ON "hop" USING gin ("cac_hang")' in text
+    assert "FOREIGN KEY" not in text
+    assert 'CREATE TRIGGER linked AFTER DELETE ON "hang"' in text
+    assert """source."cac_hang" @> ARRAY[OLD.id]""" in routine(text, "hang_linked")
+    assert """CONSTRAINT = 'hop_cac_hang_ref'""" in routine(text, "hop_compute")
+    assert 'unnest(row."cac_hang")' in routine(text, "hop_rollup")
+    assert 'source."cac_hang" @> ARRAY[goal.id]' in routine(text, "hop_rollup")
+
+
+def test_link_to_one_row_becomes_link_to_many_but_not_back():
+    one = altered(BOX, field("cac_hang", "reference", entity="hang"))
+    wider = change((one, GOODS), (BOX, GOODS))
+    text = ";\n".join(wider.statements)
+
+    assert 'DROP CONSTRAINT "hop_cac_hang_ref"' in text
+    assert 'USING CASE WHEN "cac_hang" IS NOT NULL THEN ARRAY["cac_hang"] END' in text
+    assert text.index("bigint[]") < text.index("USING gin")
+    assert wider.problems == []
+    [problem] = change((BOX, GOODS), (one, GOODS)).problems
+    assert problem.startswith("Trường Cac hang của bảng Hop đang chọn nhiều dòng")
+
+
 def test_files_are_linked_to_their_row():
     text = script(REQUEST)
 

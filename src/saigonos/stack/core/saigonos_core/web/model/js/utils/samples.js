@@ -131,7 +131,7 @@ function valueOf(entity, field, index, now, cast) {
     case "multi_choice":
       return [...new Set([index, index % 3 === 0 ? index + 1 : index].map((place) => pick(field.choices, place).value))];
     case "reference":
-      return field.entity === entity.name ? null : (index % COUNT) + 1;
+      return field.entity === entity.name ? null : field.many ? [(index % COUNT) + 1, ((index + 3) % COUNT) + 1] : (index % COUNT) + 1;
     case "long_text":
       return index % 2 === 0 || field.required ? pick(NOTES, index) : null;
     case "person":
@@ -214,9 +214,9 @@ export function sampleTables(entities, samples = {}, now = Date.now(), cast = ca
     for (const field of entity.fields.filter((item) => item.entity)) {
       const last = tables[field.entity]?.length ?? 0;
       for (const row of tables[entity.name]) {
-        if (row[field.name] > last) {
-          row[field.name] = last === 0 ? null : ((row[field.name] - 1) % last) + 1;
-        }
+        const fit = (id) => (id > last ? ((id - 1) % last) + 1 : id);
+        const ids = last === 0 ? [] : [...new Set([row[field.name] ?? []].flat().map(fit))];
+        row[field.name] = ids.length === 0 ? null : field.many ? ids : ids[0];
       }
     }
   }

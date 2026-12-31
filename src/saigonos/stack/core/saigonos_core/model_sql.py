@@ -41,7 +41,7 @@ from saigonos_core.workflows import DUE_AT, FLOW_COLUMNS, STATE, STATE_AT, Workf
 WIDER = {("text", "long_text"), ("integer", "number")}
 RIGHTS = ("read", "create", "update", "delete")
 DERIVED = ("formula", "rollup")
-LISTED = ("people",)
+LISTED = ("people", "links")
 TYPE_FIXED = (
     "Trường {field} của bảng {table} đang có kiểu {old}, không đổi được sang {new}. "
     "Hãy thêm một trường mới."
@@ -52,6 +52,9 @@ TARGET_FIXED = (
 )
 PEOPLE_FIXED = (
     "Trường {field} của bảng {table} đang chọn nhiều người nên không đổi lại được thành một người."
+)
+LINKS_FIXED = (
+    "Trường {field} của bảng {table} đang chọn nhiều dòng nên không đổi lại được thành một dòng."
 )
 PART_FIXED = "Bảng {table} đã được cài đặt nên không đổi được bảng cha. Hãy thêm một bảng mới."
 TABLE_ADDED = "Thêm bảng {table} có {count} trường."
@@ -351,6 +354,11 @@ class Builder:
         if field.entity is None:
             return
         table, column = quoted(entity.name), quoted(field.name)
+        if field.many:
+            self.links.append(
+                f"CREATE INDEX {rule_of(entity, field, 'idx')} ON {table} USING gin ({column})"
+            )
+            return
         self.links += [
             f"ALTER TABLE {table} ADD CONSTRAINT {rule_of(entity, field, 'ref')} "
             f"FOREIGN KEY ({column}) REFERENCES {quoted(field.entity)} (id)",
@@ -527,8 +535,9 @@ class Builder:
             if kind in before
         ]
         kinds = [column_type(self.model, entity, field) for field in (old, new)]
-        if old.type == "person" and old.many and not new.many:
-            self.problems.append(PEOPLE_FIXED.format(**names))
+        if old.many and not new.many and old.type != "file":
+            text = PEOPLE_FIXED if old.type == "person" else LINKS_FIXED
+            self.problems.append(text.format(**names))
             return False
         if old.type == "person" and new.many and not old.many:
             self.unguarded.add(entity.name)
@@ -539,6 +548,14 @@ class Builder:
                 f"USING CASE WHEN {cell} IS NOT NULL THEN ARRAY[{cell}] END",
             ]
             old = old.model_copy(update={"default": None})
+        elif old.type == "reference" and new.many and not old.many:
+            statements += [
+                f"{prefix} DROP CONSTRAINT {rule_of(entity, old, 'ref')}",
+                f"DROP INDEX {rule_of(entity, old, 'idx')}",
+                f"{column} TYPE {kinds[1]} "
+                f"USING CASE WHEN {cell} IS NOT NULL THEN ARRAY[{cell}] END",
+            ]
+            self.link(entity, new)
         elif kinds[0] != kinds[1]:
             statements.append(f"{column} TYPE {kinds[1]}")
         default = literal(new)

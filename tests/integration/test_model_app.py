@@ -238,3 +238,29 @@ def test_change_that_loses_data_stops_before_anything_happens(stack, devices):
     assert devices.api.rows(devices.manager, "thiet_bi", select="ten") == [
         {"ten": "Máy in Ánh Dương"}
     ]
+
+
+def test_link_to_one_row_becomes_link_to_many(stack, devices):
+    api, manager, printer = devices.api, devices.manager, devices.printer
+    manifest = devices.folder / "saigonos-app.json"
+    kept = json.loads(manifest.read_text(encoding="utf-8"))
+    values = {"tom_tat": "Kẹt giấy", "phat_hien_luc": "2026-12-30T08:15:00+07:00"}
+    report = api.add(manager, "bao_hong", thiet_bi=printer, **values)
+
+    def saved(version, many):
+        data = json.loads(json.dumps(kept)) | {"version": version}
+        [link] = [item for item in data["entities"][2]["fields"] if item["name"] == "thiet_bi"]
+        link["many"] = many
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+        return stack.saigonos("apply", str(devices.folder))
+
+    assert saved("0.4.0", True).returncode == 0
+    path = f"bao_hong?id=eq.{report}&thiet_bi=cs.{{{printer}}}&select=id,thiet_bi"
+    assert api.wait(manager, path) == [{"id": report, "thiet_bi": [printer]}]
+    gone = api.call(manager, "DELETE", f"thiet_bi?id=eq.{printer}&select=id")
+    assert refusal(gone) == (409, "23503", ["bao_hong_thiet_bi_ref"])
+    lost = api.call(manager, "PATCH", f"bao_hong?id=eq.{report}", {"thiet_bi": [printer, 999_999]})
+    assert refusal(lost) == (409, "23503", ["bao_hong_thiet_bi_ref"])
+    back = saved("0.5.0", False)
+    assert back.returncode == 1
+    assert "đang chọn nhiều dòng nên không đổi lại được thành một dòng" in back.stdout

@@ -80,7 +80,7 @@ Một ứng dụng có tối đa 40 thực thể.
 | `time` | Giờ trong ngày | |
 | `choice` | Một trong các lựa chọn khai ở `choices` | `choices`, bắt buộc |
 | `multi_choice` | Một hoặc nhiều lựa chọn khai ở `choices` | `choices`, bắt buộc |
-| `reference` | Một dòng của thực thể khác, hoặc của chính thực thể đó | `entity`, bắt buộc |
+| `reference` | Một hoặc [nhiều dòng](#liên-kết-nhiều-dòng) của thực thể khác, hoặc của chính thực thể đó | `entity`, bắt buộc, và `many` |
 | `person` | Một hoặc nhiều [người dùng của ứng dụng](#người-và-file) | `role`, `many` |
 | `file` | [File đính kèm](#người-và-file) | `many` |
 | `code` | [Mã tự tăng](entity-logic.md#mã-tự-tăng), ví dụ `DN-2026-0001` | `pattern`, bắt buộc, và `at` |
@@ -90,7 +90,7 @@ Một ứng dụng có tối đa 40 thực thể.
 Mỗi trường có tên cột `name` dài tối đa 26 ký tự, tên hiển thị `title` và các tùy chọn sau:
 
 - `required`: trường phải có giá trị.
-- `unique`: hai dòng không được có cùng giá trị. Tùy chọn này không dùng được với `long_text`, `boolean`, `multi_choice` và `file`. Trường `text` có tùy chọn này dài tối đa 500 ký tự.
+- `unique`: hai dòng không được có cùng giá trị. Tùy chọn này không dùng được với `long_text`, `boolean`, `multi_choice`, `file` và các trường có `many`. Trường `text` có tùy chọn này dài tối đa 500 ký tự.
 - `default`: giá trị mặc định, không dùng được với `reference`, `multi_choice` và `file`. Ngày viết theo dạng `2026-12-30`, ngày giờ viết kèm múi giờ như `2026-12-30T08:00:00+07:00`. Giá trị `today` là ngày nhập, `now` là thời điểm nhập. Với `person`, giá trị `me` là người nhập.
 - `format`: dạng của trường `text`, là `email`, `phone` hoặc `url`.
 - `unit`: đơn vị hiện sau số, ví dụ `đồng` hoặc `%`.
@@ -122,6 +122,20 @@ Mỗi lựa chọn của kiểu `choice` và `multi_choice` có giá trị lưu 
 ```
 
 Các quy tắc trên được cơ sở dữ liệu kiểm tra, nên lời gọi API trực tiếp cũng phải tuân theo.
+
+## Liên kết nhiều dòng
+
+Trường `reference` trỏ tới một dòng. Khi `many` là `true`, trường nhận tối đa 50 dòng, ví dụ các thiết bị của một lần kiểm kê:
+
+```json
+{ "name": "cac_thiet_bi", "title": "Các thiết bị", "type": "reference", "entity": "thiet_bi", "many": true }
+```
+
+- API đọc và ghi trường này dưới dạng mảng các id, ví dụ `[3, 7]`. Lõi giữ thứ tự và bỏ các id trùng. Mảng trống được lưu thành `null`.
+- Mỗi id phải là một dòng có thật. Dòng đang được trỏ tới thì không xóa được.
+- Bộ lọc `cac_thiet_bi=cs.{3}` lấy các dòng đang trỏ tới thiết bị 3. Tên của các thiết bị được chọn lấy bằng một lời gọi riêng, ví dụ `thiet_bi?id=in.(3,7)&select=id,ten`.
+- `rollup` đếm và cộng được qua trường này. Công thức và điều kiện không đọc được trường của các dòng được chọn.
+- Trường đang trỏ tới một dòng đổi sang nhiều dòng được khi cài đặt lại, dữ liệu cũ được giữ nguyên. Chiều ngược lại thì không.
 
 ## Người và file
 

@@ -153,18 +153,18 @@ export function picker(source, id, start) {
 }
 
 export function manyPicker(source, id, start) {
-  let people = start ?? [];
+  let chosen = start ?? [];
   const one = picker(source, id, null);
   const list = h("ul", { class: "chips" });
   const node = h("div", { class: "many" }, list, one.node);
 
   function draw() {
     list.replaceChildren(
-      ...people.map((person) =>
-        h("li", {}, person.name, h("button", { type: "button", class: "icon-button small", "aria-label": `Bỏ ${person.name}`, onclick: () => drop(person) }, icon("close"))),
+      ...chosen.map((item) =>
+        h("li", {}, item.name, h("button", { type: "button", class: "icon-button small", "aria-label": `Bỏ ${item.name}`, onclick: () => drop(item) }, icon("close"))),
       ),
     );
-    list.hidden = people.length === 0;
+    list.hidden = chosen.length === 0;
   }
 
   function changed() {
@@ -172,8 +172,8 @@ export function manyPicker(source, id, start) {
     node.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  function drop(person) {
-    people = people.filter((item) => item !== person);
+  function drop(gone) {
+    chosen = chosen.filter((item) => item !== gone);
     changed();
   }
 
@@ -181,7 +181,7 @@ export function manyPicker(source, id, start) {
     const found = one.linked();
     if (found) {
       event.stopPropagation();
-      people = people.some((person) => person.id === found.id) ? people : [...people, { id: found.id, name: source.nameOf(found) }];
+      chosen = chosen.some((item) => item.id === found.id) ? chosen : [...chosen, { id: found.id, name: source.nameOf(found) }];
       one.clear();
       changed();
     }
@@ -190,7 +190,7 @@ export function manyPicker(source, id, start) {
   return {
     input: one.input,
     node,
-    read: () => (people.length > 0 ? people.map((person) => person.id) : null),
-    linked: () => (people.length > 0 ? { full_name: people.map((person) => person.name).join(", ") } : null),
+    read: () => (chosen.length > 0 ? chosen.map((item) => item.id) : null),
+    linked: () => (chosen.length > 0 ? { full_name: chosen.map((item) => item.name).join(", ") } : null),
   };
 }

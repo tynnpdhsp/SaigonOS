@@ -7,6 +7,11 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+### Thêm
+
+- Trường liên kết chọn được nhiều dòng của bảng khác với `many`. Số liệu, bộ lọc và việc tự động đi theo mọi dòng được chọn. Dòng đang được chọn thì không xóa được.
+- Khi nhập Excel, ô của trường chọn nhiều người và trường liên kết nhiều dòng nhận nhiều tên.
+
 ### Sửa lỗi
 
 - Trang Theo dõi xử lý báo lỗi không có quyền khi bảng có trường đã bỏ. Lỗi có từ phiên bản 1.13.0.

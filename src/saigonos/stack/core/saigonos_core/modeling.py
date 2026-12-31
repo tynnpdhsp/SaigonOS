@@ -7,6 +7,7 @@ from saigonos_core.automations import Automation, Doing
 from saigonos_core.conditions import (
     FILE,
     LINK,
+    LINKS,
     LIST,
     MOVING,
     Condition,
@@ -50,6 +51,7 @@ KINDS = {
     "person": PERSON,
     "file": FILE,
 }
+MANY = {"person": PEOPLE, "reference": LINKS, "file": FILE}
 MEASURED = (NUMBER, DATE, DATETIME, TIME)
 MATCHED = ("text", "integer", "boolean", "date", "choice", "reference", "person")
 COMPARED = {
@@ -110,7 +112,7 @@ class Model:
             self.formulas[entity.name, field.name] = formula
             return formula.kind
         if field.rollup is None:
-            return PEOPLE if field.type == "person" and field.many else KINDS[field.type]
+            return MANY[field.type] if field.many else KINDS[field.type]
         if field.rollup.take in ("min", "max"):
             source = self.entities.get(field.rollup.table)
             found = source and field.rollup.field and source.field(field.rollup.field)
@@ -127,6 +129,8 @@ class Model:
         field = entity.known(name)
         if field is None or not inner:
             return field and (entity, field)
+        if field.many:
+            return None
         target = self.entities.get(field.entity or "")
         found = target and target.known(inner)
         return (target, found) if target is not None and found else None

@@ -180,7 +180,7 @@ function boxOf(entity, field, id, value, linked) {
     case "multi_choice":
       return choicesBox(field, id, value);
     case "reference":
-      return picker(rowsOf(entity.model.entity(field.entity), entity.columnsFor(field)), id, linked);
+      return (field.many ? manyPicker : picker)(rowsOf(entity.model.entity(field.entity), entity.columnsFor(field)), id, linked);
     case "person":
       return (field.many ? manyPicker : picker)(peopleOf(entity, field), id, linked);
     case "file":

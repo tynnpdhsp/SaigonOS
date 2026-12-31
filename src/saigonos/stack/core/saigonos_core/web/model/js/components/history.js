@@ -18,11 +18,10 @@ const shortened = (text) => (text.length > LONGEST ? `${text.slice(0, LONGEST).t
 async function linkedNames(model, entity, events, signal) {
   const names = new Map();
   for (const field of entity.fields.filter((item) => item.entity && model.entity(item.entity).can("read"))) {
-    const ids = new Set(events.flatMap(({ changes }) => changes?.[field.name] ?? []).filter((id) => id !== null));
-    const target = model.entity(field.entity);
-    for (const id of ids) {
-      const { rows } = await listRows(model, target, { filters: [["id", "eq", id]], size: 1 }, signal);
-      names.set(`${field.name}:${id}`, rows[0] ?? null);
+    const ids = [...new Set(events.flatMap(({ changes }) => (changes?.[field.name] ?? []).flat()).filter((id) => id !== null))];
+    if (ids.length > 0) {
+      const { rows } = await listRows(model, model.entity(field.entity), { filters: [["id", "in", ids]], size: ids.length }, signal);
+      rows.forEach((row) => names.set(`${field.name}:${row.id}`, row));
     }
   }
   return names;
@@ -34,7 +33,8 @@ function changeItem(model, entity, names, [key, values]) {
     return null;
   }
   const [before, after] = values.map((value) => {
-    const row = { [key]: value, [field.name]: value, [alias(field)]: names.get(`${field.name}:${value}`) };
+    const linked = [value ?? []].flat().map((id) => names.get(`${field.name}:${id}`)).filter(Boolean);
+    const row = { [key]: value, [field.name]: value, [alias(field)]: linked };
     const text = cellText(model, field, row);
     return text === null ? h("span", { class: "muted" }, "để trống") : shortened(text);
   });

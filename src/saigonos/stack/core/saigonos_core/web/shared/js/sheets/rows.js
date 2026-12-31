@@ -107,6 +107,21 @@ function linkFrom(known, cell, what) {
   return fail(found.length === 0 ? `không tìm thấy ${what} này` : `có ${found.length} ${what} cùng tên này`);
 }
 
+// Ô chọn nhiều có các tên cách nhau bằng dấu phẩy, chấm phẩy hoặc xuống dòng. Tên có sẵn dấu phẩy được nhận trước
+function linksFrom(known, cell, what) {
+  const found = [];
+  for (const text of String(cell).split(/[;\n]/).map((part) => part.trim()).filter(Boolean)) {
+    const parts = text.split(",");
+    for (let at = 0; at < parts.length; ) {
+      const last = parts.findLastIndex((_, end) => end >= at && known?.find(parts.slice(at, end + 1).join(",")).length > 0);
+      const end = Math.max(last, at);
+      found.push(linkFrom(known, parts.slice(at, end + 1).join(",").trim(), what));
+      at = end + 1;
+    }
+  }
+  return [...new Set(found)];
+}
+
 export function valueFrom(field, cell, known) {
   switch (field.type) {
     case "integer":
@@ -123,9 +138,9 @@ export function valueFrom(field, cell, known) {
     case "multi_choice":
       return [...new Set(String(cell).split(/[,;\n]/).map((text) => text.trim()).filter(Boolean).map((text) => choiceFrom(field, text)))];
     case "reference":
-      return linkFrom(known, cell, "dữ liệu");
+      return (field.many ? linksFrom : linkFrom)(known, cell, "dữ liệu");
     case "person":
-      return linkFrom(known, cell, "người");
+      return (field.many ? linksFrom : linkFrom)(known, cell, "người");
     default:
       return textFrom(field, cell);
   }

@@ -98,10 +98,11 @@ class AutomationPrograms:
                 if label == "id"
                 else f"target.{quoted(label)}"
             )
-            return (
-                f"(SELECT {text} FROM {self.programs.table(target)} AS target "
-                f"WHERE target.id = {column})"
-            )
+            where = f"target.id = {column}"
+            if field.many:
+                text = f"string_agg({text}, ', ' ORDER BY array_position({column}, target.id))"
+                where = f"target.id = ANY ({column})"
+            return f"(SELECT {text} FROM {self.programs.table(target)} AS target WHERE {where})"
         if field.type == "file":
             names = f"FROM jsonb_array_elements({column}) AS file"
             return f"(SELECT string_agg(file ->> 'name', ', ') {names})"
@@ -152,7 +153,7 @@ class AutomationPrograms:
         if given.clear:
             return "NULL"
         if given.row:
-            return f"{row}.id"
+            return f"ARRAY[{row}.id]" if field.many else f"{row}.id"
         if given.copied is not None:
             return self.column(row)(given.copied)
         if given.formula is not None:
@@ -177,12 +178,15 @@ class AutomationPrograms:
         item = "row.id" if link is None else f"row.{quoted(link.name)}"
         columns = ", ".join(f"target.{name}" for name in names)
         made = ", ".join(values)
+        many = link is not None and link.many
+        touched = f"list.id, run) FROM unnest({item}) AS list (id)" if many else f"{item}, run)"
+        found = f"target.id = {f'ANY ({item})' if many else item}"
         body = (
-            f"PERFORM core.touch({quote(target.name)}, {item}, run);\n"
+            f"PERFORM core.touch({quote(target.name)}, {touched};\n"
             f"SET LOCAL {self.programs.acting} = 'on';\n"
             f"UPDATE {self.programs.table(target)} AS target\n"
             f"SET ({', '.join(names)}) = ROW({made})\n"
-            f"WHERE target.id = {item} AND ROW({columns}) IS DISTINCT FROM ROW({made});\n"
+            f"WHERE {found} AND ROW({columns}) IS DISTINCT FROM ROW({made});\n"
             f"SET LOCAL {self.programs.acting} = '';\n"
         )
         if link is None:

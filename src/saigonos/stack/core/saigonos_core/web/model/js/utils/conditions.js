@@ -10,6 +10,7 @@ const HOLDS = {
   ">": (order) => order > 0,
   ">=": (order) => order >= 0,
 };
+const LISTED = new Set(["list", "people", "links"]);
 const NOW = { date: ["today", today], datetime: ["now", () => new Date().toISOString()] };
 
 function wanted(condition, kind, { valueOf, me = null }) {
@@ -37,7 +38,7 @@ export function holds(condition, row, unknown = false) {
     return [value ?? []].flat().some((item) => condition.value.includes(item)) === (condition.op === "=");
   }
   const second = wanted(condition, kind, row);
-  if (kind === "list" || kind === "people") {
+  if (LISTED.has(kind)) {
     return (value ?? []).includes(second) === (condition.op === "=");
   }
   if (value === null || second === null) {

@@ -30,7 +30,7 @@ function groupOf(entity, field) {
   if (choicesOf(field)) {
     return "choice";
   }
-  return { date: "date", datetime: "date", number: "number", person: "person", people: "person", link: "link" }[kind] ?? "text";
+  return { date: "date", datetime: "date", number: "number", person: "person", people: "person", link: "link", links: "link" }[kind] ?? "text";
 }
 
 export const limitable = (entity) => [

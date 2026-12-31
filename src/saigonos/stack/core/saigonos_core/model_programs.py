@@ -36,6 +36,7 @@ TRIGGERS = {
     "settled": ("settled",),
     "rollup": tuple(MOMENTS),
     "files": ("files",),
+    "linked": ("linked",),
 }
 TAKES_OF = {
     "save": "(bigint, timestamptz, jsonb, jsonb)",
@@ -169,6 +170,7 @@ class Programs:
             "settled": self.settled(entity),
             "rollup": self.rollup(entity),
             "files": self.files(entity),
+            "linked": self.linked_from(entity),
             "save": self.saving(entity),
             "seen": self.seen(entity),
             "figures": self.figures(entity),
@@ -382,6 +384,49 @@ class Programs:
             "    END IF;\nEND IF;\n"
         )
 
+    def linking(self, entity: Entity, field: EntityField) -> str:
+        target, kept = quoted(field.name), self.table(self.model.target(entity, field.name))
+        rule = f"{entity.name}_{field.name}_ref"
+        text = f'insert or update on table "{entity.name}" violates foreign key constraint "{rule}"'
+        return (
+            f"IF {changed([field.name])} THEN\n"
+            f"    NEW.{target} := nullif(ARRAY(SELECT list.id FROM unnest(NEW.{target}) "
+            "WITH ORDINALITY AS list (id, place) GROUP BY list.id ORDER BY min(list.place)), "
+            "'{}');\n"
+            f"    IF EXISTS (SELECT FROM unnest(NEW.{target}) AS list (id) WHERE NOT EXISTS ("
+            f"SELECT FROM {kept} AS target WHERE target.id = list.id)) THEN\n"
+            "        RAISE EXCEPTION USING ERRCODE = 'foreign_key_violation', "
+            f"MESSAGE = {quote(text)}, CONSTRAINT = {quote(rule)}, TABLE = {quote(entity.name)};\n"
+            "    END IF;\nEND IF;\n"
+        )
+
+    def linked_from(self, entity: Entity) -> Program | None:
+        body = ""
+        for source in self.model.entities.values():
+            for field in source.fields:
+                if field.type != "reference" or not field.many or field.entity != entity.name:
+                    continue
+                rule = f"{source.name}_{field.name}_ref"
+                text = (
+                    f'update or delete on table "{entity.name}" violates foreign key constraint '
+                    f'"{rule}" on table "{source.name}"'
+                )
+                body += (
+                    f"IF EXISTS (SELECT FROM {self.table(source)} AS source "
+                    f"WHERE source.{quoted(field.name)} @> ARRAY[OLD.id]) THEN\n"
+                    "    RAISE EXCEPTION USING ERRCODE = 'foreign_key_violation', "
+                    f"MESSAGE = {quote(text)}, CONSTRAINT = {quote(rule)}, "
+                    f"TABLE = {quote(source.name)};\nEND IF;\n"
+                )
+        if not body:
+            return None
+        name = f"{entity.name}_linked"
+        made = (
+            f"CREATE TRIGGER linked AFTER DELETE ON {quoted(entity.name)} "
+            f"FOR EACH ROW EXECUTE FUNCTION {quoted(name)}()"
+        )
+        return Program((routine(name, f"{body}RETURN NULL;\n", []), made))
+
     def attaching(self, field: EntityField) -> str:
         target = quoted(field.name)
         kept = f"CASE WHEN TG_OP = 'UPDATE' THEN OLD.{target} END"
@@ -404,7 +449,14 @@ class Programs:
             pairs = [(quoted(pair.to), quoted(pair.field)) for pair in rollup.match]
             return " AND ".join(f"source.{to} = {goal}.{field}" for to, field in pairs)
         link = source_of(self.model, entity, rollup)[1]
-        return f"source.{quoted(link)} = {goal}.id"
+        source = self.model.entities[rollup.table]
+        return self.pointed(source, link, f"{goal}.id")
+
+    def pointed(self, source: Entity, link: str, goal: str) -> str:
+        field = source.field(link)
+        if field is not None and field.many:
+            return f"source.{quoted(link)} @> ARRAY[{goal}]"
+        return f"source.{quoted(link)} = {goal}"
 
     def formula(self, entity: Entity, field: EntityField) -> str:
         return formula_sql(self.model.formula(entity, field), reader("NEW"), field.scale)
@@ -435,6 +487,8 @@ class Programs:
         for field in entity.fields:
             if field.type == "person":
                 body += self.choosing(entity, field)
+            elif field.type == "reference" and field.many:
+                body += self.linking(entity, field)
             elif field.type == "file":
                 body += self.attaching(field)
             elif field.rollup is not None and field.rollup.match:
@@ -505,9 +559,10 @@ class Programs:
                     found.setdefault((target.name, pairs or link), []).append(field)
         return found
 
-    def touched(self, keys: tuple[str, ...]) -> tuple[str, str, str]:
+    def touched(self, source: Entity, keys: tuple[str, ...]) -> tuple[str, str, str]:
         if len(keys) == 1:
-            column = f"row.{quoted(keys[0])}"
+            column, field = f"row.{quoted(keys[0])}", source.field(keys[0])
+            column = f"unnest({column})" if field is not None and field.many else column
             return "wanted", f"ARRAY(SELECT {column} FROM {{0}} AS row)", "'{}'"
         columns = ", ".join(f"row.{quoted(name)}" for name in keys[::2])
         found = f"SELECT jsonb_agg(DISTINCT jsonb_build_array({columns})) FROM {{0}} AS row"
@@ -527,10 +582,10 @@ class Programs:
             new = f"ROW({', '.join(wanted.values())})"
             old = f"ROW({', '.join(f'target.{item}' for item in wanted)})"
             taken = "".join(f", {value} AS {item}" for item, value in values.items())
-            variable, read, nothing = self.touched(keys)
+            variable, read, nothing = self.touched(source, keys)
             if len(keys) == 1:
                 goals = "(SELECT DISTINCT unnest(wanted) AS id) AS goal"
-                joined, limits = f"source.{quoted(keys[0])} = goal.id", ""
+                joined, limits = self.pointed(source, keys[0], "goal.id"), ""
             else:
                 goals = f"{self.table(target)} AS goal"
                 pairs = list(zip(keys[::2], keys[1::2], strict=True))

@@ -109,7 +109,8 @@ async function startOf(model, field, query, signal) {
   }
   const target = model.entity(field.entity);
   const row = await rowOf(model, target, id, signal);
-  return [field.name, { id: row.id, name: target.fullNameOf(row), row }];
+  const chosen = { id: row.id, name: target.fullNameOf(row), row };
+  return [field.name, field.many ? [chosen] : chosen];
 }
 
 // Ngày bấm trên lịch được điền sẵn vào form

@@ -7,6 +7,7 @@ import { STATE } from "./flow.js";
 import { isMany, kindOf, nameOf } from "./model.js";
 import { dayOf, defaultOf } from "./moments.js";
 import { pastOf } from "./pasts.js";
+import { pointsAt } from "./points.js";
 import { dueOf, logOf, turns } from "./turns.js";
 
 const PASSES = 20;
@@ -48,7 +49,7 @@ export function ledger(model, tables, refuse, crowd = []) {
     return takenFrom(
       field,
       rowsOf(source)
-        .filter((item) => pairs.every(([name, value]) => value !== null && item[name] === value))
+        .filter((item) => pairs.every(([name, value]) => value !== null && pointsAt(item[name], value)))
         .map((item) => readerOf(source, item)),
     );
   }
@@ -156,6 +157,17 @@ export function ledger(model, tables, refuse, crowd = []) {
     }
   }
 
+  function point(entity, before, row) {
+    for (const field of entity.fields.filter((item) => item.entity && item.many && changedIn(entity, [item.name], before, row))) {
+      const ids = [...new Set(row[field.name] ?? [])];
+      const known = new Set(rowsOf(model.entity(field.entity)).map((item) => item.id));
+      if (ids.some((id) => !known.has(id))) {
+        refuse(409, "23503", `${GONE} "${entity.name}" violates foreign key constraint "${entity.name}_${field.name}_ref"`);
+      }
+      row[field.name] = ids.length > 0 ? ids : null;
+    }
+  }
+
   function guard(entity, before, row) {
     for (const field of entity.fields.filter((item) => !entity.edits(item))) {
       if (!same(field, row[field.name], before ? before[field.name] : defaultOf(field, entity.person))) {
@@ -169,6 +181,7 @@ export function ledger(model, tables, refuse, crowd = []) {
       guard(entity, before, row);
     }
     choose(entity, before, row);
+    point(entity, before, row);
     const { hidden, values } = shownPart(entity, row, linkedOf(entity, row));
     for (const field of entity.fields.filter(({ name }) => hidden.has(name))) {
       row[field.name] = values[field.name];

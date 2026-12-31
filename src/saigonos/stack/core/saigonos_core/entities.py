@@ -44,6 +44,7 @@ DECIMALS = 6
 MONEY_DECIMALS = 2
 MOST_FILES = 20
 MOST_PEOPLE = 50
+MOST_LINKS = 50
 SEARCH_FIELD = "search_text"
 PARENT = "parent"
 POSITION = "position"
@@ -118,7 +119,7 @@ OPTIONS = {
     ),
     "default": (*TYPED, "choice", "person"),
     "role": ("person",),
-    "many": ("file", "person"),
+    "many": ("file", "person", "reference"),
     "editors": (*TYPED, *CHOSEN),
     "pattern": ("code",),
     "at": ("code",),
@@ -524,7 +525,8 @@ class EntityField(BaseModel):
         False,
         description=(
             f"Kiểu file nhận nhiều file, tối đa {MOST_FILES} file. Kiểu person chọn được nhiều "
-            f"người, tối đa {MOST_PEOPLE} người."
+            f"người, tối đa {MOST_PEOPLE} người. Kiểu reference chọn được nhiều dòng, tối đa "
+            f"{MOST_LINKS} dòng."
         ),
     )
     editors: list[RoleName] = Field(
@@ -632,7 +634,7 @@ class EntityField(BaseModel):
             raise PydanticCustomError(
                 "field_option",
                 "Kiểu {type} không dùng được {option}.",
-                {"type": "person có many", "option": "unique"},
+                {"type": f"{self.type} có many", "option": "unique"},
             )
         if self.unique and self.type == "text" and self.longest > LONGEST_UNIQUE:
             raise PydanticCustomError(

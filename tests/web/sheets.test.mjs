@@ -91,6 +91,17 @@ test("tên khác dấu được phân biệt, gõ thiếu dấu vẫn tìm đư�
   assert.deepEqual([names.find("tran minh anh"), names.find("Lê Lan"), names.find("")], [[3], [], []]);
 });
 
+test("ô chọn nhiều nhận từng tên, kể cả tên có sẵn dấu phẩy", () => {
+  const names = new Names();
+  ["Tầng 1, nhà A", "Tầng 2", "Tầng 3, nhà B"].forEach((name, index) => names.add(name, index + 1));
+  const field = { title: "Các phòng", type: "reference", many: true };
+
+  assert.deepEqual(valueFrom(field, "Tầng 2, Tầng 1, nhà A", names), [2, 1]);
+  assert.deepEqual(valueFrom(field, "tầng 3, nhà B; Tầng 2\nTầng 2", names), [3, 2]);
+  assert.throws(() => valueFrom(field, "Tầng 2, Tầng 9", names), /không tìm thấy dữ liệu này/);
+  assert.ok(!fits(field, "Tầng 2"));
+});
+
 test("cột của file ghép với trường cùng tên, tên không dấu dùng khi không có tên đúng", () => {
   const fields = [{ name: "nam", title: "Năm" }, { name: "nam_2", title: "Nam" }, { name: "gia", title: "Giá" }, { name: "ghi_chu", title: "Ghi chú" }, { name: "khac", title: "Khác" }];
 
@@ -170,14 +181,15 @@ test("ô xuất ra có kiểu của Excel, người và lựa chọn ghi bằng 
       { name: "phong", title: "Phòng", type: "reference", entity: "phong" },
       { name: "giay_to", title: "Giấy tờ", type: "file" },
       { name: "luc", title: "Lúc", type: "datetime" },
+      { name: "cac_phong", title: "Các phòng", type: "reference", entity: "phong", many: true },
     ],
   };
-  const row = { nam: 2026, gia: 1500.5, loai: "a", nguoi: "x", nguoi_name: "Trần Minh Anh", phong: 1, phongRow: { ten: "Phòng 1" }, giay_to: [{ name: "a.pdf" }, { name: "b.pdf" }], luc: "2026-12-30T01:00:00+00:00", owner_name: "Lê Quốc Đạt", created_at: "2026-12-30T01:00:00+00:00" };
+  const row = { nam: 2026, gia: 1500.5, loai: "a", nguoi: "x", nguoi_name: "Trần Minh Anh", phong: 1, phongRow: { ten: "Phòng 1" }, giay_to: [{ name: "a.pdf" }, { name: "b.pdf" }], luc: "2026-12-30T01:00:00+00:00", cac_phong: [1, 2], cac_phongRow: [{ ten: "Phòng 1" }, { ten: "Phòng 2" }], owner_name: "Lê Quốc Đạt", created_at: "2026-12-30T01:00:00+00:00" };
 
   const columns = sheetColumns(model, entity);
-  assert.deepEqual(columns.map(({ title }) => title), ["Năm", "Giá (đồng)", "Loại", "Người", "Phòng", "Giấy tờ", "Lúc", "Người tạo", "Lúc tạo"]);
-  assert.deepEqual(columns.map(({ kind }) => kind), ["plain", "number", "text", "text", "text", "text", "datetime", "text", "datetime"]);
-  assert.deepEqual(columns.map(({ read }) => read(row)), [2026, 1500.5, "Loại A", "Trần Minh Anh", "Phòng 1", "a.pdf; b.pdf", "2026-12-30T08:00", "Lê Quốc Đạt", "2026-12-30T08:00"]);
+  assert.deepEqual(columns.map(({ title }) => title), ["Năm", "Giá (đồng)", "Loại", "Người", "Phòng", "Giấy tờ", "Lúc", "Các phòng", "Người tạo", "Lúc tạo"]);
+  assert.deepEqual(columns.map(({ kind }) => kind), ["plain", "number", "text", "text", "text", "text", "datetime", "text", "text", "datetime"]);
+  assert.deepEqual(columns.map(({ read }) => read(row)), [2026, 1500.5, "Loại A", "Trần Minh Anh", "Phòng 1", "a.pdf; b.pdf", "2026-12-30T08:00", "Phòng 1, Phòng 2", "Lê Quốc Đạt", "2026-12-30T08:00"]);
   assert.deepEqual(columns.map(({ read }) => read({ ...row, phongRow: null }))[4], "Không có quyền xem");
 });
 

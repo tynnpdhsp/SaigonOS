@@ -25,8 +25,8 @@ export function cellText(model, field, row) {
     case "multi_choice":
       return titlesOf(field, value);
     case "reference": {
-      const found = row[alias(field)];
-      return found ? model.entity(field.entity).nameOf(found) : NO_ACCESS;
+      const found = [row[alias(field)] ?? []].flat();
+      return found.length > 0 ? found.map((item) => model.entity(field.entity).nameOf(item)).join(", ") : NO_ACCESS;
     }
     case "person":
       return row[nameOf(field)] ?? null;

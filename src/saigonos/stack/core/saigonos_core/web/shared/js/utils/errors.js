@@ -13,6 +13,8 @@ const MESSAGES = {
   scale: ({ decimals }) => tooManyDecimals(decimals),
   choice: () => "Hãy chọn một giá trị trong danh sách.",
   files: ({ many }) => (many ? "Trường này nhận tối đa 20 file." : "Trường này chỉ nhận một file."),
+  people: () => "Trường này nhận tối đa 50 người.",
+  links: () => "Trường này nhận tối đa 50 dòng.",
 };
 const NEEDED = "Hãy nhập giá trị.";
 const NOT_ALLOWED = "Tài khoản không có quyền thực hiện việc này.";

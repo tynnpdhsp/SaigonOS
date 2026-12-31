@@ -322,9 +322,9 @@ def test_dropped_automation_leaves_nothing_behind():
 def test_page_only_learns_that_the_app_sends_notices():
     entities = ENTITIES.validate_python(LOANS["entities"])
     public = described(entities)
-    assert [entity["tells"] for entity in public] == [True, True, False]
+    assert [entity["tells"] for entity in public] == [True, True, False, True]
     assert all("automations" not in entity for entity in public)
     preview = described(entities, preview=True)
-    assert [len(entity["automations"]) for entity in preview] == [2, 7, 1]
+    assert [len(entity["automations"]) for entity in preview] == [2, 7, 1, 1]
     [_, added] = preview[ITEM]["automations"][0]["do"]
     assert added["values"][1]["read"]["result"] == "text"

@@ -10,6 +10,7 @@ import { fileList } from "../components/files.js";
 import { alias, kindOf, nameOf } from "./model.js";
 
 const HIDDEN = "Không có quyền xem";
+const SHOWN = 3;
 const NUMERIC = new Set(["number", "date", "datetime", "time"]);
 const CONTACTS = {
   email: (value) => h("a", { href: `mailto:${value}`, class: "text-link" }, value),
@@ -19,15 +20,25 @@ const CONTACTS = {
 
 export const isNumeric = (field) => NUMERIC.has(kindOf(field));
 
-function reference(model, field, row, detailed) {
-  const target = model.entity(field.entity);
-  const found = row[alias(field)];
-  if (!found) {
-    return HIDDEN;
-  }
+function chosenRow(target, found, detailed) {
   const place = target.whole ? target.nameOf(found) : link(target.path(found.id), paired(target.nameOf(found)));
   const code = detailed ? target.codeOf(found) : null;
   return code === null ? place : [place, h("span", { class: "code" }, String(code))];
+}
+
+function reference(model, field, row, detailed) {
+  const target = model.entity(field.entity);
+  const found = [row[alias(field)] ?? []].flat();
+  if (found.length === 0) {
+    return HIDDEN;
+  }
+  if (!field.many) {
+    return chosenRow(target, found[0], detailed);
+  }
+  const seen = detailed ? found : found.slice(0, SHOWN);
+  const left = row[field.name].length - seen.length;
+  const more = left > 0 ? h("li", { class: "muted" }, detailed ? `${left} dòng không có quyền xem` : `và ${left} dòng khác`) : null;
+  return h("ul", { class: detailed ? "linked" : "linked linked-short" }, seen.map((item) => h("li", {}, chosenRow(target, item, detailed))), more);
 }
 
 function chosen(field, value) {

@@ -6,6 +6,7 @@ import { STATE } from "./flow.js";
 import { alias } from "./model.js";
 import { today } from "./moments.js";
 import { changedIn } from "./figures.js";
+import { pointsAt } from "./points.js";
 import { logOf } from "./turns.js";
 
 const ROUNDS = 5;
@@ -18,7 +19,8 @@ export function automation({ model, tables, crowd, readerOf, ledger, flow }) {
 
   function linkedRow(entity, row, name) {
     const field = entity.field(name);
-    return rowsOf(model.entity(field.entity)).find((item) => item.id === row[name]) ?? null;
+    const found = rowsOf(model.entity(field.entity)).filter((item) => pointsAt(row[name], item.id));
+    return field.many ? (row[name] ?? []).map((id) => found.find((item) => item.id === id)) : (found[0] ?? null);
   }
 
   function shown(entity, row, path) {
@@ -54,7 +56,7 @@ export function automation({ model, tables, crowd, readerOf, ledger, flow }) {
       return null;
     }
     if (given.row) {
-      return row.id;
+      return field.many ? [row.id] : row.id;
     }
     if (given.copy) {
       return readerOf(entity, row).valueOf(given.copy);
@@ -77,8 +79,7 @@ export function automation({ model, tables, crowd, readerOf, ledger, flow }) {
       }
     } else if (doing.kind === "set") {
       const target = doing.link ? model.entity(entity.field(doing.link).entity) : entity;
-      const id = doing.link ? row[doing.link] : row.id;
-      if (id !== null) {
+      for (const id of [(doing.link ? row[doing.link] : row.id) ?? []].flat()) {
         ledger.change(target, id, valuesOf(entity, row, target, doing.values), true);
       }
     } else if (doing.kind === "add") {
