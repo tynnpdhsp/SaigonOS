@@ -359,7 +359,8 @@ def test_timed_automations_run_once_a_day(stack, loans):
 
 def test_admin_reads_the_log_retries_and_turns_an_automation_off(stack, loans, console):
     stack.sql("DELETE FROM core.automation_runs WHERE automation <> 'tong_hop'")
-    loans.play(LOANS["cases"][-1]["steps"])
+    [broken] = [case for case in LOANS["cases"] if case["title"].startswith("việc tự động bị lỗi")]
+    loans.play(broken["steps"])
     runs = f"apps/{loans.name}/automation-runs"
 
     [failed] = console.json("GET", f"{runs}?status=failed")
