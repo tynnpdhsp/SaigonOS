@@ -30,6 +30,7 @@ SELECT manifest -> 'entities' FROM core.apps WHERE name = $1 AND applied_at IS N
 OPEN = "SELECT core.open_ticket($1, $2, $3, $4)"
 SEND = "SELECT core.send_public($1, $2, $3, $4::jsonb)"
 RESULT = "SELECT core.public_result($1, $2)"
+HOLD = "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))"
 FILES = "SELECT count(*) FROM core.files WHERE ticket = $1"
 DECLARE = "INSERT INTO core.files (name, type, size, ticket) VALUES ($1, $2, $3, $4) RETURNING id"
 FINISH = """
@@ -210,6 +211,7 @@ async def upload(
             raise HTTPException(422, "Nội dung của file không đúng định dạng")
         spool.seek(0)
         async with as_app(request, app) as connection:
+            await connection.execute(HOLD, nonce)
             if await connection.fetchval(FILES, nonce) >= MOST_FILES:
                 raise HTTPException(422, TOO_MANY)
             file_id = await connection.fetchval(DECLARE, name, type, received.size, nonce)
@@ -257,7 +259,8 @@ async def send(
     place = await opened(request, app, table)
     for name in sending.data:
         if name not in place.form.fields:
-            raise HTTPException(422, NOT_ASKED.format(name=name[:40]))
+            shown = name[:40].encode(errors="replace").decode()
+            raise HTTPException(422, NOT_ASKED.format(name=shown))
     content = json.dumps(sending.data, ensure_ascii=False)
     if len(content) > LONGEST:
         raise HTTPException(413, TOO_LONG)

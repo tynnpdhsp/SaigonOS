@@ -14,7 +14,7 @@ from saigonos_core.entity_checks import entity_errors
 from saigonos_core.main import create_app
 from saigonos_core.model_sql import model_change
 from saigonos_core.modeling import Model, described, described_form
-from saigonos_core.public_api import DECLARE, FILES, FINISH, OPEN, RESULT, SEND
+from saigonos_core.public_api import DECLARE, FILES, FINISH, HOLD, OPEN, RESULT, SEND
 from saigonos_core.storage import StorageError
 from saigonos_core.tickets import Tickets
 
@@ -359,9 +359,13 @@ def test_wrong_ticket_or_field_never_reaches_the_database(client, desk, ticket):
         (ticket, data | {"tra_loi": "B"}, 422),
         (ticket, {"noi_dung": "A" * 200_001}, 413),
         (ticket | {"them": 1}, data, 422),
+        (ticket, {"\ud800": 1}, 422),
+        (ticket | {"\ud800": 1}, data, 422),
     ]
     for given, values, status in cases:
-        assert client.post(PLACE, json=given | {"data": values}).status_code == status
+        body = json.dumps(given | {"data": values})
+        reply = client.post(PLACE, content=body, headers={"Content-Type": "application/json"})
+        assert reply.status_code == status
     assert desk.calls == []
 
 
@@ -426,8 +430,8 @@ def test_file_waits_for_the_virus_scan(client, desk, storage, ticket):
     reply = put(client, ticket)
 
     assert (reply.status_code, reply.json()) == (201, {"id": str(FILE)})
-    assert [call[0] for call in desk.calls] == [OPEN, FILES, DECLARE, FINISH]
-    assert desk.calls[2][1:4] == ("rac.png", "image/png", len(PNG))
+    assert [call[0] for call in desk.calls] == [OPEN, HOLD, FILES, DECLARE, FINISH]
+    assert desk.calls[3][1:4] == ("rac.png", "image/png", len(PNG))
     assert storage.kept == [("quarantine", str(FILE), PNG, len(PNG), "image/png")]
 
 

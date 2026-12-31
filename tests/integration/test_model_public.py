@@ -4,6 +4,7 @@ import json
 import re
 import secrets
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlencode
@@ -229,6 +230,16 @@ def test_files_are_checked_and_never_move_between_visitors(stack, desk):
     assert told(visitor.send(form, noi_dung="Lấy file nội bộ", hinh_anh=[mine]))[0] == 400
     assert desk.api.link_of(desk.officer, kept[0]).status == 404
     assert visitor.send(form, noi_dung="Đủ năm ảnh", hinh_anh=kept).status == 201
+
+
+def test_a_ticket_takes_five_files_even_when_they_come_at_once(stack, desk):
+    visitor = Visitor(stack)
+    form = visitor.open()
+
+    with ThreadPoolExecutor(8) as pool:
+        replies = list(pool.map(lambda _: visitor.upload(form), range(8)))
+
+    assert sorted(reply.status for reply in replies) == [201] * 5 + [422] * 3
 
 
 def test_unsent_files_leave_after_three_hours(stack, desk):
