@@ -7,6 +7,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.15.0] - 2026-12-31
+
 ### Thêm
 
 - Biểu mẫu công khai với `public`: người chưa đăng nhập gửi dữ liệu và file vào một bảng tại `/apps/<ứng dụng>/gui/<thực thể>`, rồi tra cứu kết quả bằng mã. Số lần gửi được giới hạn theo địa chỉ mạng. Trang `docs/apps/public-forms.md` hướng dẫn cách dùng.
@@ -665,7 +667,8 @@ Phiên bản này không có file release riêng. Các thay đổi dưới đây
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.14.0...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.15.0...HEAD
+[1.15.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.15.0
 [1.14.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.14.0
 [1.13.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.13.0
 [1.12.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.12.0
