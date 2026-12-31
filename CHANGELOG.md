@@ -29,6 +29,7 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Trang Theo dõi xử lý báo lỗi không có quyền khi bảng có trường đã bỏ. Lỗi có từ phiên bản 1.13.0.
 - Không cài đặt được khi bật chọn nhiều người cho một trường `person` đang dùng. Lỗi có từ phiên bản 1.13.0.
 - Danh sách không mở được khi người dùng đã chọn sắp xếp theo một trường rồi ứng dụng bỏ trường đó. Lỗi có từ phiên bản 1.14.0.
+- Chọn một lúc nhiều file hơn mức cho phép thì ô file nhận đủ số và báo phần chưa thêm. Trước đây form chỉ báo lỗi khi lưu.
 
 ## [1.14.0] - 2026-12-31
 

@@ -58,6 +58,7 @@ function fileItem(file, remove = null) {
 export const fileList = (files) => h("ul", { class: "files" }, files.map((file) => fileItem(file)));
 
 export function fileBox(field, id, value) {
+  const most = field.many ? (field.most ?? MOST) : 1;
   let files = value ?? [];
   let sending = 0;
   const list = h("ul", { class: "files" });
@@ -68,7 +69,7 @@ export function fileBox(field, id, value) {
 
   function draw() {
     list.replaceChildren(...files.map((file) => fileItem(file, () => drop(file))));
-    opener.hidden = files.length + sending >= (field.many ? (field.most ?? MOST) : 1);
+    opener.hidden = files.length + sending >= most;
     waiting.hidden = sending === 0;
   }
 
@@ -83,10 +84,12 @@ export function fileBox(field, id, value) {
   }
 
   async function take(chosen) {
-    problem.textContent = "";
-    sending += chosen.length;
+    const room = most - files.length - sending;
+    const taken = chosen.slice(0, room);
+    problem.textContent = chosen.length > room ? `Trường này nhận tối đa ${most} file nên chưa thêm ${chosen.length - room} file sau cùng.` : "";
+    sending += taken.length;
     draw();
-    for (const file of chosen) {
+    for (const file of taken) {
       const type = KINDS[file.name.split(".").at(-1).toLowerCase()];
       try {
         if (!type) {
