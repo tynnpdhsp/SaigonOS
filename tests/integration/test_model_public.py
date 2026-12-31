@@ -219,7 +219,9 @@ def test_files_are_checked_and_never_move_between_visitors(stack, desk):
     )
     assert visitor.upload(form, name="a.exe", type="application/x-msdownload").status == 415
     assert visitor.upload(form, name="a.pdf").status == 422
-    kept = [json.loads(visitor.upload(form).body)["id"] for _ in range(5)]
+    large = visitor.upload(form, PNG + secrets.token_bytes(1_500_000))
+    kept = [json.loads(large.body)["id"]]
+    kept += [json.loads(visitor.upload(form).body)["id"] for _ in range(4)]
     assert told(visitor.upload(form)) == (422, "Mỗi lần gửi đính kèm được tối đa 5 file")
     stolen = Visitor(stack).send(noi_dung="Lấy file của người khác", hinh_anh=[kept[0]])
     assert told(stolen)[0] == 400
