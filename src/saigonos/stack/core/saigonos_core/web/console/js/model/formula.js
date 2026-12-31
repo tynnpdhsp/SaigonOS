@@ -27,7 +27,7 @@ export const mapNames = (text, change) => (text.match(PIECES) ?? []).map((piece)
 
 export function operandsOf(manifest, entity, { except = null, links = true, maker = true } = {}) {
   const own = [...(entity.workflow ? [stateField(entity)] : []), ...entity.fields.filter((field) => field !== except && field.title), ...(maker ? [MAKER] : [])];
-  const inside = links ? own.filter((field) => field.entity) : [];
+  const inside = links ? own.filter((field) => field.entity && !field.many) : [];
   const found = [
     ...own.map((field) => ({ name: field.name, title: field.title, field, entity })),
     ...inside.flatMap((link) => {

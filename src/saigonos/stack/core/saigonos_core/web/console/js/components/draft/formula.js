@@ -32,7 +32,7 @@ export function formulaInput({ id, field, operands, kinds, kind, problem, put, r
   }
 
   const chip = (label, about, onclick) => h("button", { type: "button", class: "chip", title: about, onmousedown: (event) => event.preventDefault(), onclick }, label);
-  const usable = operands.filter((item) => !["link", "list", "file"].includes(kindOf(item.entity, item.field, kinds)));
+  const usable = operands.filter((item) => !["link", "links", "list", "file"].includes(kindOf(item.entity, item.field, kinds)));
   const wrong = problem && document.activeElement?.id !== id ? problem : null;
   return h(
     "div",

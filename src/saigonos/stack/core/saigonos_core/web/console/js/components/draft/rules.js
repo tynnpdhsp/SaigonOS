@@ -62,7 +62,7 @@ export function rulesEditor(editor, at, refresh) {
       );
 
     function comparedFields() {
-      const usable = [...entity.fields, MAKER].filter((field) => field.title && COMPARED[rule.kind].has(typeOf(field)));
+      const usable = [...entity.fields, MAKER].filter((field) => field.title && !field.many && COMPARED[rule.kind].has(typeOf(field)));
       const toggle = (name, checked) => change((item) => (item.fields = checked ? [...item.fields, name] : item.fields.filter((other) => other !== name)));
       return h(
         "div",

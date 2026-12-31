@@ -22,6 +22,7 @@ const ANY = { value: "", title: "Không giới hạn" };
 const ANYONE = { value: "", title: "Mọi người dùng của ứng dụng" };
 const ENTERING = { value: "me", title: "Người nhập" };
 const DECIMALS = [0, 1, 2, 3, 4, 5, 6].map((count) => ({ value: String(count), title: count === 0 ? "Không có" : `${count} chữ số` }));
+const MANY = { file: "Nhận nhiều file", person: "Chọn được nhiều người", reference: "Chọn được nhiều dòng" };
 const expanded = new Set();
 
 export function fieldEditor(editor, at, index, refresh) {
@@ -318,7 +319,7 @@ export function fieldEditor(editor, at, index, refresh) {
           { class: "field-ticks" },
           tick(id("bat-buoc"), "Bắt buộc nhập", field.required, (checked) => put("required", checked)),
           takes(type, "unique") ? tick(id("khong-trung"), "Không được trùng", field.unique, (checked) => put("unique", checked)) : null,
-          takes(type, "many") ? tick(id("nhieu"), type === "file" ? "Nhận nhiều file" : "Chọn được nhiều người", field.many, (checked) => put("many", checked)) : null,
+          takes(type, "many") ? tick(id("nhieu"), MANY[type], field.many, (checked) => put("many", checked)) : null,
           takes(type, "plain") ? plainTick() : null,
           problem("required") ? h("p", { class: "field-problem" }, problem("required")) : null,
         ),

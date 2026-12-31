@@ -73,7 +73,7 @@ export function startValues(manifest, entity, target) {
 
 export function firstGiven(manifest, entity, field) {
   const type = typeOf(field);
-  const alike = entity.fields.find((item) => typeOf(item) === type && item.entity === field.entity && item.title);
+  const alike = entity.fields.find((item) => typeOf(item) === type && item.entity === field.entity && Boolean(item.many) === Boolean(field.many) && item.title);
   if (type === "reference" || type === "person") {
     return field.entity === entity.name ? { row: true } : type === "person" ? { copy: "owner" } : alike ? { copy: alike.name } : { copy: "" };
   }

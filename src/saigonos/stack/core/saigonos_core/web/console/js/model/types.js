@@ -56,7 +56,7 @@ const OPTIONS = {
   show_when: ENTERED,
   editors: ENTERED,
   role: ["person"],
-  many: ["file", "person"],
+  many: ["file", "person", "reference"],
   at: ["code"],
   entity: ["reference"],
   pattern: ["code"],
@@ -86,6 +86,9 @@ export function kindOf(entity, field, kinds) {
   const type = typeOf(field);
   if (type === "rollup" && field.rollup?.take === "count") {
     return "number";
+  }
+  if (type === "reference" && field.many) {
+    return "links";
   }
   return type === "formula" || type === "rollup" ? (kinds[`${entity.name}.${field.name}`] ?? "number") : (KINDS[type] ?? type);
 }
