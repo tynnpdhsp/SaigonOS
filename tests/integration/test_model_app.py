@@ -261,7 +261,8 @@ def test_link_to_one_row_becomes_link_to_many(stack, devices):
     manifest = devices.folder / "saigonos-app.json"
     kept = json.loads(manifest.read_text(encoding="utf-8"))
     values = {"tom_tat": "Kẹt giấy", "phat_hien_luc": "2026-12-30T08:15:00+07:00"}
-    report = api.add(manager, "bao_hong", thiet_bi=printer, **values)
+    report, other = (api.add(manager, "bao_hong", thiet_bi=printer, **values) for _ in "ab")
+    api.call(manager, "DELETE", f"bao_hong?id=eq.{other}&select=id")
 
     def saved(version, many):
         data = json.loads(json.dumps(kept)) | {"version": version}
@@ -273,6 +274,9 @@ def test_link_to_one_row_becomes_link_to_many(stack, devices):
     assert saved("0.4.0", True).returncode == 0
     path = f"bao_hong?id=eq.{report}&thiet_bi=cs.{{{printer}}}&select=id,thiet_bi"
     assert api.wait(manager, path) == [{"id": report, "thiet_bi": [printer]}]
+    returned = api.call(manager, "POST", "rpc/restore_bao_hong", {"item": other})
+    assert returned.status == 200, returned.body
+    assert api.row(manager, "bao_hong", other, select="thiet_bi") == {"thiet_bi": [printer]}
     gone = api.call(manager, "DELETE", f"thiet_bi?id=eq.{printer}&select=id")
     assert refusal(gone) == (409, "23503", ["bao_hong_thiet_bi_ref"])
     lost = api.call(manager, "PATCH", f"bao_hong?id=eq.{report}", {"thiet_bi": [printer, 999_999]})

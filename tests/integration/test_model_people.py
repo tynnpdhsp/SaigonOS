@@ -276,6 +276,8 @@ def test_table_of_older_core_learns_unit_of_its_owners(stack, office):
 
 def test_field_for_one_person_takes_many_people_later(stack, office):
     row = request(office, office.anh, "2027-12-01", "2027-12-01", ban_giao=office.dat.id)
+    gone = request(office, office.anh, "2027-12-06", "2027-12-06", ban_giao=office.dat.id)
+    office.api.call(office.anh, "DELETE", f"don?id=eq.{gone}")
     manifest = office.folder / "saigonos-app.json"
     data = json.loads(manifest.read_text(encoding="utf-8")) | {"version": "9.0.0"}
     [field] = [item for item in data["entities"][0]["fields"] if item["name"] == "ban_giao"]
@@ -287,3 +289,6 @@ def test_field_for_one_person_takes_many_people_later(stack, office):
     path = f"don?id=eq.{row}&ban_giao=cs.{{{office.dat.id}}}&select=ban_giao,ban_giao_name"
     kept = {"ban_giao": [office.dat.id], "ban_giao_name": "Lê Quốc Đạt"}
     assert office.api.wait(office.dat, path) == [kept]
+    back = office.api.call(office.anh, "POST", "rpc/restore_don", {"item": gone})
+    assert back.status == 200, back.body
+    assert office.api.row(office.anh, "don", gone, select="ban_giao,ban_giao_name") == kept

@@ -146,6 +146,18 @@ RETURN content || coalesce((
     FROM jsonb_each(content) AS cell WHERE moved ? cell.key
 ), '{}');
 
+-- Trường đã chuyển sang chọn nhiều sau lúc xóa thì giá trị cũ thành danh sách có một phần tử
+CREATE FUNCTION core.fitted(content jsonb, target regclass) RETURNS jsonb
+LANGUAGE sql STABLE
+SET search_path = ''
+RETURN content || coalesce((
+    SELECT jsonb_object_agg(attribute.attname, jsonb_build_array(content -> attribute.attname::text))
+    FROM pg_catalog.pg_attribute AS attribute
+    JOIN pg_catalog.pg_type AS kind ON kind.oid = attribute.atttypid
+    WHERE attribute.attrelid = target AND attribute.attnum > 0 AND kind.typcategory = 'A'
+        AND jsonb_typeof(content -> attribute.attname::text) NOT IN ('array', 'null')
+), '{}');
+
 -- Chạy bằng role của ứng dụng, gọi từ hàm restore_<bảng>. Công thức được thêm sau lúc xóa thì được tính
 CREATE FUNCTION core.put_back(name text, item bigint, moved jsonb, computed jsonb) RETURNS void
 LANGUAGE plpgsql
@@ -170,7 +182,7 @@ BEGIN
             'INSERT INTO %1$s (%2$s) OVERRIDING SYSTEM VALUE '
             'SELECT %2$s FROM pg_catalog.jsonb_populate_record(NULL::%1$s, $1)',
             target, names
-        ) USING core.replaced(kept.content, moved -> kept.table_name);
+        ) USING core.replaced(core.fitted(kept.content, target), moved -> kept.table_name);
     END LOOP;
     SET LOCAL saigonos.recalculating = '';
 EXCEPTION WHEN integrity_constraint_violation THEN
@@ -187,8 +199,8 @@ AS $$
     WHERE kept.app = core.calling_app() AND kept.table_name = name AND kept.row_id = item AND kept.whole IS NULL
 $$;
 GRANT EXECUTE ON FUNCTION core.keep_row(), core.deleted_of(text), core.kept_rows(text, bigint),
-    core.put_back(text, bigint, jsonb, jsonb), core.replaced(jsonb, jsonb), core.drop_kept(text, bigint)
-    TO authenticated;
+    core.put_back(text, bigint, jsonb, jsonb), core.fitted(jsonb, regclass), core.replaced(jsonb, jsonb),
+    core.drop_kept(text, bigint) TO authenticated;
 
 CREATE FUNCTION core.drop_deleted_rows() RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER

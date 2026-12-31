@@ -806,7 +806,8 @@ class Programs:
             f"SELECT kept.row_id, {self.label(entity, 'row')}, row.owner_name, kept.deleted_at, "
             f"kept.deleted_by_name\n    FROM core.deleted_of({quote(entity.name)}) AS kept\n"
             f"    CROSS JOIN LATERAL jsonb_populate_record(NULL::{self.table(entity)}, "
-            f"kept.content) AS row\n    WHERE {allowed}\n"
+            f"core.fitted(kept.content, {quote(self.table(entity))})) AS row\n"
+            f"    WHERE {allowed}\n"
             "    ORDER BY kept.deleted_at DESC, kept.row_id DESC"
         )
         columns = (
