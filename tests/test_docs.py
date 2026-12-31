@@ -90,6 +90,7 @@ from saigonos_core.manifest import (
     Manifest,
     SearchTable,
 )
+from saigonos_core.model_programs import NOT_KEPT
 from saigonos_core.notifications import Notification
 from saigonos_core.outbound import CONNECT_TIMEOUT, REPLY_TIMEOUT
 from saigonos_core.patterns import FIELD_LENGTH, ROLE_LENGTH, TITLE_LENGTH
@@ -649,10 +650,27 @@ def test_docs_describes_screens_built_from_model():
     assert f"lọc được theo {filters} trường `choice` hoặc `boolean` đầu tiên" in page
     imported, given = constant("pages/import.js", "MOST"), f"{MOST_ROWS:,}".replace(",", ".")
     assert imported == MOST_ROWS
-    assert f"`.csv` tối đa {given} dòng" in page
+    assert f"tối đa {given} dòng mỗi lần" in page
     assert f"Mỗi bảng nhận tối đa {given} dòng." in page
     assert f"tối đa {given} dòng" in PAGES["docs/admin/app-builder.md"]
     assert f"tối đa {MOST_FILES} file khi `many`" in page
+
+
+def test_deleted_rows_are_kept_as_long_as_pages_and_docs_say():
+    folder = STACK / "config" / "postgres" / "migrations"
+    text = (folder / "0046_deleted_rows.sql").read_text(encoding="utf-8")
+    days = re.search(r"RETURN interval '(\d+) days';", text)[1]
+    pages = WEB / "model" / "js"
+
+    assert f"const KEPT = {days};" in (pages / "pages" / "deleted.js").read_text(encoding="utf-8")
+    for name in ("pages/row.js", "components/bulk.js"):
+        assert f"được giữ {days} ngày" in (pages / name).read_text(encoding="utf-8")
+    assert f"đã quá {days} ngày" in NOT_KEPT
+    for page in ("docs/apps/entities.md", "docs/admin/app-builder.md"):
+        assert f"được giữ {days} ngày" in PAGES[page]
+    items = (folder / "0047_import_rows.sql").read_text(encoding="utf-8")
+    most = re.search(r"jsonb_array_length\(items\) > (\d+)", items)[1]
+    assert f"tối đa {most} dòng" in PAGES["docs/apps/entities.md"]
 
 
 LEAVE_FIELDS = [

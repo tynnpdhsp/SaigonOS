@@ -102,13 +102,13 @@ test("lịch sử ghi ai sửa trường nào, file giữ tên và dung lượng
   await assert.rejects(source.fileUrl(file), /không có nội dung để mở/);
 });
 
-test("nhập nhiều dòng một lần, một dòng sai thì không dòng nào được thêm", async () => {
-  const { model, leaves, source } = as(STAFF);
-  await source.addRows(leaves, [leave(), leave({ tu_ngay: "2027-05-04", den_ngay: "2027-05-04" })]);
-  assert.equal(tables.don.length, 2);
+test("nhập nhiều dòng một lần, dòng sai có lý do riêng và không ảnh hưởng dòng khác", async () => {
+  const { leaves, source } = as(STAFF);
+  const given = (more) => ({ key: null, data: leave(more) });
 
-  const bad = source.addRows(leaves, [leave({ tu_ngay: "2027-06-01", den_ngay: "2027-06-01" }), leave()]);
-  assert.equal(await refusal({ model, leaves }, bad), "Bạn đã có đơn nghỉ trong khoảng ngày này.");
+  const results = await source.importRows(leaves, null, [given(), given({ tu_ngay: "2027-05-04", den_ngay: "2027-05-04" }), given()]);
+
+  assert.deepEqual(results, [{ done: "added" }, { done: "added" }, { code: "23P01", message: "Bạn đã có đơn nghỉ trong khoảng ngày này." }]);
   assert.equal(tables.don.length, 2);
 });
 

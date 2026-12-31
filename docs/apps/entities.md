@@ -178,14 +178,32 @@ Menu có một mục cho mỗi thực thể mà người dùng được xem ho�
 - Danh sách: 20 dòng mỗi trang, hiện trường `label` và tối đa 5 trường khác theo thứ tự khai báo. Bấm vào tên cột để sắp xếp. Danh sách lọc được theo 3 trường `choice` hoặc `boolean` đầu tiên và tìm được trong các trường `text`, gõ có dấu hay không dấu đều được.
 - Chi tiết: mọi trường của dòng, người tạo, thời điểm tạo và sửa, cùng các dòng của thực thể khác đang trỏ tới dòng này. File ảnh có hình thu nhỏ. Phần Lịch sử thay đổi ghi ai đã sửa trường nào, vào lúc nào, lấy từ [audit log](../admin/audit-log.md).
 - Thêm và sửa: mỗi trường có ô nhập theo kiểu của trường. Kết quả của công thức hiện ngay khi gõ. Ô của trường `reference` tìm dòng theo các trường `text` và hiện kèm trường `unique` của dòng, ví dụ mã thiết bị. Khi hai người cùng sửa một dòng, người lưu sau nhận thông báo và phải mở lại trang.
-- Nhập từ Excel: đọc file `.xlsx` hoặc `.csv` tối đa 5.000 dòng, ghép cột của file với trường theo tên, kiểm tra từng dòng rồi mới nhập. Dòng sai được bỏ qua, và danh sách các dòng này tải về được kèm lý do. Bảng có bảng con không có màn hình này.
+- [Nhập từ Excel](#nhập-từ-excel): thêm dòng mới hoặc cập nhật dòng đang có, tối đa 5.000 dòng mỗi lần.
 - Xuất Excel: tải về danh sách đang lọc, tối đa 10.000 dòng.
 
-File Excel được đọc và ghi ngay trên trình duyệt. Mỗi dòng nhập vào đi qua cùng các quy tắc và quyền như khi nhập ở form.
+File Excel được đọc và ghi ngay trên trình duyệt.
 
 ![Chi tiết một phòng cùng các thiết bị trong phòng](../assets/entities/detail.png)
 
 Để tự viết giao diện, thêm thư mục `ui` như ở trang [Giao diện](ui.md). Khi đó, lõi chỉ tạo bảng và API.
+
+## Nhập từ Excel
+
+Trang nhập đọc file `.xlsx` hoặc `.csv`, ghép cột của file với trường theo tên, kiểm tra từng dòng rồi mới nhập. Dòng sai được bỏ qua và tải về được kèm lý do. Mỗi dòng nhập vào đi qua cùng các quy tắc và quyền như khi nhập ở form.
+
+- Cập nhật dòng đang có: chọn trường dùng để nhận ra dòng, là trường `code` hoặc trường có `unique`. Ô trống giữ nguyên giá trị đang có. Dòng không tìm thấy được thêm mới khi trường này nhập được.
+- Bảng có bảng con: mỗi dòng con nằm trên một dòng của trang tính, cột của bảng con có tên dạng `Dòng hàng: Số lượng`. Các ô của dòng cha chỉ cần điền ở dòng đầu. Khi cập nhật, các dòng con trong file thay cho những dòng đang có.
+- Tải dữ liệu đang có: file tải về có cột đúng như trang nhập đọc, để sửa trong Excel rồi nhập lại.
+
+Hàm `import_<thực thể>` của API nhận `key` là tên trường dùng để nhận ra dòng, hoặc `null` để chỉ thêm, và `items` gồm tối đa 500 dòng. Mỗi phần tử có `key` là giá trị của trường đó, `data` và `lines`. Dòng bị lỗi không ảnh hưởng tới dòng khác. Hàm trả về một mảng theo đúng thứ tự, mỗi phần tử có `done` là `added`, `changed` hoặc `same`, hoặc có `code` và `message` của lỗi:
+
+```js
+const reply = await fetch("/apps/thiet-bi/api/rpc/import_thiet_bi", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ key: "ma", items: [{ key: "TB-1", data: { tinh_trang: "hong" } }] }),
+});
+```
 
 ## Cột có sẵn và API
 

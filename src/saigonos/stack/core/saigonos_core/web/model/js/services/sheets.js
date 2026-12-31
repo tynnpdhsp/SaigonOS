@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { ApiError } from "../../../shared/js/services/api.js";
 import { Names } from "../../../shared/js/sheets/rows.js";
-import { sheetColumns } from "../utils/cells.js";
+import { columnOf, sheetColumns } from "../utils/cells.js";
 import { defaultOf } from "../utils/moments.js";
-import { addRows, listRows, people } from "./rows.js";
+import { targetsOf } from "../utils/sheetplan.js";
+import { linesOf, listRows, people, sendRows } from "./rows.js";
 
 const PAGE = 500;
 const BATCH = 200;
@@ -47,41 +47,62 @@ async function namesOf(model, entity, field, signal) {
   return found;
 }
 
-export async function readColumns(model, entity, fields, places, signal) {
+const NAMED = new Set(["reference", "person"]);
+
+export async function readTargets(model, targets, places, signal) {
   return Promise.all(
-    fields.map(async (field, index) => ({
+    targets.map(async ({ entity, field, part }, index) => ({
       field,
+      part,
       at: places[index],
       fallback: defaultOf(field, entity.person),
-      known: places[index] !== null && (field.type === "reference" || field.type === "person") ? await namesOf(model, entity, field, signal) : null,
+      known: places[index] !== null && NAMED.has(field.type) ? await namesOf(model, entity, field, signal) : null,
     })),
   );
 }
 
-async function send(entity, rows, refused) {
-  try {
-    await addRows(entity, rows.map(({ values }) => values));
-    return rows.length;
-  } catch (error) {
-    if (!(error instanceof ApiError) || error.status === 0 || error.status >= 500) {
-      throw error;
-    }
-    if (rows.length === 1) {
-      refused.push({ ...rows[0], error });
-      return 0;
-    }
-    const half = Math.ceil(rows.length / 2);
-    return (await send(entity, rows.slice(0, half), refused)) + (await send(entity, rows.slice(half), refused));
-  }
+const batches = (items) => Array.from({ length: Math.ceil(items.length / BATCH) }, (_, index) => items.slice(index * BATCH, (index + 1) * BATCH));
+
+// Các dòng đang có, tìm theo giá trị không trùng của chúng
+export async function rowsByKey(model, entity, key, values, signal) {
+  const found = await Promise.all(batches([...new Set(values)]).map((part) => listRows(model, entity, { filters: [[key, "in", part]], size: part.length }, signal)));
+  return new Map(found.flatMap(({ rows }) => rows).map((row) => [String(row[key]), row]));
 }
 
-export async function importRows(entity, rows, told) {
-  const refused = [];
-  let done = 0;
-  for (let at = 0; at < rows.length; at += BATCH) {
-    done += await send(entity, rows.slice(at, at + BATCH), refused);
-    told(Math.min(at + BATCH, rows.length));
+// Đứt mạng giữa chừng thì các dòng chưa gửi được báo lại, dòng đã nhập vẫn giữ
+export async function importRows(entity, key, items, told) {
+  const results = [];
+  for (const part of batches(items)) {
+    try {
+      results.push(...(await sendRows(entity, key, part)));
+    } catch (error) {
+      if (results.length === 0) {
+        throw error;
+      }
+      return [...results, ...items.slice(results.length).map(() => ({ code: "", message: error.message }))];
+    }
+    told(results.length);
   }
-  return { done, refused };
+  return results;
 }
 
+// Dữ liệu đang có, xếp cột đúng như trang nhập đọc lại. Ô của dòng cha chỉ điền ở dòng đầu
+export async function currentSheet(model, entity, most, signal) {
+  const targets = targetsOf(entity);
+  const columns = targets.map(({ field, title }) => columnOf(model, field, title));
+  const sheet = [];
+  for (let page = 1, total = 1; (page - 1) * PAGE < total && sheet.length < most; page += 1) {
+    const found = await listRows(model, entity, { page, size: PAGE }, signal);
+    total = found.total;
+    const ids = found.rows.map((row) => row.id);
+    const lines = new Map(await Promise.all(entity.lines.map(async (part) => [part.name, Map.groupBy(ids.length > 0 ? await linesOf(model, part, ids, signal) : [], (line) => line.parent)])));
+    for (const row of found.rows) {
+      const height = Math.max(1, ...[...lines.values()].map((all) => all.get(row.id)?.length ?? 0));
+      for (let index = 0; index < height; index += 1) {
+        const sourceOf = (part) => (part === null ? (index === 0 ? row : null) : lines.get(part).get(row.id)?.[index]);
+        sheet.push(targets.map(({ part }, at) => (sourceOf(part) ? columns[at].read(sourceOf(part)) : null)));
+      }
+    }
+  }
+  return { columns, rows: sheet.slice(0, most) };
+}

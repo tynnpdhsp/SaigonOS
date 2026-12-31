@@ -343,6 +343,7 @@ def test_model_of_older_core_gets_programs_and_unit_of_each_owner_quietly():
         "keep",
         "deleted",
         "restore",
+        "import",
         "rights",
         "owner_unit",
     }
@@ -451,6 +452,17 @@ def test_restored_line_keeps_what_it_took_from_the_linked_row():
     assert "',dong.tien,') > 0 THEN" in taken
     assert 'SELECT target."gia" INTO "link_hang"' in taken
     assert "OLD." not in body
+
+
+def test_import_finds_rows_only_by_fields_that_never_repeat():
+    code = field("so", "code", pattern="P-{year}-{number:3}")
+    yearly = field("so_nam", "code", pattern="{number:2:year}/P")
+    text = script(altered(ORDER, code, yearly, field("ma", unique=True)), LINE, GOODS)
+
+    called = "SELECT core.import_rows"
+    assert f"""{called}('"kho"."phieu"', ARRAY['dong']::text[], ARRAY['so', 'ma']::text[]""" in text
+    assert f"""{called}('"kho"."hang"', ARRAY[]::text[], ARRAY[]::text[], key, items)""" in text
+    assert "import_dong" not in text
 
 
 def test_files_are_linked_to_their_row():

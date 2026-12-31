@@ -125,7 +125,7 @@ export async function rowOf(model, entity, id, signal) {
 
 export async function linesOf(model, entity, id, signal) {
   const query = queryOf(model, entity);
-  query.set("parent", `eq.${id}`);
+  query.set("parent", Array.isArray(id) ? `in.(${id.join(",")})` : `eq.${id}`);
   query.set("order", "position,id");
   return withLinks(model, entity, await api(`${entity.name}?${query}`, { signal }), signal);
 }
@@ -174,9 +174,7 @@ export async function uploadFile({ name, type, size, content }) {
 
 export const fileUrl = async ({ id }) => (await call(`${FILES}/${id}/download-url`, { method: "POST" })).download_url;
 
-export async function addRows(entity, rows) {
-  await api(entity.name, { method: "POST", json: rows, headers: { Prefer: "return=minimal" } });
-}
+export const importRows = (entity, key, items) => api(`rpc/import_${entity.name}`, { method: "POST", json: { key, items } });
 
 const saveWhole = (entity, row, data, lines) =>
   api(`rpc/save_${entity.name}`, { method: "POST", json: { id: row?.id ?? null, seen: row?.updated_at ?? null, data, lines } });

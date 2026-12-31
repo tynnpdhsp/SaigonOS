@@ -10,6 +10,7 @@ import { reportScreen } from "../screens/report.js";
 import { settingsOf } from "../services/settings.js";
 import { askedIn, pathFor } from "../utils/asked.js";
 import { filtersOf, limitsOf } from "../utils/filters.js";
+import { mayImport } from "../utils/sheetplan.js";
 
 const SCREENS = { list: listScreen, board: boardScreen, calendar: calendarScreen, gallery: galleryScreen, report: reportScreen };
 
@@ -33,11 +34,10 @@ function tabs(entity, screen) {
 }
 
 function adding(entity, go) {
-  if (!entity.can("create")) {
-    return [];
-  }
-  const importing = entity.parts.length === 0 ? button("Nhập từ Excel", () => go(entity.path("nhap")), { kind: "secondary" }) : null;
-  return [importing, button(`Thêm ${inner(entity.title)}`, () => go(entity.path("them")), { symbol: "plus" })];
+  return [
+    mayImport(entity) ? button("Nhập từ Excel", () => go(entity.path("nhap")), { kind: "secondary" }) : null,
+    entity.can("create") ? button(`Thêm ${inner(entity.title)}`, () => go(entity.path("them")), { symbol: "plus" }) : null,
+  ];
 }
 
 export async function rowsPage({ model, entity, query, signal, go }) {

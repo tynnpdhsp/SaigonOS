@@ -2,6 +2,7 @@
 import { ApiError } from "../../../shared/js/services/api.js";
 import { plain } from "../../../shared/js/utils/names.js";
 import { holdsFilter } from "../utils/filters.js";
+import { same } from "../utils/figures.js";
 import { STATE } from "../utils/flow.js";
 import { tidy } from "../utils/formulas.js";
 import { alias, nameOf, WHOLE } from "../utils/model.js";
@@ -13,6 +14,8 @@ import { logOf } from "../utils/turns.js";
 
 const LOST = "Không tìm thấy dữ liệu này.";
 const NOT_KEPT = "Không tìm thấy dữ liệu đã xóa này. Dữ liệu đã được khôi phục hoặc đã quá 30 ngày.";
+const CHANGED = "Dữ liệu này vừa được sửa hoặc xóa ở nơi khác. Hãy mở lại trang rồi làm lại.";
+const NOT_FOUND = "Không tìm thấy dữ liệu có giá trị này";
 const NO_FILE = "File ở phần xem thử không có nội dung để mở.";
 const SEARCHED = new Set(["text", "code"]);
 const words = new Intl.Collator("vi", { numeric: false, sensitivity: "variant" });
@@ -188,7 +191,8 @@ export function memorySource(model, tables, changed, crowd = []) {
     },
 
     async linesOf(_, entity, id) {
-      const found = visible(entity).filter((row) => row.parent === Number(id));
+      const parents = new Set([id].flat().map(Number));
+      const found = visible(entity).filter((row) => parents.has(row.parent));
       return found.sort((first, second) => first.position - second.position || first.id - second.id);
     },
 
@@ -280,8 +284,31 @@ export function memorySource(model, tables, changed, crowd = []) {
       throw new Error(NO_FILE);
     },
 
-    async addRows(entity, rows) {
-      save(() => rows.forEach((values) => book.add(entity, values)));
+    async importRows(entity, key, items) {
+      return items.map(({ key: value, data, lines }) => {
+        try {
+          const row = key !== null && value !== null ? visible(entity).find((item) => String(item[key]) === String(value)) : null;
+          if (row && !entity.can("update", row)) {
+            refuse(409, "PT409", CHANGED);
+          }
+          if (!row && key !== null && value !== null && !(key in data)) {
+            refuse(404, "PT404", NOT_FOUND);
+          }
+          const changed = !row || lines !== undefined || Object.entries(data).some(([name, given]) => name !== key && !same(entity.field(name), given, row[name]));
+          if (changed) {
+            save(() => {
+              const { id } = row ? book.change(entity, row.id, data) : book.add(entity, data);
+              saveLines(entity, id, lines ?? {});
+            });
+          }
+          return { done: row ? (changed ? "changed" : "same") : "added" };
+        } catch (error) {
+          if (!(error instanceof ApiError)) {
+            throw error;
+          }
+          return { code: error.data.code, message: error.message };
+        }
+      });
     },
 
     async createRow(entity, values, lines = {}) {

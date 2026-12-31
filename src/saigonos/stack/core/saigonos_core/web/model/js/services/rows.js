@@ -36,7 +36,7 @@ export const readNotice = (notice) => source.readNotice(notice);
 export const readAll = () => source.readAll();
 export const uploadFile = (file) => source.uploadFile(file);
 export const fileUrl = (file) => source.fileUrl(file);
-export const addRows = (entity, rows) => source.addRows(entity, rows);
+export const sendRows = (entity, key, items) => source.importRows(entity, key, items);
 export const createRow = (entity, values, lines) => source.createRow(entity, values, lines);
 export const updateRow = (entity, row, values, lines) => source.updateRow(entity, row, values, lines);
 export const patchRow = (entity, row, values) => source.patchRow(entity, row, values);

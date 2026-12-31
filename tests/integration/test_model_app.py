@@ -157,6 +157,22 @@ def test_every_change_of_row_reaches_audit_log(stack, devices):
     ) == [[operation, devices.manager.id] for operation in ("INSERT", "UPDATE", "DELETE")]
 
 
+def test_import_finds_rows_by_their_unique_code(devices):
+    api, manager = devices.api, devices.manager
+    fan = {"ten": "Quạt trần", "loai": "khac"}
+    items = [{"key": f"QT-{index}", "data": fan | {"ma": f"QT-{index}"}} for index in (1, 2)]
+
+    def send(user, given):
+        reply = api.call(user, "POST", "rpc/import_thiet_bi", {"key": "ma", "items": given})
+        return [item.get("done") or item["code"] for item in json.loads(reply.body)]
+
+    assert send(manager, items) == ["added", "added"]
+    assert send(manager, [items[0], {"key": "QT-2", "data": {"gia": 500}}]) == ["same", "changed"]
+    [row] = api.rows(manager, "thiet_bi", ma="eq.QT-2", select="ten,gia")
+    assert row == {"ten": "Quạt trần", "gia": 500}
+    assert api.call(manager, "DELETE", "thiet_bi?ma=like.QT-*&select=id").status == 200
+
+
 def test_new_model_keeps_old_data(stack, devices):
     manifest = devices.folder / "saigonos-app.json"
     first = json.loads(manifest.read_text(encoding="utf-8"))

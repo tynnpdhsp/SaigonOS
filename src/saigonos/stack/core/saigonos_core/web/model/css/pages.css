@@ -403,7 +403,24 @@
   width: auto;
 }
 
+.import-way {
+  max-width: 560px;
+  padding: 18px 24px 22px;
+}
+
+.import-way:empty {
+  display: none;
+}
+
+.sample {
+  min-width: 170px;
+}
+
 @media (max-width: 640px) {
+  .import-way {
+    padding: 16px;
+  }
+
   .line {
     padding: 16px 56px 16px 16px;
   }

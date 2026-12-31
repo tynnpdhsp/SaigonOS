@@ -61,6 +61,7 @@ TAKES_OF = {
     "figures": "(jsonb)",
     "deleted": "()",
     "restore": "(bigint)",
+    "import": "(text, jsonb)",
 }
 NOT_EDITOR = "Vai trò của bạn không được nhập hoặc sửa trường {field}."
 AFTER_START = "{end} phải sau {start}."
@@ -184,6 +185,7 @@ class Programs:
             "keep": self.keeping(entity),
             "deleted": self.deleted(entity),
             "restore": self.restore(entity),
+            "import": self.importing(entity),
         }
         if entity.workflow is not None:
             flow = FlowPrograms(self, entity, entity.workflow)
@@ -806,6 +808,21 @@ class Programs:
         )
         user = quoted(f"{self.schema}_user")
         return Program((text, f"GRANT EXECUTE ON FUNCTION {name}{TAKES_OF['save']} TO {user}"))
+
+    def importing(self, entity: Entity) -> Program | None:
+        if entity.part_of is not None:
+            return None
+        parts = ", ".join(quote(part.name) for part in self.model.parts(entity))
+        keys = ", ".join(quote(field.name) for field in entity.fields if field.single)
+        name = quoted(f"import_{entity.name}")
+        text = (
+            f"CREATE FUNCTION {name}(key text, items jsonb) RETURNS jsonb\nLANGUAGE sql\n"
+            "SET search_path = ''\nAS $program$\n"
+            f"    SELECT core.import_rows({quote(self.table(entity))}, ARRAY[{parts}]::text[], "
+            f"ARRAY[{keys}]::text[], key, items);\n$program$"
+        )
+        user = quoted(f"{self.schema}_user")
+        return Program((text, f"GRANT EXECUTE ON FUNCTION {name}{TAKES_OF['import']} TO {user}"))
 
     def guard(self, entity: Entity, rule: EntityRule) -> Program:
         table, name = quoted(entity.name), quoted(rule_name(entity.name, rule.name))

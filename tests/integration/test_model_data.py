@@ -481,6 +481,49 @@ def test_deleted_booking_comes_back_only_when_its_time_is_still_free(shop):
     assert restored(shop, shop.staff, "dat_phong", mine).status == 200
 
 
+def imported(shop, user, table, key, items):
+    reply = shop.api.call(user, "POST", f"rpc/import_{table}", {"key": key, "items": items})
+    assert reply.status == 200, reply.body
+    return [item.get("done") or (item["code"], item["message"]) for item in json.loads(reply.body)]
+
+
+def test_import_adds_and_updates_each_request_with_its_lines(shop):
+    api, manager = shop.api, shop.manager
+    paper = lambda count: {"dong_hang": [{"mat_hang": shop.paper, "so_luong": count}]}  # noqa: E731
+    old = save(shop, manager, {"noi_dung": "Cũ", "nhan": ["gap"]}, paper(2)["dong_hang"] * 2)
+    number = api.row(manager, "de_nghi", old)["so"]
+    items = [
+        {"key": number, "data": {"noi_dung": "Đổi từ Excel"}, "lines": paper(7)},
+        {"key": None, "data": {"noi_dung": "Mới từ Excel"}, "lines": paper(1)},
+        {"key": None, "data": {"noi_dung": "Thiếu dòng hàng"}},
+        {"key": "DN-2000-9999", "data": {"noi_dung": "Không có số này"}, "lines": paper(1)},
+        {"key": number, "data": {"noi_dung": "Đổi từ Excel"}},
+        {"key": number, "data": {}, "lines": paper(8)},
+    ]
+    before = len(api.rows(manager, "de_nghi", select="id"))
+
+    assert imported(shop, manager, "de_nghi", "so", items) == [
+        *("changed", "added", ("23514", NO_LINES)),
+        *(("PT404", "Không tìm thấy dữ liệu có giá trị này"), "same", "changed"),
+    ]
+    row = api.row(manager, "de_nghi", old)
+    assert (row["so"], row["noi_dung"], row["nhan"]) == (number, "Đổi từ Excel", ["gap"])
+    assert lines_of(shop, manager, old, "so_luong") == [[8]]
+    assert len(api.rows(manager, "de_nghi", select="id")) == before + 1
+
+
+def test_import_keeps_the_rights_of_the_caller(shop):
+    price = [{"key": None, "data": {"ten": "Kẹp giấy", "don_gia": 1000}}]
+    [(code, _)] = imported(shop, shop.staff, "mat_hang", None, price)
+    assert code == "42501"
+    wrong = shop.api.call(shop.manager, "POST", "rpc/import_mat_hang", {"key": "ten", "items": []})
+    assert wrong.status == 422
+    mine = save(shop, shop.staff, {"noi_dung": "Của tôi"}, [{"mat_hang": shop.paper}])
+    number = shop.api.row(shop.staff, "de_nghi", mine)["so"]
+    change = [{"key": number, "data": {"noi_dung": "Không phải của tôi"}}]
+    assert imported(shop, shop.other, "de_nghi", "so", change)[0][0] == "PT404"
+
+
 def test_changed_formula_is_recalculated_for_old_rows(stack, shop):
     audited = "SELECT count(*) FROM core.audit_log WHERE table_schema = 'mua_sam'"
     request = save(shop, shop.staff, {"noi_dung": "Tính lại"}, [{"mat_hang": shop.paper}])
