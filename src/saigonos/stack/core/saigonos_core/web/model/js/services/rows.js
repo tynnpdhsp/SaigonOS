@@ -41,5 +41,7 @@ export const createRow = (entity, values, lines) => source.createRow(entity, val
 export const updateRow = (entity, row, values, lines) => source.updateRow(entity, row, values, lines);
 export const patchRow = (entity, row, values) => source.patchRow(entity, row, values);
 export const deleteRow = (entity, row) => source.deleteRow(entity, row);
+export const deletedRows = (entity, page, signal) => source.deletedRows(entity, page, PAGE_SIZE, signal);
+export const restoreRow = (entity, row) => source.restoreRow(entity, row);
 export const screensOf = () => source.screensOf();
 export const keepScreen = (place, settings) => source.keepScreen(place, settings);

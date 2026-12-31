@@ -312,7 +312,8 @@ class AutomationPrograms:
                 )
         name = f"{self.entity.name}_automated"
         body = (
-            f"IF {self.programs.mode} <> '' OR session_user = {quote(self.programs.schema)} THEN\n"
+            f"IF {self.programs.mode} <> '' OR session_user = {quote(self.programs.schema)} "
+            f"OR {self.programs.restoring(self.entity)} THEN\n"
             "    RETURN NULL;\nEND IF;\n"
             f"SELECT * INTO item FROM {self.table} AS target WHERE target.id = NEW.id;\n"
             f"IF NOT FOUND THEN\n    RETURN NULL;\nEND IF;\n{checks}RETURN NULL;\n"

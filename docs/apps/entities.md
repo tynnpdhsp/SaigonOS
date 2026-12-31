@@ -155,7 +155,7 @@ Trường `file` nhận một file, hoặc tối đa 20 file khi `many` là `tru
 
 - Người dùng chỉ đính kèm được file do chính mình tải lên.
 - Ai xem được dòng thì tải được file của dòng. Người không xem được dòng thì không tải được, kể cả khi biết mã file.
-- Bỏ file khỏi trường hoặc xóa dòng thì file bị xóa.
+- Bỏ file khỏi trường thì file bị xóa. Xóa dòng thì file được giữ cho tới khi dòng [bị xóa hẳn](#xóa-và-khôi-phục).
 
 ## Quyền
 
@@ -214,6 +214,25 @@ const reply = await fetch(`/apps/thiet-bi/api/thiet_bi?${query}`, { headers });
 API có thêm các hàm `people_<thực thể>_<trường>` để tìm người chọn được ở một trường `person`, và `history_<thực thể>` để đọc lịch sử của một dòng.
 
 Khóa ngoại của trường `reference` có tên `<thực thể>_<trường>_ref`. Lời gọi cần ghi rõ các cột trong `select`, vì `select=*` bị từ chối khi bảng có trường đã ẩn.
+
+## Xóa và khôi phục
+
+Dòng do người dùng xóa được giữ 30 ngày cùng các dòng con, file, bước xử lý và trao đổi. Cuối mỗi danh sách có đường dẫn tới trang các dòng đã xóa. Người xóa được một dòng thì thấy dòng đó ở trang này và khôi phục được.
+
+- Dòng khôi phục có đúng id, mã tự tăng, người tạo và các giá trị lúc xóa. Việc tự động và thông báo không chạy lại.
+- Khôi phục bị từ chối khi dữ liệu mà dòng liên kết tới cũng đã bị xóa, hoặc khi giá trị không được trùng đã có ở dòng khác.
+- Quá 30 ngày, dòng và file của dòng bị xóa hẳn.
+- Dòng do hệ thống xóa thì không được giữ, ví dụ dòng cũ đã [chuyển xuống hồ dữ liệu](archive.md).
+
+API có hai hàm. Hàm `deleted_<thực thể>` trả về các dòng đã xóa mà người gọi khôi phục được, gồm `item` là id, `title`, `owner_name`, `deleted_at` và `deleted_name` là người xóa. Hàm `restore_<thực thể>` nhận `item` và khôi phục dòng đó:
+
+```js
+await fetch("/apps/thiet-bi/api/rpc/restore_bao_hong", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ item: 12 }),
+});
+```
 
 ## Dữ liệu có sẵn
 

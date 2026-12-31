@@ -113,6 +113,8 @@ Mỗi vai trò là một nhóm người dùng có cùng quyền, ví dụ Quản
 
 Đơn vị của mỗi người được đặt ở trang [Người dùng](console.md#quản-lý-người-dùng) của console. Các quyền này được cơ sở dữ liệu kiểm tra, nên lời gọi API trực tiếp cũng phải tuân theo. File đính kèm có quyền theo dòng: ai xem được dòng thì mở được file của dòng.
 
+Dòng đã xóa được giữ 30 ngày. Người có quyền xóa dòng thì [khôi phục được](../apps/entities.md#xóa-và-khôi-phục) từ đường dẫn ở cuối danh sách.
+
 ## Quy trình
 
 Mục Quy trình đặt các bước xử lý cho một bảng, ví dụ đơn nghỉ được gửi, trưởng phòng duyệt, rồi giám đốc duyệt khi nghỉ trên 3 ngày. Chọn bảng ở danh sách bên trái, rồi chọn một trong bốn cách bắt đầu:

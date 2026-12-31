@@ -88,7 +88,8 @@ class Office:
         tables = ", ".join(f"{self.schema}.{entity['name']}" for entity in self.told["entities"])
         self.stack.sql(
             f"TRUNCATE {tables}; UPDATE core.delegations SET ended_at = now(); "
-            "DELETE FROM core.app_counters; DELETE FROM core.notifications"
+            "DELETE FROM core.app_counters; DELETE FROM core.notifications; "
+            "DELETE FROM core.deleted_rows"
         )
         self.rows = {}
 
@@ -152,6 +153,17 @@ class Office:
         table, row = self.rows[step["drop"]]
         gone = self.call(who, "DELETE", f"{table}?id=eq.{row}&select=id")
         assert gone == [{"id": row}]
+
+    def do_restore(self, who, step):
+        table, row = self.rows[step["restore"]]
+        assert self.call(who, "POST", f"rpc/restore_{table}", {"item": row}) == row
+
+    def do_gone(self, who, step):
+        named = isinstance(step["gone"], str)
+        table = step["gone"] if named else self.told["entities"][0]["name"]
+        rows = self.call(who, "GET", f"rpc/deleted_{table}?select=item")
+        found = self.names([{"id": row["item"]} for row in rows])
+        assert found == sorted(step["rows"] if named else step["gone"])
 
     def do_turns(self, who, step):
         table, row = self.rows[step["turns"]]
@@ -221,8 +233,8 @@ class Office:
             assert refused == step.get("refused"), f"Bước {index} {step}"
 
 
-VERBS = ("add", "act", "change", "drop", "turns", "steps", "pass", "delegate", "waits", "sees")
-VERBS += ("has", "count", "told")
+VERBS = ("add", "act", "change", "drop", "restore", "gone", "turns", "steps", "pass")
+VERBS += ("delegate", "waits", "sees", "has", "count", "told")
 
 
 @pytest.fixture(scope="module")

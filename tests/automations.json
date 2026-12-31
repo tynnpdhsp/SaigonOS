@@ -369,6 +369,33 @@
         { "row": "loa", "has": { "tinh_trang": "hong" } },
         { "told": "ql", "title": "Đồ hỏng: Loa, míc, Máy ảnh" }
       ]
+    },
+    {
+      "title": "khôi phục dòng thì số liệu trở lại, việc tự động không chạy lại, dòng được liên kết phải còn",
+      "steps": [
+        { "as": "ql", "add": "do_dung", "values": { "ten": "Máy ảnh" }, "row": "anh" },
+        { "as": "ql", "add": "do_dung", "values": { "ten": "Loa" }, "row": "loa" },
+        { "as": "kho", "add": "bien_ban", "values": { "noi_dung": "Kiểm kê", "cac_do": ["@loa"] }, "row": "b" },
+        { "as": "kho", "drop": "b" },
+        { "row": "loa", "has": { "so_bien_ban": 0 } },
+        { "as": "ql", "drop": "loa" },
+        { "as": "kho", "gone": "bien_ban", "rows": ["b"] },
+        { "as": "kho", "restore": "b", "refused": "23503" },
+        { "as": "ql", "restore": "loa" },
+        { "as": "kho", "restore": "b" },
+        { "row": "b", "has": { "cac_do": ["@loa"], "hong": false } },
+        { "row": "loa", "has": { "ten": "Loa", "so_bien_ban": 1 } },
+        {
+          "as": "kho",
+          "add": "bien_ban",
+          "values": { "noi_dung": "Hỏng sau sự kiện", "cac_do": ["@anh"], "hong": true },
+          "row": "c"
+        },
+        { "as": "ql", "row": "anh", "change": { "tinh_trang": "san" } },
+        { "as": "kho", "drop": "c" },
+        { "as": "kho", "restore": "c" },
+        { "row": "anh", "has": { "so_bien_ban": 1, "tinh_trang": "san" } }
+      ]
     }
   ]
 }

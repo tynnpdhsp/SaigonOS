@@ -9,7 +9,7 @@ const REMAINDER = "~";
 const EVERYONE = "all";
 const ORDER = new Intl.Collator("vi");
 
-export const logOf = (tables) => (tables[REMAINDER] ??= { steps: [], handed: [], delegations: [], notices: [], comments: [] });
+export const logOf = (tables) => (tables[REMAINDER] ??= { steps: [], handed: [], delegations: [], notices: [], comments: [], deleted: [] });
 
 export function dueOf(entity, row) {
   const deadline = entity.flow?.state(row[STATE])?.deadline;

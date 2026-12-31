@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+import json
 from collections.abc import Callable, Iterable
 from typing import NamedTuple
 
@@ -7,11 +8,13 @@ from saigonos_core.entities import PARENT, Entity, EntityField, EntityRule, Roll
 from saigonos_core.expressions import DATETIME, NAMED, NUMBER, ZONE, formula_sql, quote
 from saigonos_core.model_automations import AutomationPrograms
 from saigonos_core.model_columns import CLOCK, literal, name_column, quoted
+from saigonos_core.model_rights import condition
 from saigonos_core.model_workflow import ACT_TAKES, ACTING, FlowPrograms
 from saigonos_core.modeling import Model, source_of
 from saigonos_core.workflows import STATE
 
 RECALCULATING = "saigonos.recalculating"
+RESTORING = "saigonos.restoring"
 MODE = f"coalesce(current_setting('{RECALCULATING}', true), '')"
 STOPS = {
     "check": "check_violation",
@@ -56,10 +59,13 @@ TAKES_OF = {
     "run": "(bigint, bigint)",
     "rows": "(date)",
     "figures": "(jsonb)",
+    "deleted": "()",
+    "restore": "(bigint)",
 }
 NOT_EDITOR = "Vai trò của bạn không được nhập hoặc sửa trường {field}."
 AFTER_START = "{end} phải sau {start}."
 NOT_BEFORE_START = "{end} không được trước {start}."
+NOT_KEPT = "Không tìm thấy dữ liệu đã xóa này. Dữ liệu đã được khôi phục hoặc đã quá 30 ngày."
 
 Column = Callable[[str], str]
 
@@ -83,7 +89,7 @@ def removal(entity: str, name: str) -> list[str]:
             f"DROP TRIGGER IF EXISTS then_automate ON {table}",
             f"DROP FUNCTION IF EXISTS {quoted(f'{entity}_automated')}()",
         ]
-    if kind in ("forget", "flow"):
+    if kind in ("forget", "flow", "keep"):
         return [f"DROP TRIGGER IF EXISTS {kind} ON {table}"]
     if kind == "entered":
         return [
@@ -175,6 +181,9 @@ class Programs:
             "seen": self.seen(entity),
             "figures": self.figures(entity),
             "history": self.history(entity),
+            "keep": self.keeping(entity),
+            "deleted": self.deleted(entity),
+            "restore": self.restore(entity),
         }
         if entity.workflow is not None:
             flow = FlowPrograms(self, entity, entity.workflow)
@@ -194,6 +203,17 @@ class Programs:
             if rule.kind != "check":
                 found[f"{rule.kind}.{rule.name}"] = self.guard(entity, rule)
         return {name: program for name, program in found.items() if program is not None}
+
+    def label(self, entity: Entity, row: str) -> str:
+        name = entity.label_field
+        fallback = f"{quote(f'{entity.title} số ')} || {row}.id"
+        if name == "id":
+            return f"({fallback})"
+        return f"coalesce(nullif(core.plain_line({row}.{quoted(name)}, 120), ''), {fallback})"
+
+    def restoring(self, entity: Entity) -> str:
+        kept = f"coalesce(current_setting('{RESTORING}', true), '')"
+        return f"TG_OP = 'INSERT' AND strpos({kept}, {quote(f',{entity.name},')}) > 0"
 
     def linked(self, entity: Entity, names: Iterable[str], row: str) -> tuple[list[str], str]:
         wanted: dict[str, list[str]] = {}
@@ -329,12 +349,13 @@ class Programs:
         names = [*names_in(field.show_when), field.name]
         return f"IF {changed(names)} THEN\n{indented(body)}    END IF;\nEND IF;\n"
 
-    def coding(self, entity: Entity, field: EntityField) -> str:
+    def coding(self, entity: Entity, field: EntityField, returning: bool = False) -> str:
         target = f"NEW.{quoted(field.name)}"
         counter = quote(f"{entity.name}.{field.name}")
         due = "" if field.at is None else f" AND NEW.{STATE} = {quote(field.at)}"
         moment = "NEW.created_at" if field.at is None else "now()"
-        kept = f"{target} := CASE WHEN TG_OP = 'UPDATE' THEN OLD.{quoted(field.name)} END;\n"
+        old = f"{target} := CASE WHEN TG_OP = 'UPDATE' THEN OLD.{quoted(field.name)} END;\n"
+        kept = "" if returning else old
         numbered = (
             f"    {target} := core.next_code({counter}, {quote(field.pattern or '')}, {moment});\n"
         )
@@ -461,7 +482,9 @@ class Programs:
     def formula(self, entity: Entity, field: EntityField) -> str:
         return formula_sql(self.model.formula(entity, field), reader("NEW"), field.scale)
 
-    def computing(self, entity: Entity, field: EntityField) -> tuple[list[str], str]:
+    def computing(
+        self, entity: Entity, field: EntityField, returning: bool = False
+    ) -> tuple[list[str], str]:
         target = quoted(field.name)
         names = self.model.formula(entity, field).names
         declared, links = self.linked(entity, names, "NEW")
@@ -469,8 +492,22 @@ class Programs:
         if not links:
             return [], body
         asked = f"strpos({MODE}, {quote(f',{entity.name}.{field.name},')}) > 0"
+        if returning:
+            return declared, f"IF {asked} THEN\n{indented(links + body)}END IF;\n"
         kept = f"ELSE\n    NEW.{target} := OLD.{target};\nEND IF;\n"
         return declared, f"IF {changed(names)} OR {asked} THEN\n{indented(links + body)}{kept}"
+
+    # Dòng được khôi phục giữ mã và các giá trị đã lấy từ dòng liên kết, không chạy lại quy tắc
+    def returning(self, entity: Entity) -> str:
+        body = ""
+        for field in entity.fields:
+            if field.type == "code":
+                body += self.coding(entity, field, returning=True)
+            elif field.type == "reference" and field.many:
+                body += self.linking(entity, field)
+        for field in self.model.order(entity):
+            body += self.computing(entity, field, returning=True)[1]
+        return f"IF {self.restoring(entity)} THEN\n{indented(body)}    RETURN NEW;\nEND IF;\n"
 
     def compute(self, entity: Entity) -> Program | None:
         rules = [rule for rule in entity.rules if not self.model.settled(entity, rule)]
@@ -505,6 +542,7 @@ class Programs:
             body += f"IF {MODE} = '' THEN\n{indented(checks)}END IF;\n"
         if not body:
             return None
+        body = f"{self.returning(entity)}{body}"
         name = f"{entity.name}_compute"
         made = (
             f"CREATE TRIGGER compute BEFORE INSERT OR UPDATE ON {quoted(entity.name)} "
@@ -517,7 +555,7 @@ class Programs:
         if not rules:
             return None
         body = (
-            f"IF {MODE} <> '' THEN\n    RETURN NULL;\nEND IF;\n"
+            f"IF {MODE} <> '' OR {self.restoring(entity)} THEN\n    RETURN NULL;\nEND IF;\n"
             f"SELECT * INTO item FROM {self.table(entity)} AS target WHERE target.id = NEW.id;\n"
             "IF NOT FOUND THEN\n    RETURN NULL;\nEND IF;\n"
         )
@@ -664,6 +702,89 @@ class Programs:
         query = f"SELECT * FROM core.row_history({quote(entity.name)}, {{0}}.item, ARRAY[{names}])"
         columns = "TABLE (at timestamptz, actor text, operation text, changes jsonb)"
         return self.asked("history", entity.name, "item bigint", columns, query)
+
+    def keeping(self, entity: Entity) -> Program | None:
+        if self.deleted(entity) is None:
+            return None
+        parts = ", ".join(quote(part.name) for part in self.model.parts(entity))
+        text = (
+            f"CREATE TRIGGER keep BEFORE DELETE ON {quoted(entity.name)} "
+            f"FOR EACH ROW EXECUTE FUNCTION core.keep_row({parts})"
+        )
+        return Program((text,))
+
+    def deleted(self, entity: Entity) -> Program | None:
+        allowed = condition(entity, "delete", "row.")
+        if entity.part_of is not None or allowed is None:
+            return None
+        query = (
+            f"SELECT kept.row_id, {self.label(entity, 'row')}, row.owner_name, kept.deleted_at, "
+            f"kept.deleted_by_name\n    FROM core.deleted_of({quote(entity.name)}) AS kept\n"
+            f"    CROSS JOIN LATERAL jsonb_populate_record(NULL::{self.table(entity)}, "
+            f"kept.content) AS row\n    WHERE {allowed}\n"
+            "    ORDER BY kept.deleted_at DESC, kept.row_id DESC"
+        )
+        columns = (
+            "TABLE (item bigint, title text, owner_name text, deleted_at timestamptz, "
+            "deleted_name text)"
+        )
+        return self.asked("deleted", entity.name, "", columns, query)
+
+    def moved_values(self, entity: Entity) -> dict[str, dict[str, str]]:
+        found = {
+            field.name: {old: choice.value for choice in field.choices for old in choice.replaces}
+            for field in entity.fields
+            if field.choices
+        }
+        states = entity.workflow.states if entity.workflow else []
+        found[STATE] = {old: state.name for state in states for old in state.replaces}
+        return {name: moved for name, moved in found.items() if moved}
+
+    def recounted(self, entity: Entity, where: str) -> str:
+        values = [
+            f"{quoted(field.name)} = (SELECT {self.taken(entity, field)} "
+            f"FROM {self.table(self.model.entities[field.rollup.table])} AS source "
+            f"WHERE {self.joined(entity, field.rollup, 'target')})"
+            for field in entity.fields
+            if field.rollup is not None and field.rollup.match
+        ]
+        if not values:
+            return ""
+        return f"UPDATE {self.table(entity)} AS target SET {', '.join(values)} WHERE {where};\n"
+
+    def restore(self, entity: Entity) -> Program | None:
+        if self.deleted(entity) is None:
+            return None
+        whole = [entity, *self.model.parts(entity)]
+        moved = {item.name: self.moved_values(item) for item in whole}
+        computed = {
+            item.name: [field.name for field in item.fields if field.type == "formula"]
+            for item in whole
+        }
+        given = ", ".join(quote(json.dumps(item)) for item in (moved, computed))
+        name = quoted(f"restore_{entity.name}")
+        key, listed = quote(entity.name), quoted(f"deleted_{entity.name}")
+        flag = quote(f",{','.join(item.name for item in whole)},")
+        counted = self.recounted(entity, "target.id = item")
+        counted += "".join(self.recounted(part, "target.parent = item") for part in whole[1:])
+        body = (
+            "PERFORM core.wait_turn();\n"
+            f"IF NOT EXISTS (SELECT FROM {quoted(self.schema)}.{listed}() AS found "
+            "WHERE found.item = item) THEN\n"
+            f"    RAISE EXCEPTION '%', {quote(NOT_KEPT)} USING ERRCODE = 'PT404';\nEND IF;\n"
+            f"SET LOCAL {RESTORING} = {flag};\n"
+            f"PERFORM core.put_back({key}, item, {given});\n{counted}"
+            "SET CONSTRAINTS ALL IMMEDIATE;\n"
+            f"SET LOCAL {RESTORING} = '';\n"
+            f"PERFORM core.drop_kept({key}, item);\nRETURN item;\n"
+        )
+        text = (
+            f"CREATE FUNCTION {name}(item bigint) RETURNS bigint\n"
+            "LANGUAGE plpgsql SECURITY DEFINER\nSET search_path = ''\nAS $program$\n"
+            f"#variable_conflict use_variable\nBEGIN\n{indented(body)}END\n$program$"
+        )
+        user = quoted(f"{self.schema}_user")
+        return Program((text, f"GRANT EXECUTE ON FUNCTION {name}(bigint) TO {user}"))
 
     def people(self, entity: Entity, field: EntityField) -> Program:
         role = "NULL" if field.role is None else quote(field.role)

@@ -36,6 +36,13 @@ function shop() {
     } else if (step.drop) {
       const { model, source } = as(step.as);
       await source.deleteRow(model.entity(places[step.drop]), structuredClone(kept(step.drop)));
+    } else if (step.restore) {
+      const { model, source } = as(step.as);
+      await source.restoreRow(model.entity(places[step.restore]), { item: ids[step.restore] });
+    } else if (step.gone) {
+      const { model, source } = as(step.as);
+      const { rows } = await source.deletedRows(model.entity(step.gone), 1, 20);
+      assert.deepEqual(rows.map((row) => row.item).sort(), step.rows.map((name) => ids[name]).sort());
     } else if (step.act) {
       const { model, source } = as(step.as);
       const entity = model.entity(places[step.row]);

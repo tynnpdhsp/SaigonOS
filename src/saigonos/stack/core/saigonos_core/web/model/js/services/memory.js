@@ -12,6 +12,7 @@ import { pointsAt } from "../utils/points.js";
 import { logOf } from "../utils/turns.js";
 
 const LOST = "Không tìm thấy dữ liệu này.";
+const NOT_KEPT = "Không tìm thấy dữ liệu đã xóa này. Dữ liệu đã được khôi phục hoặc đã quá 30 ngày.";
 const NO_FILE = "File ở phần xem thử không có nội dung để mở.";
 const SEARCHED = new Set(["text", "code"]);
 const words = new Intl.Collator("vi", { numeric: false, sensitivity: "variant" });
@@ -317,7 +318,9 @@ export function memorySource(model, tables, changed, crowd = []) {
 
     async deleteRow(entity, row) {
       const kept = own(entity, "delete", row.id);
+      const lines = Object.fromEntries(entity.lines.map((part) => [part.name, rowsOf(part).filter((item) => item.parent === kept.id)]));
       save(() => {
+        logOf(tables).deleted.unshift(structuredClone({ table: entity.name, row: kept, lines, deleted_at: new Date().toISOString(), deleted_name: model.person.name }));
         tables[entity.name] = rowsOf(entity).filter((item) => item !== kept);
         for (const part of entity.lines) {
           tables[part.name] = rowsOf(part).filter((item) => item.parent !== kept.id);
@@ -331,6 +334,28 @@ export function memorySource(model, tables, changed, crowd = []) {
           }
         }
       });
+      note(entity, kept, null);
+    },
+
+    async deletedRows(entity, page, size) {
+      const found = logOf(tables).deleted.filter((item) => item.table === entity.name && entity.can("delete", item.row));
+      const rows = found.slice((page - 1) * size, page * size).map(({ row, deleted_at: at, deleted_name: by }) => ({ item: row.id, title: entity.nameOf(row), owner_name: row.owner_name, deleted_at: at, deleted_name: by }));
+      return { rows, total: found.length };
+    },
+
+    async restoreRow(entity, { item: id }) {
+      const kept = logOf(tables).deleted.find(({ table, row }) => table === entity.name && row.id === id && entity.can("delete", row));
+      if (!kept) {
+        refuse(404, "PT404", NOT_KEPT);
+      }
+      save(() => {
+        const { row, lines } = structuredClone(kept);
+        book.restore(entity, row);
+        entity.lines.forEach((part) => lines[part.name].forEach((line) => book.restore(part, line)));
+        logOf(tables).deleted = logOf(tables).deleted.filter((other) => other !== kept);
+      });
+      events.get(`${entity.name}:${id}`)[0].operation = "RESTORE";
+      return id;
     },
   };
 }

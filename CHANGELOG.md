@@ -11,6 +11,11 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 - Trường liên kết chọn được nhiều dòng của bảng khác với `many`. Số liệu, bộ lọc và việc tự động đi theo mọi dòng được chọn. Dòng đang được chọn thì không xóa được.
 - Khi nhập Excel, ô của trường chọn nhiều người và trường liên kết nhiều dòng nhận nhiều tên.
+- Dòng đã xóa của các bảng sinh từ `entities` được giữ 30 ngày cùng dòng con, file, bước xử lý và trao đổi. Người xóa được dòng thì khôi phục được, trên trang các dòng đã xóa hoặc bằng hàm `restore_<thực thể>`.
+
+### Thay đổi
+
+- Xóa một dòng thì file của dòng được giữ cho tới khi dòng bị xóa hẳn. Trước đây file bị xóa ngay.
 
 ### Sửa lỗi
 

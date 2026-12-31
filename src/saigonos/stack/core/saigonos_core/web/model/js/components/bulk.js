@@ -54,7 +54,7 @@ export function bulkBar({ model, entity, rows, clear, exportRows = null, reload,
   }
 
   async function remove() {
-    if (await confirm({ title: `Xóa ${removable.length} dòng?`, text: "Dữ liệu đã xóa không khôi phục được.", action: "Xóa", cancel: "Không xóa" })) {
+    if (await confirm({ title: `Xóa ${removable.length} dòng?`, text: "Dữ liệu được giữ 30 ngày để khôi phục khi cần, sau đó bị xóa hẳn.", action: "Xóa", cancel: "Không xóa" })) {
       reload(...told("Đã xóa", removable.length, await each(removable, model, entity, (row) => deleteRow(entity, row))));
     }
   }

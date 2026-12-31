@@ -91,7 +91,7 @@ export async function rowPage(context) {
   const prints = printsFor(entity, row);
 
   async function remove() {
-    const agreed = await confirm({ title: `Xóa ${name}?`, text: "Dữ liệu đã xóa không khôi phục được.", action: "Xóa", cancel: "Không xóa" });
+    const agreed = await confirm({ title: `Xóa ${name}?`, text: "Dữ liệu được giữ 30 ngày để khôi phục khi cần, sau đó bị xóa hẳn.", action: "Xóa", cancel: "Không xóa" });
     if (!agreed) {
       return;
     }

@@ -340,6 +340,9 @@ def test_model_of_older_core_gets_programs_and_unit_of_each_owner_quietly():
         "seen",
         "figures",
         "history",
+        "keep",
+        "deleted",
+        "restore",
         "rights",
         "owner_unit",
     }
@@ -422,6 +425,32 @@ def test_link_to_one_row_becomes_link_to_many_but_not_back():
     assert wider.problems == []
     [problem] = change((BOX, GOODS), (one, GOODS)).problems
     assert problem.startswith("Trường Cac hang của bảng Hop đang chọn nhiều dòng")
+
+
+def test_deleted_rows_are_kept_for_those_who_may_delete_them():
+    text = script(*ALL)
+
+    kept = 'CREATE TRIGGER keep BEFORE DELETE ON "phieu" FOR EACH ROW EXECUTE FUNCTION '
+    assert f"{kept}core.keep_row('dong')" in text
+    assert "core.keep_row()" in text
+    assert text.count("CREATE TRIGGER keep") == 2
+    listed = re.search(r'CREATE FUNCTION "deleted_phieu".*?\$program\$;', text, re.S)[0]
+    assert MANAGER in listed
+    assert STAFF not in listed
+    restore = re.search(r'CREATE FUNCTION "restore_phieu".*?\$program\$;', text, re.S)[0]
+    assert "SET LOCAL saigonos.restoring = ',phieu,dong,'" in restore
+    assert '{"phieu": ["thue"], "dong": ["tien"]}' in restore
+
+
+def test_restored_line_keeps_what_it_took_from_the_linked_row():
+    body = routine(script(*ALL), "dong_compute").split("RETURN NEW;")[0]
+
+    assert "TG_OP = 'INSERT' AND strpos(" in body
+    assert "',dong,') > 0 THEN" in body
+    taken = body[body.index("IF strpos(") :]
+    assert "',dong.tien,') > 0 THEN" in taken
+    assert 'SELECT target."gia" INTO "link_hang"' in taken
+    assert "OLD." not in body
 
 
 def test_files_are_linked_to_their_row():

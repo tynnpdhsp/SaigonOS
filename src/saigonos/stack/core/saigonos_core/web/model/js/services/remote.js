@@ -209,5 +209,13 @@ export async function updateRow(entity, row, values, lines) {
 export const patchRow = (entity, row, values) => change(entity, row, "PATCH", values);
 export const deleteRow = (entity, row) => change(entity, row, "DELETE");
 
+export async function deletedRows(entity, page, size, signal) {
+  const query = new URLSearchParams({ order: "deleted_at.desc,item.desc", limit: String(size), offset: String((page - 1) * size) });
+  const { reply, data } = await send(`${BASE}api/rpc/deleted_${entity.name}?${query}`, { headers: { Prefer: "count=exact" }, signal });
+  return { rows: data, total: Number(reply.headers.get("Content-Range")?.split("/")[1] ?? data.length) };
+}
+
+export const restoreRow = (entity, { item }) => api(`rpc/restore_${entity.name}`, { method: "POST", json: { item } });
+
 export const screensOf = () => call("/core/screens");
 export const keepScreen = (place, settings) => call(`/core/screens/${place}`, { method: "PUT", json: settings });

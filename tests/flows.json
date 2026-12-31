@@ -284,6 +284,25 @@
           "behalf": [null, null, "Đỗ Gia Bảo"]
         }
       ]
+    },
+    {
+      "title": "xóa rồi khôi phục thì phiếu giữ nguyên bước xử lý và lịch sử",
+      "steps": [
+        { "as": "anh", "add": { "noi_dung": "Mua giấy", "so_tien": 500000 }, "row": "a" },
+        { "as": "anh", "act": "gui", "row": "a", "state": "cho_phong" },
+        { "as": "bao", "act": "tra_lai", "row": "a", "note": "Ghi rõ số lượng", "state": "soan" },
+        { "as": "anh", "drop": "a" },
+        { "as": "anh", "sees": [] },
+        { "as": "anh", "gone": ["a"] },
+        { "as": "dat", "gone": [] },
+        { "as": "dat", "restore": "a", "refused": "PT404" },
+        { "as": "anh", "restore": "a" },
+        { "as": "anh", "gone": [] },
+        { "as": "anh", "sees": ["a"] },
+        { "as": "anh", "steps": "a", "titles": ["Gửi duyệt", "Trả lại"] },
+        { "as": "anh", "turns": "a", "actions": ["gui"], "waiting": ["Trần Minh Anh"] },
+        { "as": "anh", "restore": "a", "refused": "PT404" }
+      ]
     }
   ]
 }

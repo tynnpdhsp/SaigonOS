@@ -516,6 +516,12 @@
   background: var(--head);
 }
 
+.row-action {
+  position: sticky;
+  right: 0;
+  background: var(--surface);
+}
+
 .linked {
   display: grid;
   gap: 2px;

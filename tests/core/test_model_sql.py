@@ -283,6 +283,9 @@ def test_changed_access_replaces_policies():
 
     assert found.lines == ["Đổi quyền của bảng Phòng."]
     assert found.statements == [
+        'DROP TRIGGER IF EXISTS keep ON "phong"',
+        'DROP FUNCTION IF EXISTS "deleted_phong"()',
+        'DROP FUNCTION IF EXISTS "restore_phong"(bigint)',
         *(f'DROP POLICY IF EXISTS model_{right} ON "phong"' for right in ("read", "create")),
         *(f'DROP POLICY IF EXISTS model_{right} ON "phong"' for right in ("update", "delete")),
         'REVOKE ALL ON "phong" FROM "thiet_bi_user"',

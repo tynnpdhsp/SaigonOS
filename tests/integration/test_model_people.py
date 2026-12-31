@@ -185,11 +185,20 @@ def test_file_follows_the_row_it_is_attached_to(stack, office):
         assert office.api.link_of(stranger, file).status == 404
     office.api.change(office.anh, "don", row, giay_to=[file])
     assert office.api.link_of(office.anh, extra).status == 404
+    files = f"SELECT count(*) FROM core.files WHERE id IN ('{file}', '{extra}')"
     office.api.call(office.anh, "DELETE", f"don?id=eq.{row}")
-    assert office.api.link_of(office.anh, file).status == 404
-    assert stack.sql(f"SELECT count(*) FROM core.files WHERE id IN ('{file}', '{extra}')") == [
-        ["0"]
-    ]
+    assert office.api.link_of(office.head, file).status == 404
+    assert stack.sql(files) == [["1"]]
+    back = office.api.call(office.anh, "POST", "rpc/restore_don", {"item": row})
+    assert (back.status, office.api.link_of(office.head, file).status) == (200, 200)
+
+    office.api.call(office.anh, "DELETE", f"don?id=eq.{row}")
+    stack.sql("UPDATE core.deleted_rows SET deleted_at = now() - interval '31 days'")
+    assert office.api.rows(office.anh, "rpc/deleted_don") == []
+    late = office.api.call(office.anh, "POST", "rpc/restore_don", {"item": row})
+    assert late.status == 404
+    stack.sql("SELECT core.drop_deleted_rows()")
+    assert stack.sql(f"{files} UNION ALL SELECT count(*) FROM core.deleted_rows") == [["0"], ["0"]]
 
 
 def test_only_own_finished_files_are_attached_and_only_as_many_as_allowed(office):
@@ -224,6 +233,16 @@ def test_history_shows_who_changed_what_to_those_who_see_the_row(office):
         ("Trần Minh Anh", "INSERT", None),
     ]
     assert history(office.other_head) == []
+
+
+def test_restored_row_keeps_its_whole_history(office):
+    row = request(office, office.anh, "2027-09-20", "2027-09-20", ly_do="Đi học")
+    office.api.change(office.anh, "don", row, ly_do="Đi thi")
+    office.api.call(office.anh, "DELETE", f"don?id=eq.{row}")
+    assert office.api.call(office.anh, "POST", "rpc/restore_don", {"item": row}).status == 200
+
+    found = json.loads(office.api.call(office.hr, "GET", f"rpc/history_don?item={row}").body)
+    assert [item["operation"] for item in found] == ["RESTORE", "DELETE", "UPDATE", "INSERT"]
 
 
 def test_person_who_left_stays_on_old_rows_but_is_no_longer_offered(stack, office):

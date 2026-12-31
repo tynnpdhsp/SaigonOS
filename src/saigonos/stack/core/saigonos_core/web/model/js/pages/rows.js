@@ -48,5 +48,6 @@ export async function rowsPage({ model, entity, query, signal, go }) {
   const words = asked.search.split(/\s+/).filter(Boolean);
   const filters = filtersOf(entity, [...limitsOf(entity, screen.where), ...asked.limits]);
   const { tools, content } = await SCREENS[screen.kind]({ model, entity, screen, asked, kept, words, filters, open, signal, go });
-  return { title: entity.title, tools: [...tools, ...adding(entity, go)], content: [tabs(entity, screen), ...content] };
+  const deleted = entity.can("delete") ? h("p", {}, link(entity.path("da-xoa"), `Xem các ${inner(entity.title)} đã xóa`)) : null;
+  return { title: entity.title, tools: [...tools, ...adding(entity, go)], content: [tabs(entity, screen), ...content, deleted] };
 }

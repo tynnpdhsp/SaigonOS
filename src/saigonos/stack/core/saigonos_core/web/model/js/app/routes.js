@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { deletedPage } from "../pages/deleted.js";
 import { delegationsPage } from "../pages/delegations.js";
 import { editPage, newPage } from "../pages/form.js";
 import { blocksFor, homePage } from "../pages/home.js";
@@ -10,7 +11,7 @@ import { waitingPage } from "../pages/waiting.js";
 import { watchPage } from "../pages/watch.js";
 import { pathFor } from "../utils/asked.js";
 
-const PATH = /^du-lieu\/([a-z0-9_]+)(?:\/(?:(them)|(nhap)|([0-9]+)(?:\/(?:(sua)|in\/([a-z0-9_]+)))?))?$/;
+const PATH = /^du-lieu\/([a-z0-9_]+)(?:\/(?:(them)|(nhap)|(da-xoa)|([0-9]+)(?:\/(?:(sua)|in\/([a-z0-9_]+)))?))?$/;
 const HOME = "trang-chu";
 const WATCH = "theo-doi";
 
@@ -70,14 +71,14 @@ export function routesOf(model) {
     if (own) {
       return { page: (context) => own.page({ ...context, model }), menu: own.menu };
     }
-    const [, name, creating, importing, id, editing, print] = PATH.exec(path) ?? [];
+    const [, name, creating, importing, deleted, id, editing, print] = PATH.exec(path) ?? [];
     const entity = model.entity(name);
     if (!entity || entity.whole) {
       return null;
     }
     let page = creating || !entity.can("read") ? newPage : rowsPage;
-    if (importing) {
-      page = importPage;
+    if (importing || deleted) {
+      page = importing ? importPage : deletedPage;
     }
     if (id) {
       page = editing ? editPage : print ? printPage : rowPage;

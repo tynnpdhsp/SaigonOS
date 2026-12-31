@@ -10,7 +10,7 @@ import { cellText } from "../utils/cells.js";
 import { alias, nameOf } from "../utils/model.js";
 
 const LONGEST = 120;
-const DONE = { INSERT: "Thêm dòng", UPDATE: "Sửa", DELETE: "Xóa dòng" };
+const DONE = { INSERT: "Thêm dòng", UPDATE: "Sửa", DELETE: "Xóa dòng", RESTORE: "Khôi phục dòng" };
 const SYSTEM = "Hệ thống";
 
 const shortened = (text) => (text.length > LONGEST ? `${text.slice(0, LONGEST).trimEnd()}…` : text);

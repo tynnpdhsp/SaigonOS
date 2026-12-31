@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 
-from saigonos_core.deletions import BATCH, DELAY, DONE, DUE, INTERVAL, Deletions
+from saigonos_core.deletions import BATCH, DELAY, DONE, DUE, FORGET, INTERVAL, Deletions
 from saigonos_core.storage import CLEAN, QUARANTINE, StorageError
 
 CONTENT = b"noi dung"
@@ -22,7 +22,10 @@ class FakeConnection:
         due = sorted((at, key) for key, at in self.database.waiting.items() if at <= oldest)
         return [{"file_id": key} for _, key in due[:limit]]
 
-    async def execute(self, query, file_id):
+    async def execute(self, query, file_id=None):
+        if query == FORGET:
+            self.database.rounds += 1
+            return
         assert query == DONE
         del self.database.waiting[file_id]
 
@@ -30,6 +33,7 @@ class FakeConnection:
 class FakeDatabase:
     def __init__(self):
         self.waiting = {}
+        self.rounds = 0
         self.failure = None
 
     @asynccontextmanager

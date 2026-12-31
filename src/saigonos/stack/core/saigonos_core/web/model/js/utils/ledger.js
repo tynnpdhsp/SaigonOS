@@ -157,12 +157,17 @@ export function ledger(model, tables, refuse, crowd = []) {
     }
   }
 
+  const lost = (entity, field) => refuse(409, "23503", `${GONE} "${entity.name}" violates foreign key constraint "${entity.name}_${field.name}_ref"`);
+  const knows = (field, ids) => {
+    const known = new Set(rowsOf(model.entity(field.entity)).map((item) => item.id));
+    return ids.every((id) => known.has(id));
+  };
+
   function point(entity, before, row) {
     for (const field of entity.fields.filter((item) => item.entity && item.many && changedIn(entity, [item.name], before, row))) {
       const ids = [...new Set(row[field.name] ?? [])];
-      const known = new Set(rowsOf(model.entity(field.entity)).map((item) => item.id));
-      if (ids.some((id) => !known.has(id))) {
-        refuse(409, "23503", `${GONE} "${entity.name}" violates foreign key constraint "${entity.name}_${field.name}_ref"`);
+      if (!knows(field, ids)) {
+        lost(entity, field);
       }
       row[field.name] = ids.length > 0 ? ids : null;
     }
@@ -270,6 +275,23 @@ export function ledger(model, tables, refuse, crowd = []) {
     return row;
   }
 
+  // Dòng khôi phục giữ mọi giá trị lúc xóa, coi như chưa từng bị xóa nên việc tự động không chạy lại
+  let returned = [];
+
+  function restore(entity, row) {
+    const gone = entity.fields.find((field) => field.entity && !knows(field, [row[field.name] ?? []].flat()));
+    if (gone) {
+      lost(entity, gone);
+    }
+    check(entity, row);
+    entity.rules.filter((rule) => rule.kind !== "check").forEach((rule) => checkRule(entity, rule, null, row));
+    rowsOf(entity).push(row);
+    returned.push([entity.name, structuredClone(row)]);
+  }
+
+  const withReturned = (before) =>
+    returned.reduce((all, [name, row]) => ({ ...all, [name]: [...(all[name] ?? []), row] }), before);
+
   const automate = automation({ model, tables, crowd, readerOf, ledger: { add, change }, flow });
 
   return {
@@ -296,13 +318,15 @@ export function ledger(model, tables, refuse, crowd = []) {
     },
 
     change,
+    restore,
 
     save(work) {
       const kept = structuredClone(tables);
+      returned = [];
       try {
         const result = work();
-        settled(kept);
-        automate(kept, settled);
+        settled(withReturned(kept));
+        automate(withReturned(kept), settled);
         return result;
       } catch (error) {
         Object.assign(tables, kept);

@@ -9,6 +9,7 @@ from saigonos_core.entities import UNIT, Entity, EntityField
 from saigonos_core.expressions import DATE, ZONE, quote
 from saigonos_core.model_automations import AutomationPrograms
 from saigonos_core.model_columns import CLOCK, quoted
+from saigonos_core.model_rights import within
 from saigonos_core.workflows import ALL, DUE_AT, STATE, STATE_AT, Action, Doer, State, Workflow
 
 if TYPE_CHECKING:
@@ -37,10 +38,6 @@ MISSING = 'null value in column "{field}" of relation "{table}" violates not-nul
 
 def texts(values: list[str]) -> str:
     return f"ARRAY[{', '.join(map(quote, values))}]::text[]"
-
-
-def within(states: list[str], row: str) -> str:
-    return f"{row}.{STATE} IN ({', '.join(map(quote, states))})"
 
 
 def votes_needed(action: Action) -> int:
@@ -101,11 +98,7 @@ class FlowPrograms:
         return [action for action in self.flow.actions if action.by]
 
     def label(self, row: str) -> str:
-        name = self.entity.label_field
-        fallback = f"{quote(f'{self.entity.title} số ')} || {row}.id"
-        if name == "id":
-            return f"({fallback})"
-        return f"coalesce(nullif(core.plain_line({row}.{quoted(name)}, 120), ''), {fallback})"
+        return self.programs.label(self.entity, row)
 
     def seeing(self) -> str:
         table = quoted(self.entity.name)
@@ -230,7 +223,8 @@ class FlowPrograms:
         started = (
             f"CREATE OR REPLACE FUNCTION {quoted(name)}() RETURNS trigger\n"
             "LANGUAGE plpgsql SECURITY DEFINER\nSET search_path = ''\nAS $program$\nBEGIN\n"
-            f"    IF session_user <> {quote(self.programs.schema)} AND core.few_started() THEN\n"
+            f"    IF session_user <> {quote(self.programs.schema)} "
+            f"AND NOT ({self.programs.restoring(self.entity)}) AND core.few_started() THEN\n"
             f"        PERFORM {self.called('entered')}(NEW.id, NULL);\n    END IF;\n"
             "    RETURN NULL;\nEND\n$program$"
         )
