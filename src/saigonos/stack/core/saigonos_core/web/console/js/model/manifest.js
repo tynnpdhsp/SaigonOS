@@ -253,7 +253,8 @@ export function retypeField(manifest, entity, field, type) {
   tidy(field);
 }
 
-const LISTS = new Set(["show_when", "editors"]);
+const LIMITS = ["editors", "viewers"];
+const LISTS = new Set(["show_when", ...LIMITS]);
 
 export function tidy(field) {
   for (const [key, value] of Object.entries(field)) {
@@ -385,7 +386,11 @@ function replaceRole(manifest, old, fresh) {
     if (field.role === old) {
       field.role = fresh;
     }
-    field.editors &&= field.editors.flatMap((role) => (role === old ? (fresh ?? []) : role));
+    for (const part of LIMITS.filter((name) => field[name])) {
+      const left = field[part].flatMap((role) => (role === old ? (fresh ?? []) : role));
+      // Danh sách trống nghĩa là ai cũng được, nên giữ vai trò đã xóa để người soạn chọn lại
+      field[part] = left.length > 0 ? left : field[part];
+    }
     tidy(field);
   }
   mapRoles(manifest, old, fresh);

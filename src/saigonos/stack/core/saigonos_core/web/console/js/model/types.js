@@ -41,6 +41,7 @@ export const NAMING = new Set(["text", "long_text", "code"]);
 export const MAKER = { name: "owner", title: "Người tạo", type: "person" };
 const TYPED = ["text", "long_text", "integer", "number", "boolean", "date", "datetime", "time"];
 const ENTERED = [...TYPED, "choice", "multi_choice", "reference", "person", "file"];
+const EVERY = [...ENTERED, "code", "formula", "rollup"];
 const OPTIONS = {
   required: ENTERED,
   unique: ["text", "integer", "number", "date", "datetime", "time", "choice", "reference", "person"],
@@ -55,6 +56,7 @@ const OPTIONS = {
   default: [...TYPED, "choice", "person"],
   show_when: ENTERED,
   editors: ENTERED,
+  viewers: EVERY,
   role: ["person"],
   many: ["file", "person", "reference"],
   at: ["code"],

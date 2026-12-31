@@ -12,6 +12,7 @@ const REWORDED = [
   ["Loại number cần có title.", NAMELESS],
   ["Loại chart cần có title.", NAMELESS],
   ["Loại list cần có title.", NAMELESS],
+  ['Role "', "Vai trò đã chọn không còn nữa. Hãy chọn vai trò khác."],
   ["Quy tắc check cần check.", "Quy tắc này còn thiếu điều kiện hoặc trường cần xét."],
 ];
 const SAID = {

@@ -17,12 +17,14 @@ const SCREENS = [
   { value: "narrow", title: "Điện thoại" },
 ];
 
-// Vai trò xem được nhiều nhất trong các vai trò thấy màn hình cần mở
+// Trong các vai trò thấy màn hình cần mở, chọn vai trò xem được nhiều trường nhất rồi tới nhiều dòng nhất
 function viewerOf(model, { table, roles = [] }) {
   const entity = model.entities.find((item) => item.name === table);
   const offered = model.roles.filter((role) => roles.length === 0 || roles.includes(role.name));
   const scope = (role) => Math.max(0, ...(entity?.access ?? []).filter((rule) => rule.roles.includes(role.name) && rule.allow.includes("read")).map((rule) => (rule.own || rule.unit || rule.person ? 1 : 2)));
-  return offered.toSorted((one, two) => scope(two) - scope(one))[0];
+  const blind = (role) => (entity?.fields ?? []).filter(({ viewers }) => viewers.length > 0 && !viewers.includes(role.name)).length;
+  const reads = (role) => Number(scope(role) > 0);
+  return offered.toSorted((one, two) => reads(two) - reads(one) || blind(one) - blind(two) || scope(two) - scope(one))[0];
 }
 
 export function previewView({ editor, signal, open }) {

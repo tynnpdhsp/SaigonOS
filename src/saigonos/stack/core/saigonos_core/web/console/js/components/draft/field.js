@@ -23,6 +23,9 @@ const ANYONE = { value: "", title: "Mọi người dùng của ứng dụng" };
 const ENTERING = { value: "me", title: "Người nhập" };
 const DECIMALS = [0, 1, 2, 3, 4, 5, 6].map((count) => ({ value: String(count), title: count === 0 ? "Không có" : `${count} chữ số` }));
 const MANY = { file: "Nhận nhiều file", person: "Chọn được nhiều người", reference: "Chọn được nhiều dòng" };
+const ANYONE_EDITS = "Không chọn vai trò nào thì ai sửa được dòng đều sửa được trường này.";
+const ANYONE_SEES = "Không chọn vai trò nào thì ai xem được dòng đều thấy trường này.";
+const ENTERS_ONCE = "Vai trò không được chọn chỉ nhập được lúc thêm dòng, sau đó không xem và không sửa được.";
 const expanded = new Set();
 
 export function fieldEditor(editor, at, index, refresh) {
@@ -225,25 +228,27 @@ export function fieldEditor(editor, at, index, refresh) {
     );
   }
 
-  function editors() {
-    const chosen = field.editors ?? [];
-    const toggle = (name, checked) => put("editors", checked ? [...chosen, name] : chosen.filter((role) => role !== name));
+  function limitedTo(part, key, title, hint) {
+    const roles = editor.manifest.roles.filter((role) => role.description);
+    const chosen = (field[part] ?? []).filter((name) => roles.some((role) => role.name === name));
+    const toggle = (name, checked) => put(part, checked ? [...chosen, name] : chosen.filter((role) => role !== name));
     return h(
       "div",
-      { class: "field field-wide", "data-key": id("vai-tro-sua") },
-      h("span", { class: "field-label" }, "Chỉ các vai trò sau được nhập và sửa"),
-      h("div", { class: "choices" }, editor.manifest.roles.filter((role) => role.description).map((role, place) => tick(id(`vai-tro-sua-${place}`), role.description, chosen.includes(role.name), (checked) => toggle(role.name, checked)))),
-      problem("editors") ? h("p", { class: "field-problem" }, problem("editors")) : null,
-      h("p", { class: "field-hint" }, "Không chọn vai trò nào thì ai sửa được dòng đều sửa được trường này."),
+      { class: "field field-wide", "data-key": id(key) },
+      h("span", { class: "field-label" }, title),
+      h("div", { class: "choices" }, roles.map((role, place) => tick(id(`${key}-${place}`), role.description, chosen.includes(role.name), (checked) => toggle(role.name, checked)))),
+      under(part) ? h("p", { class: "field-problem" }, under(part)) : null,
+      h("p", { class: "field-hint" }, hint),
     );
   }
 
   function moreOptions() {
-    const set = [field.hint, field.group, field.wide, field.show_when?.length, field.editors?.length].filter(Boolean).length;
+    const set = [field.hint, field.group, field.wide, field.show_when?.length, field.editors?.length, field.viewers?.length].filter(Boolean).length;
+    const wrong = ["show_when", "editors", "viewers"].some((part) => under(part));
     const key = `${entity.name}-${index}`;
     return h(
       "details",
-      { class: "more", "data-key": id("them"), open: expanded.has(key) || Boolean(under("show_when")), ontoggle: (event) => (event.target.open ? expanded.add(key) : expanded.delete(key)) },
+      { class: "more", "data-key": id("them"), open: expanded.has(key) || wrong, ontoggle: (event) => (event.target.open ? expanded.add(key) : expanded.delete(key)) },
       h("summary", {}, set > 0 ? `Tùy chọn khác (${set})` : "Tùy chọn khác"),
       h(
         "div",
@@ -254,7 +259,8 @@ export function fieldEditor(editor, at, index, refresh) {
           hint: "Trường này và các trường sau nằm trong khung mang tên nhóm.",
         }),
         takes(type, "show_when") ? shownWhen() : null,
-        takes(type, "editors") ? editors() : null,
+        takes(type, "editors") ? limitedTo("editors", "vai-tro-sua", "Chỉ các vai trò sau được nhập và sửa", ANYONE_EDITS) : null,
+        limitedTo("viewers", "vai-tro-xem", "Chỉ các vai trò sau được xem", computed ? ANYONE_SEES : `${ANYONE_SEES} ${ENTERS_ONCE}`),
       ),
       type === "long_text" ? null : tick(id("rong"), "Ô nhập rộng cả dòng", field.wide, (checked) => put("wide", checked)),
     );
@@ -347,5 +353,6 @@ export function fieldTags(field) {
     field.unique ? h("span", { class: "tag tag-gray" }, "Không trùng") : null,
     field.show_when?.length ? h("span", { class: "tag tag-gray" }, "Hiện có điều kiện") : null,
     field.editors?.length ? h("span", { class: "tag tag-gray" }, "Giới hạn người sửa") : null,
+    field.viewers?.length ? h("span", { class: "tag tag-gray" }, "Giới hạn người xem") : null,
   ];
 }

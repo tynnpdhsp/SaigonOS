@@ -54,11 +54,12 @@ Bấm vào tên trường để mở phần cài đặt. Mỗi trường đặt 
 
 Trường làm tên của mỗi dòng là chữ hiện ở danh sách và khi bảng khác liên kết tới, ví dụ tên thiết bị.
 
-Phần Tùy chọn khác của mỗi trường có bốn cài đặt:
+Phần Tùy chọn khác của mỗi trường có năm cài đặt:
 
 - Bắt đầu một nhóm mới: trường này và các trường sau nằm trong một khung riêng trên form.
 - Chỉ hiện khi: trường chỉ hiện khi đạt điều kiện. Ví dụ, Lý do từ chối chỉ hiện khi Trạng thái là Từ chối.
 - Chỉ các vai trò sau được nhập và sửa. Ví dụ, chỉ Trưởng phòng đổi được trường Kết quả của đơn nghỉ.
+- Chỉ các vai trò sau được xem. Ví dụ, chỉ Kế toán thấy trường Lương. Vai trò khác không thấy trường này ở màn hình, file Excel, mẫu in và lịch sử, cũng không thấy các màn hình cần tới trường này.
 - Ô nhập rộng cả dòng của form.
 
 ## Tạo bảng từ Excel

@@ -144,13 +144,14 @@ test("sửa hoặc xóa được dòng nào thì cũng xem được dòng đó",
 test("vai trò đổi tên thì trường chỉ vai trò đó được sửa đi theo", () => {
   const [thing] = app.entities;
   const [, staff] = app.roles;
-  Object.assign(thing.fields[0], { editors: [staff.name] });
+  Object.assign(thing.fields[0], { editors: [staff.name], viewers: [staff.name, app.roles[0].name] });
   thing.fields.push({ name: "nguoi_giu", title: "Người giữ", type: "person", role: staff.name });
 
   edit.describeRole(app, fresh, staff, "Thủ kho");
   assert.deepEqual([thing.fields[0].editors, thing.fields.at(-1).role], [["thiet-bi.thu-kho"], "thiet-bi.thu-kho"]);
   edit.dropRole(app, staff);
-  assert.ok(!("editors" in thing.fields[0]) && !("role" in thing.fields.at(-1)));
+  assert.ok(!("role" in thing.fields.at(-1)));
+  assert.deepEqual([thing.fields[0].editors, thing.fields[0].viewers], [[staff.name], [app.roles[0].name]]);
 });
 
 test("trường số tên là Năm hiện số liền", () => {
