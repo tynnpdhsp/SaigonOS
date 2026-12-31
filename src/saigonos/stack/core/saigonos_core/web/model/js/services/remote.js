@@ -35,17 +35,22 @@ export function limitQuery(entity, [name, op, value]) {
   return [name, op === "in" ? `ov.{${value.join(",")}}` : `cs.{${value}}`];
 }
 
+// PostgREST không ghép được trường nhiều dòng, trường bị che ở view và liên kết của một view tới chính nó
+const isApart = (model, entity, field) => field.many || (entity.source !== entity.name && (field.viewers.length > 0 || field.entity === entity.name));
+
+const linkFields = (model, entity) => entity.fields.filter((field) => field.entity && model.entity(field.entity).can("read"));
+
 function linked(model, entity) {
-  const found = entity.fields
-    .filter((field) => field.entity && !field.many && model.entity(field.entity).can("read"))
+  const found = linkFields(model, entity)
+    .filter((field) => !isApart(model, entity, field))
     .map((field) => {
       const target = model.entity(field.entity);
-      const source = target === entity ? field.name : `${target.name}!${entity.name}_${field.name}_ref`;
+      const source = target === entity ? field.name : `${target.source}!${entity.name}_${field.name}_ref`;
       return `${alias(field)}:${source}(${entity.columnsFor(field).join(",")})`;
     });
   if (entity.whole) {
     const columns = ["owner", ...(entity.whole.flow ? [STATE] : []), ...entity.whole.naming];
-    found.push(`${WHOLE}:${entity.whole.name}!${entity.name}_parent_ref(${columns.join(",")})`);
+    found.push(`${WHOLE}:${entity.whole.source}!${entity.name}_parent_ref(${columns.join(",")})`);
   }
   return found;
 }
@@ -61,8 +66,8 @@ export function orderOf(model, entity, sort) {
   const parts = sort.map((item) => {
     const name = item.replace(/^-/, "");
     const field = entity.shown(name);
-    const target = field.entity && model.entity(field.entity);
-    const column = target?.can("read") ? `${alias(field)}(${target.label})` : field.type === "person" ? nameOf(field) : name;
+    const target = field.entity && !isApart(model, entity, field) && model.entity(field.entity);
+    const column = target && target.can("read") ? `${alias(field)}(${target.label})` : field.type === "person" ? nameOf(field) : name;
     return `${column}.${item.startsWith("-") ? "desc" : "asc"}.nullslast`;
   });
   return [...parts, "id.desc"].join(",");
@@ -70,15 +75,15 @@ export function orderOf(model, entity, sort) {
 
 async function chosenRows(target, ids, columns, signal) {
   const pages = Array.from({ length: Math.ceil(ids.length / PAGE) }, (_, page) => ids.slice(page * PAGE, (page + 1) * PAGE));
-  const found = await Promise.all(pages.map((page) => api(`${target.name}?${new URLSearchParams({ select: columns.join(","), id: `in.(${page.join(",")})` })}`, { signal })));
+  const found = await Promise.all(pages.map((page) => api(`${target.source}?${new URLSearchParams({ select: columns.join(","), id: `in.(${page.join(",")})` })}`, { signal })));
   return new Map(found.flat().map((row) => [row.id, row]));
 }
 
-// Trường liên kết nhiều dòng không có khóa ngoại để PostgREST tự ghép, nên các dòng được chọn đọc bằng lời gọi riêng
 async function withLinks(model, entity, rows, signal) {
-  const fields = entity.fields.filter((field) => field.entity && field.many && model.entity(field.entity).can("read"));
+  const fields = linkFields(model, entity).filter((field) => isApart(model, entity, field));
   const found = await Promise.all(fields.map((field) => chosenRows(model.entity(field.entity), [...new Set(rows.flatMap((row) => row[field.name] ?? []))], entity.columnsFor(field), signal)));
-  return rows.map((row) => ({ ...row, ...Object.fromEntries(fields.map((field, at) => [alias(field), (row[field.name] ?? []).map((id) => found[at].get(id)).filter(Boolean)])) }));
+  const chosen = (row, field, at) => [row[field.name] ?? []].flat().map((id) => found[at].get(id)).filter(Boolean);
+  return rows.map((row) => ({ ...row, ...Object.fromEntries(fields.map((field, at) => [alias(field), field.many ? chosen(row, field, at) : (chosen(row, field, at)[0] ?? null)])) }));
 }
 
 async function withWaited(entity, rows, signal) {
@@ -100,7 +105,7 @@ export async function listRows(model, entity, { words, filters, sort, page, size
   query.set("order", waiting || watched ? SOONEST : orderOf(model, entity, sort));
   query.set("limit", String(size));
   query.set("offset", String((page - 1) * size));
-  const path = `${BASE}api/${waiting ? `rpc/waiting_${entity.name}` : entity.name}?${query}`;
+  const path = `${BASE}api/${waiting ? `rpc/waiting_${entity.name}` : entity.source}?${query}`;
   const { reply, data } = await send(path, { headers: { Prefer: "count=exact" }, signal });
   const rows = await withLinks(model, entity, data, signal);
   return { rows: watched ? await withWaited(entity, rows, signal) : rows, total: Number(reply.headers.get("Content-Range")?.split("/")[1] ?? data.length) };
@@ -116,7 +121,7 @@ export const figures = (entity, { words, filters, by, take }, signal) =>
 export async function rowOf(model, entity, id, signal) {
   const query = queryOf(model, entity);
   query.set("id", `eq.${id}`);
-  const [row] = await withLinks(model, entity, await api(`${entity.name}?${query}`, { signal }), signal);
+  const [row] = await withLinks(model, entity, await api(`${entity.source}?${query}`, { signal }), signal);
   if (!row) {
     throw new Error(LOST);
   }
@@ -127,14 +132,14 @@ export async function linesOf(model, entity, id, signal) {
   const query = queryOf(model, entity);
   query.set("parent", Array.isArray(id) ? `in.(${id.join(",")})` : `eq.${id}`);
   query.set("order", "position,id");
-  return withLinks(model, entity, await api(`${entity.name}?${query}`, { signal }), signal);
+  return withLinks(model, entity, await api(`${entity.source}?${query}`, { signal }), signal);
 }
 
 export async function options(entity, typed, columns, signal) {
   const query = new URLSearchParams({ select: columns.join(","), limit: "20" });
   typed.split(/\s+/).filter(Boolean).forEach((word) => query.append("search_text", `ilike.${pattern(word)}`));
   query.set("order", [...new Set([entity.label, entity.code, "id"].filter(Boolean))].join(","));
-  return api(`${entity.name}?${query}`, { signal });
+  return api(`${entity.source}?${query}`, { signal });
 }
 
 export function people(entity, field, typed, signal, most) {

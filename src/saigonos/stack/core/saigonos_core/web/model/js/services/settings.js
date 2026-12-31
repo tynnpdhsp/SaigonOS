@@ -7,7 +7,10 @@ const placeOf = (entity, screen) => [entity.name, screen.name].filter(Boolean).j
 
 export async function settingsOf(entity, screen) {
   kept ??= await screensOf().catch(() => ({}));
-  return kept[placeOf(entity, screen)] ?? {};
+  const { columns = [], sort = [], ...rest } = kept[placeOf(entity, screen)] ?? {};
+  // Trường đã chọn có thể đã bị bỏ, hoặc người dùng không còn được xem
+  const known = (name) => Boolean(entity.shown(name.replace(/^-/, "")));
+  return { ...rest, columns: columns.filter(known), sort: sort.filter(known) };
 }
 
 export async function keepSettings(entity, screen, changes) {

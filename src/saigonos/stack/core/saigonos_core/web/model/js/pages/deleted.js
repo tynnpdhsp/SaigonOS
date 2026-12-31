@@ -4,7 +4,7 @@ import { button } from "../../../shared/js/components/link.js";
 import { notice } from "../../../shared/js/components/notice.js";
 import { panel } from "../../../shared/js/components/panel.js";
 import { table } from "../../../shared/js/components/table.js";
-import { explained } from "../../../shared/js/utils/errors.js";
+import { explained, said } from "../../../shared/js/utils/errors.js";
 import { moment } from "../../../shared/js/utils/format.js";
 import { inner, paired, unbroken } from "../../../shared/js/utils/names.js";
 import { deletedRows, PAGE_SIZE, restoreRow } from "../services/rows.js";
@@ -16,11 +16,10 @@ const LINK_GONE = "23503";
 const UNKNOWN = "Không rõ";
 
 function reasonOf(error, model, entity) {
-  const { field, text } = explained(error, model, entity);
   if (error.data?.code === LINK_GONE) {
-    return `Dữ liệu được chọn ở trường ${field?.title ?? "liên kết"} cũng đã bị xóa. Hãy khôi phục dữ liệu đó trước.`;
+    return `Dữ liệu được chọn ở trường ${explained(error, model, entity).field?.title ?? "liên kết"} cũng đã bị xóa. Hãy khôi phục dữ liệu đó trước.`;
   }
-  return field ? `${field.title}: ${inner(text)}` : text;
+  return said(error, model, entity);
 }
 
 export async function deletedPage({ model, entity, query, signal, go }) {

@@ -12,16 +12,20 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 - Trường liên kết chọn được nhiều dòng của bảng khác với `many`. Số liệu, bộ lọc và việc tự động đi theo mọi dòng được chọn. Dòng đang được chọn thì không xóa được.
 - Nhập Excel cập nhật được dòng đang có, tìm theo mã tự tăng hoặc một trường không trùng. Bảng có bảng con nhập được cả các dòng con. Dữ liệu đang có tải về được theo đúng dạng để sửa rồi nhập lại.
 - Khi nhập Excel, ô của trường chọn nhiều người và trường liên kết nhiều dòng nhận nhiều tên.
+- Trường chỉ một số role được xem với `viewers`, ví dụ lương hoặc số căn cước. Người khác nhận giá trị trống ở màn hình, lịch sử, số liệu, file Excel và mọi lời gọi API.
 - Dòng đã xóa của các bảng sinh từ `entities` được giữ 30 ngày cùng dòng con, file, bước xử lý và trao đổi. Người xóa được dòng thì khôi phục được, trên trang các dòng đã xóa hoặc bằng hàm `restore_<thực thể>`.
 
 ### Thay đổi
 
 - Xóa một dòng thì file của dòng được giữ cho tới khi dòng bị xóa hẳn. Trước đây file bị xóa ngay.
+- Trên trang tạo ứng dụng, khi xóa vai trò duy nhất được sửa một trường, console yêu cầu chọn vai trò khác. Trước đây trường đó mở cho mọi người.
+- Khi nhập Excel hoặc xử lý nhiều dòng một lần, câu báo lỗi có tên của trường bị sai.
 
 ### Sửa lỗi
 
 - Trang Theo dõi xử lý báo lỗi không có quyền khi bảng có trường đã bỏ. Lỗi có từ phiên bản 1.13.0.
 - Không cài đặt được khi bật chọn nhiều người cho một trường `person` đang dùng. Lỗi có từ phiên bản 1.13.0.
+- Danh sách không mở được khi người dùng đã chọn sắp xếp theo một trường rồi ứng dụng bỏ trường đó. Lỗi có từ phiên bản 1.14.0.
 
 ## [1.14.0] - 2026-12-31
 

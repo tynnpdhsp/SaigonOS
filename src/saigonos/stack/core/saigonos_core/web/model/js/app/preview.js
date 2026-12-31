@@ -24,8 +24,8 @@ function placeOf(model, tables, { path, table, print }) {
     return path;
   }
   const entity = model.entity(table);
-  const { when } = entity.prints.find((item) => item.name === print);
-  const row = tables[table].find((item) => entity.can("read", item) && allHold(when, { me: model.person.id, kindOf: (name) => entity.kindAt(name), valueOf: (name) => item[name] ?? null }));
+  const { when = null } = entity.prints.find((item) => item.name === print) ?? {};
+  const row = when && tables[table].find((item) => entity.can("read", item) && allHold(when, { me: model.person.id, kindOf: (name) => entity.kindAt(name), valueOf: (name) => item[name] ?? null }));
   return row ? `${entity.path(row.id)}/in/${print}` : entity.path();
 }
 
@@ -42,8 +42,8 @@ function start({ model: data, role, person, tables, samples, logo, visit }) {
   tell({ people: peers.map(({ id, full_name: name, unit }) => ({ id, name, unit })), person: me.id });
   drawPerson(me.full_name, role.description);
   const model = new Model(data, { sub: me.id, preferred_username: me.full_name, unit: me.unit, realm_access: { roles: [role.name] } });
-  const kept = keptTables(model.entities, tables ?? {}, samples, Date.now(), cast);
-  ledger(model, kept, null, cast).fill();
+  const kept = keptTables(model.full.entities, tables ?? {}, samples, Date.now(), cast);
+  ledger(model.full, kept, null, cast).fill();
   tell({ tables: kept });
   const { items, find, home } = routesOf(model);
   let refresh = null;

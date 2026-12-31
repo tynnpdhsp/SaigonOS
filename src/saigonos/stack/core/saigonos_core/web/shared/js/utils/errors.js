@@ -24,7 +24,7 @@ const IN_USE = "Dữ liệu này đang được dùng ở nơi khác nên chưa 
 const BROKEN = new Set(["23505", "23514", "23P01"]);
 
 function fieldRule(entity, name) {
-  for (const field of entity.fields) {
+  for (const field of entity.all) {
     const start = `${entity.name}_${field.name}_`;
     if (name.startsWith(start) && name.slice(start.length) in MESSAGES) {
       return { entity, field, text: MESSAGES[name.slice(start.length)](field) };
@@ -45,7 +45,7 @@ function ruleOf(model, name) {
 }
 
 function placed(rule, entity) {
-  if (rule.entity === entity || rule.field === null) {
+  if (rule.entity.name === entity?.name || rule.field === null) {
     return { field: rule.field, text: rule.text };
   }
   return { field: null, text: `${rule.entity.title}, ${inner(rule.field.title)}: ${inner(rule.text)}` };
@@ -53,7 +53,7 @@ function placed(rule, entity) {
 
 function missing(message, model, entity) {
   const owner = model.entities.find((item) => message.includes(`relation "${item.name}"`)) ?? entity;
-  const field = owner?.field(COLUMN.exec(message)?.[1]);
+  const field = owner?.any(COLUMN.exec(message)?.[1]);
   return field ? placed({ entity: owner, field, text: NEEDED }, entity) : { field: null, text: message };
 }
 
@@ -80,4 +80,10 @@ export function explained(error, model, entity) {
     return { field: null, text: `Dữ liệu không đạt quy tắc ${name} của ứng dụng.` };
   }
   return { field: null, text: error.message };
+}
+
+// Câu báo kèm tên trường, dùng ở nơi không có ô nhập của trường đó
+export function said(error, model, entity) {
+  const { field, text } = explained(error, model, entity);
+  return field ? `${field.title}: ${inner(text)}` : text;
 }

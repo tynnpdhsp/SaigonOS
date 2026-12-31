@@ -13,6 +13,7 @@ const NOTE = "y-kien";
 const RECEIVER = "nguoi-nhan";
 const WRONG = "Có ô chưa đúng. Hãy xem lời nhắc dưới từng ô.";
 const CHOOSE = "Hãy chọn người nhận.";
+const BLIND = "Bạn không xem được giá trị đang có. Để trống thì giữ nguyên.";
 
 function noteBox(needed) {
   const input = h("textarea", { id: NOTE, class: "input", rows: "3", maxlength: "2000", spellcheck: "false" });
@@ -22,8 +23,10 @@ function noteBox(needed) {
 // Ý kiến và các trường của hành động, hỏi một lần cho một hoặc nhiều dòng
 function answerForm(entity, row, action) {
   const inputs = [...action.fields, ...action.optional].map((name) => {
-    const field = { ...entity.field(name), required: action.fields.includes(name) };
-    return control(entity, field, row?.[name] ?? null, { linked: row && chosenIn(entity, field, row), prefix: "hanh-dong" });
+    const found = entity.any(name);
+    const seen = entity.sees(found);
+    const field = { ...found, required: seen && action.fields.includes(name) };
+    return control(entity, field, row?.[name] ?? null, { linked: row && seen ? chosenIn(entity, field, row) : null, prefix: "hanh-dong", note: seen ? null : BLIND });
   });
   const note = action.note === "none" ? null : noteBox(action.note === "required");
   const body = [inputs.length > 0 ? h("div", { class: "fields" }, inputs.map((input) => input.node)) : null, note?.node ?? null];
@@ -35,7 +38,8 @@ function answerForm(entity, row, action) {
       wrong[0].focus();
       return null;
     }
-    const data = Object.fromEntries(found.map(([input, { value }]) => [input.field.name, value]));
+    const given = found.filter(([{ field }, { value }]) => value !== null || entity.sees(field));
+    const data = Object.fromEntries(given.map(([input, { value }]) => [input.field.name, value]));
     return { note: note?.input.value.trim() || null, data: inputs.length > 0 ? data : null };
   }
   return { body, inputs, read };

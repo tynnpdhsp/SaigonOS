@@ -5,7 +5,7 @@ import { holdsFilter } from "../utils/filters.js";
 import { same } from "../utils/figures.js";
 import { STATE } from "../utils/flow.js";
 import { tidy } from "../utils/formulas.js";
-import { alias, nameOf, WHOLE } from "../utils/model.js";
+import { alias, Entity, nameOf, WHOLE } from "../utils/model.js";
 import { ledger } from "../utils/ledger.js";
 import { dayOf, today } from "../utils/moments.js";
 import { span } from "../utils/periods.js";
@@ -28,16 +28,21 @@ function compare(first, second) {
   return typeof first === "string" ? words.compare(first, second) : Number(first) - Number(second);
 }
 
-export function memorySource(model, tables, changed, crowd = []) {
+// Màn hình chỉ biết các trường người dùng được xem, còn ở đây cần mọi trường để tính và kiểm tra như máy chủ
+const withFull = (model, source) =>
+  Object.fromEntries(Object.entries(source).map(([name, work]) => [name, (...given) => work(...given.map((item) => (item instanceof Entity ? model.entity(item.name) : item)))]));
+
+export function memorySource({ full: model }, tables, changed, crowd = []) {
   const rowsOf = (entity) => (tables[entity.name] ??= []);
   const book = ledger(model, tables, refuse, crowd);
   const events = new Map();
 
   function seen(entity, row) {
-    const copy = { ...row };
+    const blind = entity.fields.filter((field) => !entity.sees(field)).flatMap((field) => [field.name, nameOf(field)]);
+    const copy = { ...row, ...Object.fromEntries(blind.map((name) => [name, null])) };
     for (const field of entity.fields.filter((item) => item.entity)) {
       const target = model.entity(field.entity);
-      const found = [row[field.name] ?? []].flat().map((id) => rowsOf(target).find((item) => item.id === id)).filter((item) => item && target.can("read", item));
+      const found = [copy[field.name] ?? []].flat().map((id) => rowsOf(target).find((item) => item.id === id)).filter((item) => item && target.can("read", item));
       copy[alias(field)] = target.can("read") && field.many ? found : (found[0] ?? null);
     }
     if (entity.whole) {
@@ -146,7 +151,7 @@ export function memorySource(model, tables, changed, crowd = []) {
     }
   }
 
-  return {
+  const source = {
     async listRows(_, entity, { words: typed, filters, sort, page, size, waiting, watched }) {
       const kept = (row) => (!waiting || book.flow.waits(entity, row)) && (!watched || !entity.flow.state(row[STATE])?.end);
       const rowsFound = found(entity, typed, filters).filter(kept);
@@ -272,7 +277,10 @@ export function memorySource(model, tables, changed, crowd = []) {
     async historyOf(entity, id) {
       const row = own(entity, "read", id);
       const first = { at: row.created_at, actor: row.owner_name, operation: "INSERT", changes: null };
-      const noted = events.get(`${entity.name}:${row.id}`) ?? [];
+      const hidden = new Set(entity.fields.filter((field) => !entity.sees(field)).flatMap((field) => [field.name, nameOf(field)]));
+      const noted = (events.get(`${entity.name}:${row.id}`) ?? [])
+        .map((event) => ({ ...event, changes: event.changes && Object.fromEntries(Object.entries(event.changes).filter(([name]) => !hidden.has(name))) }))
+        .filter(({ changes }) => !changes || Object.keys(changes).length > 0);
       return noted.at(-1)?.operation === "INSERT" ? noted : [...noted, first];
     },
 
@@ -385,4 +393,5 @@ export function memorySource(model, tables, changed, crowd = []) {
       return id;
     },
   };
+  return withFull(model, source);
 }

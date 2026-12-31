@@ -889,7 +889,7 @@
             }
           ],
           "default": null,
-          "description": "Trường kiểu text, code, long_text hoặc công thức cho ra chữ, dùng làm tên của mỗi dòng. Mặc định là trường text đầu tiên không có format, sau đó tới code và long_text."
+          "description": "Trường kiểu text, code, long_text hoặc công thức cho ra chữ, dùng làm tên của mỗi dòng. Mặc định là trường text đầu tiên không có format và không giới hạn người xem, sau đó tới code và long_text."
         },
         "fields": {
           "description": "Các trường của thực thể.",
@@ -1269,6 +1269,15 @@
         },
         "editors": {
           "description": "Các role được nhập và sửa trường này. Bỏ trống thì ai sửa được dòng đều sửa được.",
+          "items": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "viewers": {
+          "description": "Các role được xem trường này, ví dụ lương hoặc số căn cước. Bỏ trống thì ai xem được dòng đều xem được. Người khác nhận giá trị trống ở mọi lời gọi API.",
           "items": {
             "maxLength": 64,
             "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",

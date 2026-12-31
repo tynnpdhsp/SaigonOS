@@ -527,6 +527,7 @@ def described_entity(model: Model, entity: Entity) -> dict[str, Any]:
     ]
     return {
         "name": entity.name,
+        "source": entity.source,
         "title": entity.title,
         "label": entity.label_field,
         "part_of": entity.part_of,
@@ -542,7 +543,7 @@ def described_entity(model: Model, entity: Entity) -> dict[str, Any]:
         "tabs": [tab.model_dump() for tab in entity.tabs],
         "prints": [
             item.model_dump(exclude_none=True, exclude={"when"})
-            | {"when": conditions_of(item.when)}
+            | {"when": conditions_of(item.when), "names": printed_names(item)}
             for item in entity.prints
         ],
     }

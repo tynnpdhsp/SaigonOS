@@ -46,6 +46,7 @@ MOST_FILES = 20
 MOST_PEOPLE = 50
 MOST_LINKS = 50
 SEARCH_FIELD = "search_text"
+VIEW = "_view"
 PARENT = "parent"
 POSITION = "position"
 OWNER = "owner"
@@ -121,6 +122,7 @@ OPTIONS = {
     "role": ("person",),
     "many": ("file", "person", "reference"),
     "editors": (*TYPED, *CHOSEN),
+    "viewers": (*TYPED, *CHOSEN, *COMPUTED),
     "pattern": ("code",),
     "at": ("code",),
     "formula": ("formula",),
@@ -152,6 +154,7 @@ ENTITY_RULES = {
     ("entities", "fields", "group"): TITLE_RULE,
     ("entities", "fields", "role"): ROLE_RULE,
     ("entities", "fields", "editors"): ROLE_RULE,
+    ("entities", "fields", "viewers"): ROLE_RULE,
     ("entities", "fields", "rollup", "match", "field"): NAME_RULE.format(example="nguoi"),
     ("entities", "fields", "rollup", "match", "to"): NAME_RULE.format(example="owner"),
     ("entities", "fields", "unit"): TITLE_RULE,
@@ -289,6 +292,7 @@ ENTITY_ERRORS = frozenset(
         "field_pattern",
         "field_formula",
         "field_rollup",
+        "field_viewers",
         "duplicate_group",
         "choice_replaced",
         "condition_sides",
@@ -535,6 +539,13 @@ class EntityField(BaseModel):
             "Các role được nhập và sửa trường này. Bỏ trống thì ai sửa được dòng đều sửa được."
         ),
     )
+    viewers: list[RoleName] = Field(
+        default_factory=list,
+        description=(
+            "Các role được xem trường này, ví dụ lương hoặc số căn cước. Bỏ trống thì ai xem được "
+            "dòng đều xem được. Người khác nhận giá trị trống ở mọi lời gọi API."
+        ),
+    )
     pattern: Annotated[str, Field(pattern=TEXT_PATTERN, max_length=CODE_LENGTH)] | None = Field(
         None,
         description=(
@@ -765,7 +776,8 @@ class Entity(BaseModel):
         description=(
             "Trường kiểu text, code, long_text hoặc công thức cho ra chữ, dùng làm tên của mỗi "
             "dòng. "
-            "Mặc định là trường text đầu tiên không có format, sau đó tới code và long_text."
+            "Mặc định là trường text đầu tiên không có format và không giới hạn người xem, sau đó "
+            "tới code và long_text."
         ),
     )
     fields: list[EntityField] = Field(
@@ -831,13 +843,22 @@ class Entity(BaseModel):
 
     @property
     def label_field(self) -> str:
-        named = [field for field in self.fields if field.format is None]
+        named = [field for field in self.fields if field.format is None and not field.viewers]
         texts = [field.name for kind in LABELS for field in named if field.type == kind]
         return self.label or next(iter(texts), "id")
 
     @property
     def sections(self) -> list[str]:
         return [field.group for field in self.fields if field.group is not None]
+
+    @property
+    def masked(self) -> list[EntityField]:
+        return [field for field in self.fields if field.viewers]
+
+    # Bảng có trường giới hạn người xem được đọc qua một view che các trường đó
+    @property
+    def source(self) -> str:
+        return f"{self.name}{VIEW}" if self.masked else self.name
 
     def field(self, name: str) -> EntityField | None:
         return next((field for field in self.fields if field.name == name), None)

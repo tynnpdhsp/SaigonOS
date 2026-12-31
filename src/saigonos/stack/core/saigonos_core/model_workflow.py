@@ -33,6 +33,12 @@ NOT_WAITING = "Dữ liệu này không chờ bạn xử lý nên bạn không ch
 SAME_PERSON = "Hãy chọn người khác, không phải bạn hay người tạo dữ liệu này."
 ALREADY = "Người này đã nằm trong số người đang phải xử lý."
 HANDED = "Chuyển cho %s xử lý"
+# Chi tiết lỗi của PostgreSQL ghi cả dòng, gồm các trường mà người bấm không được xem
+QUIETLY = """BEGIN
+        {}
+        EXCEPTION WHEN integrity_constraint_violation THEN
+            RAISE EXCEPTION USING ERRCODE = SQLSTATE, MESSAGE = SQLERRM;
+        END;"""
 MISSING = 'null value in column "{field}" of relation "{table}" violates not-null constraint'
 
 
@@ -100,8 +106,8 @@ class FlowPrograms:
     def label(self, row: str) -> str:
         return self.programs.label(self.entity, row)
 
-    def seeing(self) -> str:
-        table = quoted(self.entity.name)
+    def seeing(self, row: str = "") -> str:
+        table = row.removesuffix(".") or quoted(self.entity.name)
         groups: dict[str, list[str]] = {}
         for action in self.pressed:
             groups.setdefault(self.who(action, table), []).extend(action.start)
@@ -113,7 +119,7 @@ class FlowPrograms:
         return (
             f"EXISTS (SELECT FROM core.hats({self.key}) AS hat "
             f"WHERE (hat.row_id IS NULL OR {here}) AND ({' OR '.join(kept)})) "
-            f"OR id IN (SELECT core.acted({self.key}))"
+            f"OR {row}id IN (SELECT core.acted({self.key}))"
         )
 
     def of(self) -> dict[str, tuple[str, ...]]:
@@ -277,6 +283,14 @@ class FlowPrograms:
             for field in fields
         )
         zone = f"    {ZONE} text := {CLOCK};\n" if any(field.show_when for field in fields) else ""
+        moved = f"""UPDATE {self.table} AS row SET
+            {STATE} = CASE WHEN moving THEN wanted.target ELSE row.{STATE} END,
+            {STATE_AT} = CASE WHEN moving
+                THEN greatest(clock_timestamp(), row.{STATE_AT} + interval '1 microsecond')
+                ELSE row.{STATE_AT} END{given}
+        WHERE row.id = item RETURNING * INTO fresh;"""
+        if self.entity.masked:
+            moved = QUIETLY.format(moved)
         body = f"""#variable_conflict use_variable
 DECLARE
 {zone}    old {self.table};
@@ -339,12 +353,7 @@ BEGIN
     fresh := old;
     IF moving OR cardinality(wanted.asked) > 0 THEN
         SET LOCAL {ACTING} = 'on';
-        UPDATE {self.table} AS row SET
-            {STATE} = CASE WHEN moving THEN wanted.target ELSE row.{STATE} END,
-            {STATE_AT} = CASE WHEN moving
-                THEN greatest(clock_timestamp(), row.{STATE_AT} + interval '1 microsecond')
-                ELSE row.{STATE_AT} END{given}
-        WHERE row.id = item RETURNING * INTO fresh;
+        {moved}
         SET LOCAL {ACTING} = '';
     END IF;
 {"".join(self.needed(field) for field in fields)}    PERFORM core.record_step(
@@ -420,12 +429,12 @@ END"""
             )
         )
         body = (
-            f"    SELECT row.* FROM {self.table} AS row\n"
+            f"    SELECT row.* FROM {self.programs.source(self.entity)} AS row\n"
             f"    WHERE {within(busy, 'row') if busy else 'false'} AND EXISTS (\n"
             f"        SELECT FROM {self.called('moves')}(row.id) AS moves "
             "WHERE moves.fits AND NOT moves.side\n    )"
         )
-        made = self.function("waiting", "", f"SETOF {self.table}", body)
+        made = self.function("waiting", "", f"SETOF {self.programs.source(self.entity)}", body)
         return made, self.granted("waiting", "")
 
     def waiting_for(self) -> tuple[str, ...]:

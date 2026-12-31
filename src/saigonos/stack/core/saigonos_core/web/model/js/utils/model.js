@@ -2,6 +2,7 @@
 import { fullName } from "../../../shared/js/utils/format.js";
 import { inner } from "../../../shared/js/utils/names.js";
 import { Flow, STATE } from "./flow.js";
+import { keptFields, sees, sighted } from "./sight.js";
 
 const NAME_LENGTH = 80;
 const CODES = new Set(["text", "integer"]);
@@ -35,9 +36,10 @@ function shortened(text) {
   return first.length > NAME_LENGTH || first !== text ? `${first.slice(0, NAME_LENGTH).trimEnd()}…` : text;
 }
 
-class Entity {
+export class Entity {
   constructor(data, person, model) {
     Object.assign(this, data);
+    this.all ??= data.fields;
     this.person = person;
     this.model = model;
     this.rights = data.access.filter((rule) => rule.roles.some((role) => person.roles.has(role)));
@@ -75,6 +77,21 @@ class Entity {
 
   edits(field) {
     return field.editors.length === 0 || field.editors.some((role) => this.person.roles.has(role));
+  }
+
+  sees(field) {
+    return sees(field, this.person.roles);
+  }
+
+  // Form thêm dòng có cả các trường mà người nhập không xem lại được sau khi lưu
+  get blank() {
+    const fields = keptFields(this.all, (field) => this.sees(field) || (!isComputed(field) && this.edits(field)));
+    return fields.length === this.fields.length ? this : Object.create(this, { fields: { value: fields } });
+  }
+
+  // Kể cả trường người này không được xem
+  any(name) {
+    return this.field(name) ?? this.all.find((field) => field.name === name);
   }
 
   field(name) {
@@ -145,13 +162,22 @@ class Entity {
 }
 
 export class Model {
-  constructor(data, claims) {
+  constructor(data, claims, every = false) {
     const person = { id: claims.sub, name: fullName(claims), unit: claims.unit ?? null, roles: new Set(claims.realm_access?.roles ?? []) };
+    const shown = every ? data : sighted(data, person.roles);
     this.person = person;
     this.title = data.title;
-    this.home = data.home ?? [];
+    this.home = shown.home ?? [];
     this.menu = data.menu ?? [];
-    this.entities = data.entities.map((entity) => new Entity(entity, person, this));
+    this.entities = shown.entities.map((entity) => new Entity(entity, person, this));
+    this.described = data;
+    this.claims = claims;
+  }
+
+  // Mô hình có mọi trường, để phần xem thử tính toán và kiểm tra như máy chủ
+  get full() {
+    this.every ??= new Model(this.described, this.claims, true);
+    return this.every;
   }
 
   entity(name) {

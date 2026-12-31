@@ -173,6 +173,9 @@ BEGIN
         ) USING core.replaced(kept.content, moved -> kept.table_name);
     END LOOP;
     SET LOCAL saigonos.recalculating = '';
+EXCEPTION WHEN integrity_constraint_violation THEN
+    -- Chi tiết lỗi của PostgreSQL ghi cả dòng, gồm các trường mà người khôi phục không được xem
+    RAISE EXCEPTION USING ERRCODE = SQLSTATE, MESSAGE = SQLERRM;
 END
 $$;
 

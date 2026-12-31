@@ -4,7 +4,7 @@ import { button } from "../../../shared/js/components/link.js";
 import { notice } from "../../../shared/js/components/notice.js";
 import { panel } from "../../../shared/js/components/panel.js";
 import { dayIn, dayText } from "../../../shared/js/utils/days.js";
-import { explained } from "../../../shared/js/utils/errors.js";
+import { explained, said } from "../../../shared/js/utils/errors.js";
 import { fromLocal } from "../../../shared/js/utils/format.js";
 import { inner } from "../../../shared/js/utils/names.js";
 import { linesForm } from "../components/lines.js";
@@ -42,7 +42,7 @@ function formPage({ model, entity, go }, { row = null, lines = [], starts = {}, 
   const sending = entity.flow?.sending(row?.[STATE] ?? entity.flow.first.name) ?? null;
   const save = h("button", { type: "submit", class: sending ? "button button-secondary" : "button" }, "Lưu");
   const send = sending ? h("button", { type: "submit", class: "button", value: "gui" }, `Lưu và ${inner(sending.title)}`) : null;
-  const needed = [entity, ...entity.lines].some((item) => item.fields.some((field) => field.required));
+  const needed = [entity, ...entity.lines.map((part) => part.blank)].some((item) => item.fields.some((field) => field.required));
   const node = h(
     "form",
     { novalidate: true, oninput: refresh, onchange: refresh },
@@ -83,7 +83,7 @@ function formPage({ model, entity, go }, { row = null, lines = [], starts = {}, 
       const { field, text } = explained(error, model, entity);
       const found = place(field);
       found?.fail(text);
-      problem.replaceChildren(notice("error", found ? WRONG : text));
+      problem.replaceChildren(notice("error", found ? WRONG : said(error, model, entity)));
       if (found) {
         found.focus();
       } else {
@@ -128,12 +128,13 @@ async function finish({ model, entity, go }, id, message, then) {
     await act(entity, await rowOf(model, entity, id), then.name);
     go(entity.path(id), `${message.slice(0, -1)} và ${inner(then.title)}.`);
   } catch (error) {
-    go(entity.path(id), `Đã lưu nhưng chưa ${inner(then.title)} được. ${explained(error, model, entity).text}`, "warning");
+    go(entity.path(id), `Đã lưu nhưng chưa ${inner(then.title)} được. ${said(error, model, entity)}`, "warning");
   }
 }
 
 export async function newPage(context) {
-  const { model, entity, query, signal, go } = context;
+  const { model, query, signal } = context;
+  const entity = context.entity.blank;
   if (!entity.can("create")) {
     throw new Error("Tài khoản không có quyền thêm dữ liệu.");
   }
@@ -143,7 +144,7 @@ export async function newPage(context) {
   async function store(values, lines, then) {
     await finish(context, await createRow(entity, values, lines), `Đã thêm ${name}.`, then);
   }
-  return formPage(context, { starts, given: daysGiven(entity, query), title: `Thêm ${name}`, back: [entity.path(), entity.title], store });
+  return formPage({ ...context, entity }, { starts, given: daysGiven(entity, query), title: `Thêm ${name}`, back: [entity.path(), entity.title], store });
 }
 
 export async function editPage(context) {

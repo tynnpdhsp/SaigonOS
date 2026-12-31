@@ -460,8 +460,12 @@ def test_import_finds_rows_only_by_fields_that_never_repeat():
     text = script(altered(ORDER, code, yearly, field("ma", unique=True)), LINE, GOODS)
 
     called = "SELECT core.import_rows"
-    assert f"""{called}('"kho"."phieu"', ARRAY['dong']::text[], ARRAY['so', 'ma']::text[]""" in text
-    assert f"""{called}('"kho"."hang"', ARRAY[]::text[], ARRAY[]::text[], key, items)""" in text
+    lines = "ARRAY['dong']::text[], ARRAY['dong']::text[]"
+    assert (
+        f"""{called}('"kho"."phieu"', '"kho"."phieu"', {lines}, ARRAY['so', 'ma']::text[]""" in text
+    )
+    none = ", ".join(["ARRAY[]::text[]"] * 3)
+    assert f"""{called}('"kho"."hang"', '"kho"."hang"', {none}, key, items)""" in text
     assert "import_dong" not in text
 
 

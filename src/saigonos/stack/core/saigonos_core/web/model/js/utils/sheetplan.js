@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { matched, rowFrom, valueFrom } from "../../../shared/js/sheets/rows.js";
 import { importable } from "./cells.js";
+import { isComputed } from "./model.js";
 
 const CODE_EACH_YEAR = ":year}";
 const isBlank = (cell) => cell === null || cell === undefined || cell === "";
@@ -12,10 +13,14 @@ export const keysOf = (entity) =>
 
 export const mayImport = (entity) => entity.can("create") || keysOf(entity).length > 0;
 
+// Các dòng con trong file thay cho dòng đang có, nên bảng con có trường người nhập không được xem thì không nhập được,
+// để không làm mất giá trị mà họ không thấy
+export const partsIn = (entity) => entity.lines.filter((part) => part.all.every((field) => isComputed(field) || part.sees(field)));
+
 // Các trường ghép được với cột của file: trường của bảng, mã dùng để nhận ra dòng, rồi tới trường của bảng con
 export function targetsOf(entity) {
   const own = [...keysOf(entity).filter((field) => field.type === "code"), ...importable(entity)].map((field) => ({ entity, field, part: null, title: field.title }));
-  const inner = entity.lines.flatMap((part) => importable(part).map((field) => ({ entity: part, field, part: part.name, title: `${part.title}: ${field.title}` })));
+  const inner = partsIn(entity).flatMap((part) => importable(part).map((field) => ({ entity: part, field, part: part.name, title: `${part.title}: ${field.title}` })));
   return [...own, ...inner];
 }
 

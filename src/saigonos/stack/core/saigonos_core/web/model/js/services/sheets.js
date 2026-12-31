@@ -2,7 +2,7 @@
 import { Names } from "../../../shared/js/sheets/rows.js";
 import { columnOf, sheetColumns } from "../utils/cells.js";
 import { defaultOf } from "../utils/moments.js";
-import { targetsOf } from "../utils/sheetplan.js";
+import { partsIn, targetsOf } from "../utils/sheetplan.js";
 import { linesOf, listRows, people, sendRows } from "./rows.js";
 
 const PAGE = 500;
@@ -95,7 +95,7 @@ export async function currentSheet(model, entity, most, signal) {
     const found = await listRows(model, entity, { page, size: PAGE }, signal);
     total = found.total;
     const ids = found.rows.map((row) => row.id);
-    const lines = new Map(await Promise.all(entity.lines.map(async (part) => [part.name, Map.groupBy(ids.length > 0 ? await linesOf(model, part, ids, signal) : [], (line) => line.parent)])));
+    const lines = new Map(await Promise.all(partsIn(entity).map(async (part) => [part.name, Map.groupBy(ids.length > 0 ? await linesOf(model, part, ids, signal) : [], (line) => line.parent)])));
     for (const row of found.rows) {
       const height = Math.max(1, ...[...lines.values()].map((all) => all.get(row.id)?.length ?? 0));
       for (let index = 0; index < height; index += 1) {

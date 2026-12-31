@@ -4,14 +4,23 @@ from collections.abc import Callable, Iterable
 from typing import NamedTuple
 
 from saigonos_core.conditions import all_sql, names_in
-from saigonos_core.entities import PARENT, Entity, EntityField, EntityRule, Rollup
+from saigonos_core.entities import (
+    PARENT,
+    POSITION,
+    SYSTEM_FIELDS,
+    VIEW,
+    Entity,
+    EntityField,
+    EntityRule,
+    Rollup,
+)
 from saigonos_core.expressions import DATETIME, NAMED, NUMBER, ZONE, formula_sql, quote
 from saigonos_core.model_automations import AutomationPrograms
 from saigonos_core.model_columns import CLOCK, literal, name_column, quoted
 from saigonos_core.model_rights import condition
 from saigonos_core.model_workflow import ACT_TAKES, ACTING, FlowPrograms
 from saigonos_core.modeling import Model, source_of
-from saigonos_core.workflows import STATE
+from saigonos_core.workflows import FLOW_COLUMNS, STATE
 
 RECALCULATING = "saigonos.recalculating"
 RESTORING = "saigonos.restoring"
@@ -92,6 +101,10 @@ def removal(entity: str, name: str) -> list[str]:
         ]
     if kind in ("forget", "flow", "keep"):
         return [f"DROP TRIGGER IF EXISTS {kind} ON {table}"]
+    if kind == "viewers":
+        return [f"DROP TRIGGER IF EXISTS {quoted(f'viewers_{rule}')} ON {table}"]
+    if kind == "view":
+        return [f"DROP VIEW IF EXISTS {quoted(f'{entity}{VIEW}')}"]
     if kind == "entered":
         return [
             f"DROP TRIGGER IF EXISTS started ON {table}",
@@ -166,12 +179,71 @@ class Programs:
     def table(self, entity: Entity) -> str:
         return f"{quoted(self.schema)}.{quoted(entity.name)}"
 
+    def source(self, entity: Entity) -> str:
+        return f"{quoted(self.schema)}.{quoted(entity.source)}"
+
+    # Các cột API đọc được: cột lõi tạo sẵn, trường đã khai và họ tên của trường person
+    def columns(self, entity: Entity) -> dict[str, EntityField | None]:
+        own = [PARENT, POSITION] if entity.part_of is not None else []
+        names = [name for name in SYSTEM_FIELDS if name not in (PARENT, POSITION)] + own
+        found: dict[str, EntityField | None] = dict.fromkeys(names)
+        for field in entity.fields:
+            found[quoted(field.name)] = field
+            if field.type == "person":
+                found[name_column(field)] = field
+        return found | dict.fromkeys(FLOW_COLUMNS if entity.workflow is not None else ())
+
+    def reading(self, entity: Entity, row: str = "") -> str | None:
+        parent = self.model.entities.get(entity.part_of or "")
+        if parent is not None:
+            allowed = self.reading(parent, "whole.")
+            whole = f"whole.id = {row or f'{quoted(entity.name)}.'}{PARENT}"
+            found = f"SELECT FROM {self.table(parent)} AS whole WHERE {whole}"
+            return f"EXISTS ({found} AND ({allowed}))" if allowed else None
+        allowed = condition(entity, "read", row)
+        if entity.workflow is None:
+            return allowed
+        seeing = FlowPrograms(self, entity, entity.workflow).seeing(row)
+        return f"{allowed} OR {seeing}" if allowed else seeing
+
+    # View chạy bằng quyền của role sở hữu bảng nên tự mang điều kiện xem dòng. Người không được xem
+    # nhận giá trị trống, kể cả khi lọc, sắp xếp hay tính số liệu theo trường đó
+    def view(self, entity: Entity) -> Program | None:
+        if not entity.masked:
+            return None
+        shown = []
+        for name, field in self.columns(entity).items():
+            if field is None or not field.viewers:
+                shown.append(name)
+                continue
+            roles = " OR ".join(f"(SELECT core.has_role({quote(role)}))" for role in field.viewers)
+            shown.append(f"CASE WHEN {roles} THEN {name} END AS {name}")
+        name = quoted(entity.source)
+        text = (
+            f"CREATE VIEW {name} WITH (security_barrier = true) AS\n"
+            f"SELECT {', '.join(shown)}\nFROM {self.table(entity)}\n"
+            f"WHERE {self.reading(entity) or 'false'}"
+        )
+        user = quoted(f"{self.schema}_user")
+        return Program((text, f"GRANT SELECT ON {name} TO {user}"))
+
+    # Người không được xem thì cũng không ghi đè được, để không dò giá trị bằng cách thử
+    def viewing(self, entity: Entity, field: EntityField) -> Program:
+        given = [NOT_EDITOR.format(field=field.title), *field.viewers]
+        text = (
+            f"CREATE TRIGGER {quoted(f'viewers_{field.name}')} "
+            f"BEFORE UPDATE OF {quoted(field.name)} ON {quoted(entity.name)} "
+            f"FOR EACH ROW EXECUTE FUNCTION core.only_viewers({', '.join(map(quote, given))})"
+        )
+        return Program((text,))
+
     def of(self, entity: Entity) -> dict[str, Program]:
         turn = (
             f"CREATE TRIGGER turn BEFORE INSERT OR UPDATE OR DELETE ON {quoted(entity.name)} "
             "FOR EACH STATEMENT EXECUTE FUNCTION core.take_turn()"
         )
         found = {
+            "view": self.view(entity),
             "turn": Program((turn,)),
             "compute": self.compute(entity),
             "settled": self.settled(entity),
@@ -201,6 +273,8 @@ class Programs:
         for field in entity.fields:
             if field.type == "person":
                 found[f"people.{field.name}"] = self.people(entity, field)
+            if field.viewers and not field.computed:
+                found[f"viewers.{field.name}"] = self.viewing(entity, field)
         for rule in entity.rules:
             if rule.kind != "check":
                 found[f"{rule.kind}.{rule.name}"] = self.guard(entity, rule)
@@ -691,17 +765,21 @@ class Programs:
         return self.asked("seen", entity.name, "item bigint", "boolean", query)
 
     def figures(self, entity: Entity) -> Program:
-        query = f"SELECT core.figures({quote(self.table(entity))}, {{0}}.ask)"
+        query = f"SELECT core.figures({quote(self.source(entity))}, {{0}}.ask)"
         return self.asked("figures", entity.name, "ask jsonb", "jsonb", query)
 
     def history(self, entity: Entity) -> Program | None:
         if entity.part_of is not None:
             return None
-        names = ", ".join(
-            quote(f"{field.name}{NAMED}" if field.type == "person" else field.name)
-            for field in entity.fields
-        )
-        query = f"SELECT * FROM core.row_history({quote(entity.name)}, {{0}}.item, ARRAY[{names}])"
+        groups: dict[tuple[str, ...], list[str]] = {(): []}
+        for field in entity.fields:
+            name = quote(f"{field.name}{NAMED}" if field.type == "person" else field.name)
+            groups.setdefault(tuple(field.viewers), []).append(name)
+        names = f"ARRAY[{', '.join(groups.pop(()))}]::text[]"
+        for viewers, hidden in groups.items():
+            roles = " OR ".join(f"core.has_role({quote(role)})" for role in viewers)
+            names += f" || CASE WHEN {roles} THEN ARRAY[{', '.join(hidden)}] END"
+        query = f"SELECT * FROM core.row_history({quote(entity.name)}, {{0}}.item, {names})"
         columns = "TABLE (at timestamptz, actor text, operation text, changes jsonb)"
         return self.asked("history", entity.name, "item bigint", columns, query)
 
@@ -804,21 +882,28 @@ class Programs:
             f"CREATE FUNCTION {name}(id bigint, seen timestamptz, data jsonb, lines jsonb) "
             "RETURNS bigint\nLANGUAGE sql\nSET search_path = ''\nAS $program$\n"
             f"    SELECT core.save_row({quote(self.table(entity))}, ARRAY[{parts}], "
-            "id, seen, data, lines);\n$program$"
+            f"id, seen, data, lines{self.masked_parts(entity)});\n$program$"
         )
         user = quoted(f"{self.schema}_user")
         return Program((text, f"GRANT EXECUTE ON FUNCTION {name}{TAKES_OF['save']} TO {user}"))
+
+    def masked_parts(self, entity: Entity) -> str:
+        parts = self.model.parts(entity)
+        sources = ", ".join(quote(part.source) for part in parts)
+        return f", ARRAY[{sources}]" if any(part.masked for part in parts) else ""
 
     def importing(self, entity: Entity) -> Program | None:
         if entity.part_of is not None:
             return None
         parts = ", ".join(quote(part.name) for part in self.model.parts(entity))
+        sources = ", ".join(quote(part.source) for part in self.model.parts(entity))
         keys = ", ".join(quote(field.name) for field in entity.fields if field.single)
         name = quoted(f"import_{entity.name}")
         text = (
             f"CREATE FUNCTION {name}(key text, items jsonb) RETURNS jsonb\nLANGUAGE sql\n"
             "SET search_path = ''\nAS $program$\n"
-            f"    SELECT core.import_rows({quote(self.table(entity))}, ARRAY[{parts}]::text[], "
+            f"    SELECT core.import_rows({quote(self.table(entity))}, "
+            f"{quote(self.source(entity))}, ARRAY[{parts}]::text[], ARRAY[{sources}]::text[], "
             f"ARRAY[{keys}]::text[], key, items);\n$program$"
         )
         user = quoted(f"{self.schema}_user")

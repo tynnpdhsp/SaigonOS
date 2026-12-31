@@ -14,6 +14,7 @@ const PASSES = 20;
 const STOPS = { check: [400, "23514"], unique: [409, "23505"], no_overlap: [400, "23P01"] };
 
 const GONE = "insert or update on table";
+const notEditor = ({ title }) => `Vai trò của bạn không được nhập hoặc sửa trường ${title}.`;
 
 const namesIn = (conditions) => conditions.flatMap(({ field, other }) => (other === undefined ? [field] : [field, other]));
 
@@ -176,7 +177,7 @@ export function ledger(model, tables, refuse, crowd = []) {
   function guard(entity, before, row) {
     for (const field of entity.fields.filter((item) => !entity.edits(item))) {
       if (!same(field, row[field.name], before ? before[field.name] : defaultOf(field, entity.person))) {
-        refuse(403, "42501", `Vai trò của bạn không được nhập hoặc sửa trường ${field.title}.`);
+        refuse(403, "42501", notEditor(field));
       }
     }
   }
@@ -250,6 +251,10 @@ export function ledger(model, tables, refuse, crowd = []) {
   }
 
   function change(entity, id, values, acting = false) {
+    const blind = acting ? undefined : entity.fields.find((field) => field.name in values && !entity.sees(field));
+    if (blind) {
+      refuse(403, "42501", notEditor(blind));
+    }
     const row = rowsOf(entity).find((item) => item.id === id);
     const before = { ...row };
     Object.assign(row, values, { updated_at: new Date().toISOString() });

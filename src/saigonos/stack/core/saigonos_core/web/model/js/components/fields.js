@@ -192,10 +192,11 @@ function boxOf(entity, field, id, value, linked) {
 
 const placeOf = (field) => (field.wide || field.type === "long_text" ? "field field-wide" : "field");
 
-export function control(entity, field, value, { linked = null, prefix = "o" } = {}) {
+export function control(entity, field, value, { linked = null, prefix = "o", note = null } = {}) {
   const id = `${prefix}-${field.name}`;
   const box = boxOf(entity, field, id, value, linked);
-  const hint = field.hint ? h("p", { id: `${id}-hint`, class: "field-hint" }, field.hint) : null;
+  const told = [field.hint, note].filter(Boolean).join(" ");
+  const hint = told ? h("p", { id: `${id}-hint`, class: "field-hint" }, told) : null;
   const problem = h("p", { id: `${id}-problem`, class: "field-problem", role: "alert", hidden: true });
   box.input.setAttribute("aria-describedby", hint ? `${id}-hint ${id}-problem` : `${id}-problem`);
   if (field.required) {
@@ -259,6 +260,8 @@ export function fixed(entity, field, row) {
     h("div", { class: "result" }, shown(entity.model, field, row, true) ?? h("span", { class: "muted" }, "Chưa có")),
   );
 }
+
+export const unseen = (field) => h("div", { class: placeOf(field) }, h("span", { class: "field-label" }, field.title), h("div", { class: "result" }, h("span", { class: "muted" }, "Không được xem")));
 
 export function result(field, prefix = "o") {
   const id = `${prefix}-${field.name}`;

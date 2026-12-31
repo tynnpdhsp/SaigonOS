@@ -10,10 +10,10 @@ import { ApiError } from "../../../shared/js/services/api.js";
 import { readSheets, saveSheet } from "../../../shared/js/sheets/files.js";
 import { cellShown } from "../../../shared/js/sheets/rows.js";
 import { numberText } from "../../../shared/js/utils/numbers.js";
-import { explained } from "../../../shared/js/utils/errors.js";
+import { said } from "../../../shared/js/utils/errors.js";
 import { inner, paired } from "../../../shared/js/utils/names.js";
 import { currentSheet, importRows, readTargets, rowsByKey } from "../services/sheets.js";
-import { groupsOf, itemFrom, keysOf, keyValueOf, matchedTargets, mayImport, targetsOf } from "../utils/sheetplan.js";
+import { groupsOf, itemFrom, keysOf, keyValueOf, matchedTargets, mayImport, partsIn, targetsOf } from "../utils/sheetplan.js";
 
 const MOST = 5000;
 const SHOWN = 10;
@@ -33,6 +33,7 @@ export async function importPage({ model, entity, signal, go }) {
   }
   const targets = targetsOf(entity);
   const keys = keysOf(entity);
+  const parts = partsIn(entity).map((part) => inner(part.title));
   const name = inner(entity.title);
   const problem = h("div");
   const steps = h("div");
@@ -102,7 +103,7 @@ export async function importPage({ model, entity, signal, go }) {
         key = null;
       }
       const ways = [...(entity.can("create") || usable.length === 0 ? [ONLY_NEW] : []), ...usable.map((field) => ({ value: field.name, title: `Cập nhật dòng có cùng ${inner(field.title)}` }))];
-      const hint = key === null ? null : `Ô trống giữ nguyên giá trị đang có.${entity.parts.length > 0 ? ` Các ${listed(entity.lines.map((part) => inner(part.title)))} trong file thay cho những dòng đang có.` : ""}`;
+      const hint = key === null ? null : `Ô trống giữ nguyên giá trị đang có.${parts.length > 0 ? ` Các ${listed(parts)} trong file thay cho những dòng đang có.` : ""}`;
       const input = selectInput(WAY, key ?? "", ways, (value) => {
         key = value || null;
         drawWay();
@@ -173,7 +174,7 @@ export async function importPage({ model, entity, signal, go }) {
       progress.hidden = false;
       progress.textContent = "Đang nhập…";
       const results = await importRows(entity, key, good.map(({ item }) => item), (count) => (progress.textContent = `Đang nhập ${numberText(count)} trong ${counted(good.length)}…`));
-      const refused = good.flatMap((row, index) => (results[index].done ? [] : [{ ...row, problems: [explained(new ApiError(0, results[index].message, results[index]), model, entity).text] }]));
+      const refused = good.flatMap((row, index) => (results[index].done ? [] : [{ ...row, problems: [said(new ApiError(0, results[index].message, results[index]), model, entity)] }]));
       finish(sheet, results, [...bad, ...refused].toSorted((first, second) => first.line - second.line));
     }
 
@@ -217,7 +218,7 @@ export async function importPage({ model, entity, signal, go }) {
     );
   }
 
-  const inside = entity.parts.length > 0 ? ` Mỗi ${listed(entity.lines.map((part) => inner(part.title)))} nằm trên một dòng, các ô của ${name} chỉ cần điền ở dòng đầu.` : "";
+  const inside = parts.length > 0 ? ` Mỗi ${listed(parts)} nằm trên một dòng, các ô của ${name} chỉ cần điền ở dòng đầu.` : "";
   return {
     title: `Nhập ${name} từ Excel`,
     back: [entity.path(), entity.title],

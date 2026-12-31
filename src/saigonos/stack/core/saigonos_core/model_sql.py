@@ -11,7 +11,6 @@ from saigonos_core.entities import (
     PARENT,
     POSITION,
     SEARCH_FIELD,
-    SYSTEM_FIELDS,
     UNIT,
     Choice,
     Entity,
@@ -25,7 +24,6 @@ from saigonos_core.model_columns import (
     column_type,
     columns_of,
     literal,
-    name_column,
     quoted,
     rule_of,
     rules_of,
@@ -34,9 +32,8 @@ from saigonos_core.model_columns import (
 )
 from saigonos_core.model_programs import RECALCULATING, Program, Programs, removal
 from saigonos_core.model_rights import condition
-from saigonos_core.model_workflow import FlowPrograms
 from saigonos_core.modeling import Key, Model
-from saigonos_core.workflows import DUE_AT, FLOW_COLUMNS, STATE, STATE_AT, Workflow
+from saigonos_core.workflows import DUE_AT, STATE, STATE_AT, Workflow
 
 WIDER = {("text", "long_text"), ("integer", "number")}
 RIGHTS = ("read", "create", "update", "delete")
@@ -178,6 +175,8 @@ class Builder:
         self.tables: list[str] = []
         self.columns: list[str] = []
         self.links: list[str] = []
+        self.views: list[str] = []
+        self.standing: list[tuple[str, dict[str, Program]]] = []
         self.made: list[str] = []
         self.late: list[str] = []
         self.lines: list[str] = []
@@ -339,20 +338,34 @@ class Builder:
         kept_states: bool = False,
     ) -> dict[str, str]:
         wanted = self.programs.of(entity)
-        partly = bool(hidden) or kept_states
+        partly = bool(hidden or entity.masked) or kept_states
         wanted["rights"] = Program(tuple(self.rights(entity, partly)), late=True)
         marks = {name: mark(*program.create) for name, program in wanted.items()} | {UNIT: "1"}
         if entity.name in self.known and UNIT not in old:
             self.keep_units(entity)
         if entity.name in self.unguarded:
             old = {name: value for name, value in old.items() if name != "rights"}
-        for name in old:
-            if name not in ("rights", UNIT) and marks.get(name) != old[name]:
+        # Hàm waiting trả về kiểu của view nên view đổi thì bỏ hàm trước, tạo lại sau
+        remade = {"waiting"} if "view" in old and marks.get("view") != old["view"] else set()
+        for name in sorted(old, key=lambda item: item == "view"):
+            if name not in ("rights", UNIT) and (marks.get(name) != old[name] or name in remade):
                 self.dropped += removal(entity.name, name)
         for name, program in wanted.items():
-            if old.get(name) != marks[name]:
-                (self.late if program.late else self.made).extend(program.create)
+            if old.get(name) != marks[name] or name in remade:
+                place = self.views if name == "view" else self.late if program.late else self.made
+                place.extend(program.create)
+        if "view" in wanted and old.get("view") == marks["view"]:
+            both = {name: wanted[name] for name in ("waiting", "view") if name in wanted}
+            kept = {name: item for name, item in both.items() if old.get(name) == marks[name]}
+            self.standing.append((entity.name, kept))
         return marks
+
+    # PostgreSQL không cho đổi kiểu hay bỏ cột mà một view đang đọc
+    def stand_again(self) -> None:
+        for table, programs in self.standing if self.columns else []:
+            for name, program in programs.items():
+                self.dropped += removal(table, name)
+                (self.views if name == "view" else self.made).extend(program.create)
 
     def keep_units(self, entity: Entity) -> None:
         table = f"ALTER TABLE {quoted(entity.name)}"
@@ -366,10 +379,7 @@ class Builder:
     def allowed(self, entity: Entity) -> dict[str, str | None]:
         if entity.part_of is None:
             allowed = {right: condition(entity, right) for right in RIGHTS}
-            if entity.workflow is not None:
-                seeing = FlowPrograms(self.programs, entity, entity.workflow).seeing()
-                allowed["read"] = " OR ".join(filter(None, (allowed["read"], seeing)))
-            return allowed
+            return allowed | {"read": self.programs.reading(entity)}
         parent = self.model.entities[entity.part_of]
         row = f"whole.id = {quoted(entity.name)}.{PARENT}"
         seen = f"EXISTS (SELECT FROM {quoted(parent.name)} AS whole WHERE {row}"
@@ -387,12 +397,11 @@ class Builder:
         given = ", ".join(quoted(field.name) for field in entity.fields if not field.computed)
         inserted = ", ".join([*own, given])
         updated = ", ".join([*own[1:], given])
-        columns = [name for name in SYSTEM_FIELDS if name not in (PARENT, POSITION)] + own
-        for field in entity.fields:
-            columns += [quoted(field.name)]
-            columns += [name_column(field)] if field.type == "person" else []
-        if entity.workflow is not None:
-            columns += FLOW_COLUMNS
+        columns = [
+            name
+            for name, field in self.programs.columns(entity).items()
+            if field is None or not field.viewers
+        ]
         granted = {
             "read": f"SELECT ({', '.join(columns)})" if partly else "SELECT",
             "create": f"INSERT ({inserted})",
@@ -556,7 +565,7 @@ class Builder:
                 if kind not in LISTED:
                     self.count(entity, f"NOT ({rule})", text.format(**names), "problem")
         self.columns += [*statements, *self.indexed(entity, old, new, names)]
-        logic = {"show_when", "required", "editors", "role", "at"}
+        logic = {"show_when", "required", "editors", "viewers", "role", "at"}
         moved = bool(statements) or old.single != new.single
         return moved or old.model_dump(include=logic) != new.model_dump(include=logic)
 
@@ -668,7 +677,7 @@ class Builder:
     def hide(self, old: Stored) -> Stored:
         if old.hidden:
             return old
-        for name in old.programs:
+        for name in sorted(old.programs, key=lambda item: item == "view"):
             if name not in ("rights", UNIT):
                 self.dropped += removal(old.entity.name, name)
         self.late += revoked(old.entity.name, self.user)
@@ -738,7 +747,8 @@ class Builder:
     def statements(self) -> list[str]:
         self.count_rules()
         recalculated = self.recalculated()
-        steps = [*self.dropped, *self.tables, *self.columns, *self.links, *self.made]
+        self.stand_again()
+        steps = [*self.dropped, *self.tables, *self.columns, *self.links, *self.views, *self.made]
         steps += [*recalculated, *self.late]
         if recalculated or any(item.startswith("UPDATE") for item in self.columns):
             steps = ["SET CONSTRAINTS ALL IMMEDIATE", f"SET LOCAL {RECALCULATING} = ','", *steps]

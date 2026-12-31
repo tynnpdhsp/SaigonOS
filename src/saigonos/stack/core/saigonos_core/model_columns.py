@@ -158,7 +158,7 @@ def search_column(entity: Entity) -> str:
     texts = [
         name_column(field) if field.type == "person" else quoted(field.name)
         for field in entity.fields
-        if field.type in (*SEARCHED, "person")
+        if field.type in (*SEARCHED, "person") and not field.viewers
     ]
     folded = "''::text"
     if texts:

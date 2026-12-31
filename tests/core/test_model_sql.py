@@ -307,6 +307,80 @@ def test_changed_words_are_told_and_run_no_statement():
     ]
 
 
+PAY = field("luong", title="Lương", type="number", viewers=[MANAGER])
+STAFF_READS = [{"roles": [STAFF], "allow": ["read"], "own": True}]
+VIEW = 'CREATE VIEW "phong_view" WITH (security_barrier = true) AS'
+
+
+def test_restricted_field_is_read_through_a_view():
+    signer = field("nguoi", title="Người ký", type="person", viewers=[MANAGER, STAFF])
+    found = change([], [entity(field(), PAY, signer, access=STAFF_READS)])
+    [view] = [item for item in found.statements if item.startswith(VIEW)]
+    [read] = [item for item in found.statements if item.startswith("GRANT SELECT (")]
+    manager, staff = (f"(SELECT core.has_role('{role}'))" for role in (MANAGER, STAFF))
+
+    assert f'CASE WHEN {manager} THEN "luong" END AS "luong"' in view
+    assert f'CASE WHEN {manager} OR {staff} THEN "nguoi_name" END AS "nguoi_name"' in view
+    assert view.endswith(f"WHERE ({staff} AND owner = (SELECT core.uid()))")
+    assert '"ten"' in read and "owner_name" in read
+    assert "luong" not in read and "nguoi" not in read
+    assert 'GRANT SELECT ON "phong_view" TO "thiet_bi_user"' in found.statements
+    [search] = [item for item in found.statements if "GENERATED ALWAYS AS (" in item]
+    assert '"nguoi_name"' not in search.split("search_text")[1]
+
+
+def test_part_reads_through_the_rights_of_its_whole():
+    line = entity(field(), PAY, name="dong", part_of="phong", access=[])
+    found = change([], [entity(access=STAFF_READS), line])
+
+    [view] = [item for item in found.statements if item.startswith('CREATE VIEW "dong_view"')]
+
+    assert view.endswith(
+        'WHERE EXISTS (SELECT FROM "thiet_bi"."phong" AS whole WHERE whole.id = "dong".parent '
+        f"AND (((SELECT core.has_role('{STAFF}')) AND whole.owner = (SELECT core.uid()))))"
+    )
+
+
+def order(statements, *starts):
+    return [next(i for i, item in enumerate(statements) if item.startswith(s)) for s in starts]
+
+
+def test_views_step_aside_while_columns_change():
+    flow = {
+        "states": [{"name": "moi", "title": "Mới"}, {"name": "xong", "title": "Xong"}],
+        "actions": [
+            {"name": "gui", "title": "Gửi", "from": ["moi"], "to": "xong", "by": [{"own": True}]}
+        ],
+    }
+    line = entity(field(), PAY, name="dong", part_of="phong", access=[])
+    old = [entity(field(), PAY, workflow=flow), line]
+    new = [entity(field(type="long_text"), PAY, workflow=flow), line]
+
+    found = change(old, new).statements
+
+    steps = (
+        'DROP FUNCTION IF EXISTS "waiting_phong"()',
+        'DROP VIEW IF EXISTS "phong_view"',
+        "ALTER TABLE",
+        'CREATE VIEW "phong_view"',
+        'CREATE FUNCTION "thiet_bi"."waiting_phong"()',
+    )
+    assert order(found, *steps) == sorted(order(found, *steps))
+    steps = ('DROP VIEW IF EXISTS "dong_view"', "ALTER TABLE", 'CREATE VIEW "dong_view"')
+    assert order(found, *steps) == sorted(order(found, *steps))
+    assert sum(item.startswith("CREATE VIEW") for item in found) == 2
+
+
+def test_view_leaves_with_the_last_restricted_field():
+    found = change([entity(field(), PAY)], [entity(field(), PAY | {"viewers": []})])
+
+    assert 'DROP VIEW IF EXISTS "phong_view"' in found.statements
+    assert 'GRANT SELECT ON "phong" TO "thiet_bi_user"' in found.statements
+    assert not [item for item in found.statements if item.startswith("CREATE VIEW")]
+    assert 'DROP TRIGGER IF EXISTS "viewers_luong" ON "phong"' in found.statements
+    assert found.lines == ["Đổi quy tắc của trường Lương (luong) trong bảng Phòng."]
+
+
 def test_longest_names_fit_postgresql():
     name, column = "b" * ENTITY_LENGTH, "t" * FIELD_LENGTH
 

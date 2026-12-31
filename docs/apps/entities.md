@@ -101,6 +101,7 @@ Mỗi trường có tên cột `name` dài tối đa 26 ký tự, tên hiển th
 - `wide`: ô nhập rộng cả dòng của form.
 - `show_when`: trường [chỉ hiện khi đạt điều kiện](entity-logic.md#trường-hiện-theo-điều-kiện).
 - `editors`: các role được nhập và sửa trường này, ví dụ chỉ trưởng phòng đổi được trường Kết quả. Người sửa được dòng nhưng không có role này thấy giá trị mà không sửa được.
+- `viewers`: [các role được xem trường này](#trường-chỉ-một-số-role-được-xem), ví dụ lương hoặc số căn cước.
 
 Ba kiểu `code`, `formula` và `rollup` do cơ sở dữ liệu tính. Người dùng không nhập được, và lời gọi API ghi vào các trường này bị từ chối.
 
@@ -154,7 +155,7 @@ Trường `file` nhận một file, hoặc tối đa 20 file khi `many` là `tru
 ```
 
 - Người dùng chỉ đính kèm được file do chính mình tải lên.
-- Ai xem được dòng thì tải được file của dòng. Người không xem được dòng thì không tải được, kể cả khi biết mã file.
+- Ai xem được dòng thì tải được file của dòng, trừ file ở trường [giới hạn người xem](#trường-chỉ-một-số-role-được-xem). Người không xem được thì không tải được, kể cả khi biết mã file.
 - Bỏ file khỏi trường thì file bị xóa. Xóa dòng thì file được giữ cho tới khi dòng [bị xóa hẳn](#xóa-và-khôi-phục).
 
 ## Quyền
@@ -170,6 +171,24 @@ Mỗi phần tử của `access` cấp các quyền trong `allow` cho các role 
 - Role không được khai báo thì không thấy dòng nào, trừ các dòng đang chờ người đó xử lý theo [quy trình](entity-workflow.md#quyền-trên-dòng-có-quy-trình). Trong ví dụ trên, nhân viên gửi phiếu báo hỏng và chỉ thấy phiếu của mình, còn quản lý thấy mọi phiếu.
 
 Lõi chuyển các quyền này thành chính sách RLS và lệnh `GRANT` cho role `<schema>_user`. Màn hình chỉ hiện các nút mà người dùng có quyền.
+
+### Trường chỉ một số role được xem
+
+Các quyền ở trên áp dụng cho cả dòng. Khi chỉ một trường cần giữ kín, khai các role được xem trường đó ở `viewers`:
+
+```json
+{ "name": "gia_mua", "title": "Giá mua", "type": "number", "unit": "đồng", "viewers": ["thiet-bi.quan-ly"] }
+```
+
+Người không có role này nhận giá trị trống ở danh sách, trang chi tiết, lịch sử, số liệu, file Excel và mọi lời gọi API. Màn hình, khối trang chủ và mẫu in cần tới trường này không hiện với họ. Việc giữ kín do cơ sở dữ liệu thực hiện.
+
+- Người không được xem vẫn nhập được trường này lúc thêm dòng, sau đó không xem và không sửa được. Để họ không nhập được cả lúc thêm, khai thêm `editors`.
+- API đọc bảng có trường như vậy qua view `<thực thể>_view`, ví dụ `thiet_bi_view?select=id,ten,gia_mua`. View có đủ các cột của bảng. Lời gọi đọc thẳng cột này ở bảng bị từ chối với mọi người. Lời gọi thêm, sửa và xóa vẫn dùng tên bảng.
+- Trường nhận giá trị từ trường này qua công thức, số liệu hoặc việc tự động phải có `viewers` không rộng hơn.
+- Trường này không làm được tên của dòng, hạn xử lý hoặc nội dung thông báo, và không dùng được để cấp quyền hay tìm kiếm.
+- Quy tắc chỉ so được trường này với một trường mà người khác không sửa được. Nếu không, họ dò ra giá trị bằng cách thử nhiều lần.
+- Khi trường có thêm `unique`, người nhập trùng vẫn được báo là giá trị đã được dùng.
+- Audit log, hồ dữ liệu và bản sao lưu có đủ giá trị, vì chỉ quản trị viên của hệ thống đọc được.
 
 ## Màn hình
 
@@ -194,6 +213,7 @@ Trang nhập đọc file `.xlsx` hoặc `.csv`, ghép cột của file với tr�
 - Cập nhật dòng đang có: chọn trường dùng để nhận ra dòng, là trường `code` hoặc trường có `unique`. Ô trống giữ nguyên giá trị đang có. Dòng không tìm thấy được thêm mới khi trường này nhập được.
 - Bảng có bảng con: mỗi dòng con nằm trên một dòng của trang tính, cột của bảng con có tên dạng `Dòng hàng: Số lượng`. Các ô của dòng cha chỉ cần điền ở dòng đầu. Khi cập nhật, các dòng con trong file thay cho những dòng đang có.
 - Tải dữ liệu đang có: file tải về có cột đúng như trang nhập đọc, để sửa trong Excel rồi nhập lại.
+- Trường mà người nhập không được xem thì không nhập được từ Excel. Bảng con có trường như vậy cũng không nhập được, vì các dòng trong file thay cho những dòng đang có.
 
 Hàm `import_<thực thể>` của API nhận `key` là tên trường dùng để nhận ra dòng, hoặc `null` để chỉ thêm, và `items` gồm tối đa 500 dòng. Mỗi phần tử có `key` là giá trị của trường đó, `data` và `lines`. Dòng bị lỗi không ảnh hưởng tới dòng khác. Hàm trả về một mảng theo đúng thứ tự, mỗi phần tử có `done` là `added`, `changed` hoặc `same`, hoặc có `code` và `message` của lỗi:
 
@@ -214,7 +234,7 @@ Lõi tạo sẵn các cột sau trong mỗi bảng. Trường của thực thể
 | `id` | Khóa chính, số tăng dần |
 | `owner`, `owner_name`, `owner_unit` | Mã, họ tên và đơn vị của người tạo |
 | `created_at`, `updated_at` | Thời điểm tạo và thời điểm sửa gần nhất |
-| `search_text` | Nội dung các trường `text` và `code`, họ tên ở các trường `person`, đã bỏ dấu và đổi thành chữ thường, dùng để tìm kiếm |
+| `search_text` | Nội dung các trường `text` và `code`, họ tên ở các trường `person`, trừ trường có `viewers`. Nội dung đã bỏ dấu và đổi thành chữ thường, dùng để tìm kiếm |
 | `parent`, `position` | Mã của dòng cha và thứ tự trong dòng cha, chỉ có ở bảng con |
 | `state`, `state_at`, `due_at` | Trạng thái, lúc tới trạng thái và hạn xử lý, chỉ có ở thực thể có [quy trình](entity-workflow.md) |
 
@@ -231,7 +251,7 @@ const reply = await fetch(`/apps/thiet-bi/api/thiet_bi?${query}`, { headers });
 
 API có thêm các hàm `people_<thực thể>_<trường>` để tìm người chọn được ở một trường `person`, và `history_<thực thể>` để đọc lịch sử của một dòng.
 
-Khóa ngoại của trường `reference` có tên `<thực thể>_<trường>_ref`. Lời gọi cần ghi rõ các cột trong `select`, vì `select=*` bị từ chối khi bảng có trường đã ẩn.
+Khóa ngoại của trường `reference` có tên `<thực thể>_<trường>_ref`. Lời gọi cần ghi rõ các cột trong `select`, vì `select=*` bị từ chối khi bảng có trường đã ẩn hoặc trường giới hạn người xem.
 
 ## Xóa và khôi phục
 
@@ -285,6 +305,7 @@ Kế hoạch cài đặt:
 | Bỏ một lựa chọn trong `choices` | Khi còn dòng đang chọn giá trị đó, lệnh cài đặt dừng. Để chuyển các dòng này sang lựa chọn khác, khai giá trị cũ ở `replaces` của lựa chọn thay thế |
 | Đổi `formula` hoặc `rollup` | Mọi dòng được tính lại |
 | Đổi `role`, `editors` | Dòng cũ được giữ nguyên. Lần nhập sau theo giá trị mới |
+| Đổi `viewers` | Có hiệu lực ngay với mọi dòng |
 | Đổi `workflow` | Dòng đang xử lý [đi tiếp theo quy trình mới](entity-workflow.md#thay-đổi-quy-trình) |
 | Đổi `rules` | Dòng cũ không đạt quy tắc `check` được giữ nguyên. Với `unique` và `no_overlap`, lệnh cài đặt dừng khi còn dòng không đạt |
 | Đổi kiểu | Chỉ đổi được `text` sang `long_text` và `integer` sang `number`. Với kiểu khác, hãy thêm một trường mới |
@@ -294,4 +315,4 @@ Mọi thay đổi của mô hình nằm trong một transaction. Mỗi lần đ�
 
 ## Dùng cùng file SQL
 
-Ứng dụng có `entities` vẫn dùng được các phần khác của bản khai báo. Các file trong thư mục `database` chạy sau khi mô hình đã được áp dụng, nên thêm được trigger, hàm và view cho các bảng của mô hình. File SQL không nên sửa cột, quy tắc và quyền do lõi tạo, vì lõi không biết các thay đổi này. View cần ghi rõ tên cột thay cho `SELECT *`. Lõi tạo lại cột `search_text` khi các trường `text` và `code` thay đổi, và việc này bị PostgreSQL từ chối khi có view đang dùng cột đó.
+Ứng dụng có `entities` vẫn dùng được các phần khác của bản khai báo. Các file trong thư mục `database` chạy sau khi mô hình đã được áp dụng, nên thêm được trigger, hàm và view cho các bảng của mô hình. File SQL không nên sửa cột, quy tắc và quyền do lõi tạo, vì lõi không biết các thay đổi này. View cần ghi rõ tên cột thay cho `SELECT *`. Lõi tạo lại cột `search_text` khi các trường `text` và `code` thay đổi, và việc này bị PostgreSQL từ chối khi có view đang dùng cột đó. Lõi cũng tạo lại view `<thực thể>_view` mỗi khi cột của mô hình thay đổi, nên view trong file SQL cần đọc từ bảng.
