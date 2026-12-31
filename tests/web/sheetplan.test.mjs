@@ -5,6 +5,7 @@ import { DESCRIBED, WEB } from "./env.mjs";
 
 const { memorySource } = await import(`${WEB}model/js/services/memory.js`);
 const { readFrom } = await import(`${WEB}model/js/services/rows.js`);
+const { limitQuery } = await import(`${WEB}model/js/services/remote.js`);
 const { currentSheet, importRows, readTargets, rowsByKey } = await import(`${WEB}model/js/services/sheets.js`);
 const { Model } = await import(`${WEB}model/js/utils/model.js`);
 const { groupsOf, itemFrom, keysOf, matchedTargets, mayImport, targetsOf } = await import(`${WEB}model/js/utils/sheetplan.js`);
@@ -88,4 +89,21 @@ test("dữ liệu tải về sửa rồi nhập lại thì chỉ dòng có thay 
   assert.deepEqual([tables.de_nghi.length, tables.de_nghi[0].noi_dung, tables.de_nghi[0].tong_tien, told], [1, "Văn phòng phẩm quý I", 200_000, [2]]);
   const [same] = await importRows(orders, "so", [{ key: tables.de_nghi[0].so, data: { noi_dung: "Văn phòng phẩm quý I" } }], () => {});
   assert.equal(same.done, "same");
+});
+
+test("tìm dòng đang có theo tên dài thì chia thành nhiều lời gọi, vì cổng API từ chối địa chỉ quá 8 KB", async () => {
+  const names = Array.from({ length: 450 }, (_, at) => `Trường Tiểu học Nguyễn Văn Trỗi số ${at}`);
+  const asked = [];
+  readFrom({ listRows: async (_, entity, { filters: [limit], size }) => (asked.push([limit, size]), { rows: limit[2].map((ten, id) => ({ id, ten })), total: size }) });
+
+  const found = await rowsByKey(model, model.entity("mat_hang"), "ten", [...names, names[0]]);
+
+  assert.deepEqual([...found.keys()], names);
+  assert.deepEqual(asked.flatMap(([[, , values]]) => values), names);
+  const lengths = asked.map(([limit]) => new URLSearchParams([limitQuery(model.entity("mat_hang"), limit)]).toString().length);
+  assert.ok(Math.max(...lengths) < 4100, String(lengths));
+  assert.ok(asked.every(([[, , values], size]) => values.length === size && size <= 200));
+  asked.length = 0;
+  await rowsByKey(model, orders, "so", Array.from({ length: 450 }, (_, at) => at));
+  assert.deepEqual(asked.map(([, size]) => size), [200, 200, 50]);
 });

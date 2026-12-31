@@ -8,6 +8,7 @@ import { linesOf, listRows, people, sendRows } from "./rows.js";
 const PAGE = 500;
 const BATCH = 200;
 const LARGEST = 10_000;
+const LONGEST = 4000;
 const MOST_NAMES = 1000;
 
 export async function exportedRows(model, entity, asked, signal) {
@@ -63,9 +64,25 @@ export async function readTargets(model, targets, places, signal) {
 
 const batches = (items) => Array.from({ length: Math.ceil(items.length / BATCH) }, (_, index) => items.slice(index * BATCH, (index + 1) * BATCH));
 
+// Các giá trị cần tìm nằm trên địa chỉ của lời gọi, mà cổng API từ chối địa chỉ quá dài
+function packed(values) {
+  const found = [];
+  let left = 0;
+  for (const value of values) {
+    const length = encodeURIComponent(`"${value}",`).length;
+    if (left < length || found.at(-1).length === BATCH) {
+      found.push([]);
+      left = Math.max(LONGEST, length);
+    }
+    found.at(-1).push(value);
+    left -= length;
+  }
+  return found;
+}
+
 // Các dòng đang có, tìm theo giá trị không trùng của chúng
 export async function rowsByKey(model, entity, key, values, signal) {
-  const found = await Promise.all(batches([...new Set(values)]).map((part) => listRows(model, entity, { filters: [[key, "in", part]], size: part.length }, signal)));
+  const found = await Promise.all(packed([...new Set(values)]).map((part) => listRows(model, entity, { filters: [[key, "in", part]], size: part.length }, signal)));
   return new Map(found.flatMap(({ rows }) => rows).map((row) => [String(row[key]), row]));
 }
 
