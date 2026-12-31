@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { go, open } from "../../../shared/js/app/router.js";
+import { h } from "../../../shared/js/components/dom.js";
 import { notice } from "../../../shared/js/components/notice.js";
 import { drawPerson } from "../../../shared/js/layout/account.js";
 import { countInMenu, drawFrame, drawMenu } from "../../../shared/js/layout/frame.js";
 import { drawBell } from "../components/bell.js";
 import { countWaiting } from "../pages/waiting.js";
 import { memorySource } from "../services/memory.js";
+import { memoryForm } from "../services/memoryform.js";
 import { readFrom } from "../services/rows.js";
 import { BASE } from "../../../shared/js/utils/site.js";
 import { allHold } from "../utils/conditions.js";
 import { ledger } from "../utils/ledger.js";
 import { Model } from "../utils/model.js";
 import { castOf, keptTables } from "../utils/samples.js";
+import { openForm } from "./openform.js";
 import { routesOf, WAITING } from "./routes.js";
 
 const NO_RIGHTS = "Vai trò này chưa được cấp quyền trên bảng nào nên không thấy gì khi mở ứng dụng.";
@@ -29,12 +32,35 @@ function placeOf(model, tables, { path, table, print }) {
   return row ? `${entity.path(row.id)}/in/${print}` : entity.path();
 }
 
+// Người chưa đăng nhập chỉ thấy biểu mẫu công khai, không có menu và tài khoản
+function startForm(data, table, tables, samples) {
+  const forms = data.entities.flatMap(({ form }) => form ?? []);
+  const form = forms.find((item) => item.name === table) ?? forms[0];
+  tell({ people: forms.map(({ name: id, title: name }) => ({ id, name })), person: form.name });
+  const cast = castOf(data.roles.map((item) => item.name));
+  const { full: model } = new Model(data, { sub: null, realm_access: { roles: [] } });
+  const kept = keptTables(model.entities, tables ?? {}, samples, Date.now(), cast);
+  ledger(model, kept, null, cast).fill();
+  tell({ tables: kept });
+  document.getElementById("sidebar").hidden = true;
+  const { src } = document.getElementById("brand-logo");
+  document.querySelector(".topbar").classList.add("public-top");
+  document.querySelector(".topbar").replaceChildren(h("img", { src, alt: "" }), h("strong", { class: "brand-name" }, data.title));
+  document.getElementById("main").classList.add("public");
+  history.replaceState(null, "", `${BASE}gui/${form.name}`);
+  openForm({ title: data.title, form, source: memoryForm(data, form, kept, (changed) => tell({ tables: changed }), cast), place: "saigonos.xem-thu" });
+}
+
 function start({ model: data, role, person, tables, samples, logo, visit }) {
   drawFrame();
   document.documentElement.dataset.color = data.color;
   document.getElementById("brand-name").textContent = data.title;
   if (logo) {
     document.getElementById("brand-logo").src = URL.createObjectURL(logo);
+  }
+  if (!role) {
+    startForm(data, person, tables, samples);
+    return;
   }
   const cast = castOf(data.roles.map((item) => item.name));
   const peers = cast.filter((item) => item.roles.includes(role.name));

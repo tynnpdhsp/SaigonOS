@@ -4,11 +4,12 @@ import { h } from "../../../shared/js/components/dom.js";
 import { labeled, selectInput } from "../../../shared/js/components/labeled.js";
 import { button, link } from "../../../shared/js/components/link.js";
 import { notice } from "../../../shared/js/components/notice.js";
-import { facts, panel } from "../../../shared/js/components/panel.js";
+import { panel } from "../../../shared/js/components/panel.js";
 import { moment } from "../../../shared/js/utils/format.js";
 import { explained } from "../../../shared/js/utils/errors.js";
 import { inner } from "../../../shared/js/utils/names.js";
 import { commentsPanel } from "../components/comments.js";
+import { details, NOTHING } from "../components/details.js";
 import { flowPanel, stepsPanel } from "../components/flow.js";
 import { historyPanel } from "../components/history.js";
 import { columnsOf, lineTable, rowTable } from "../components/rowtable.js";
@@ -20,18 +21,8 @@ import { alias } from "../utils/model.js";
 import { shown } from "../utils/values.js";
 import { printsFor } from "./print.js";
 
-const NOTHING = "Chưa có";
 const PRINT = "mau-in";
 const RELATED = 5;
-
-function details(model, fields, row) {
-  const short = fields.filter((field) => field.type !== "long_text");
-  const long = fields.filter((field) => field.type === "long_text" && row[field.name]);
-  return [
-    short.length > 0 ? facts(short.map((field) => [field.title, shown(model, field, row, true) ?? h("span", { class: "muted" }, NOTHING)])) : null,
-    long.map((field) => h("div", { class: "passage" }, h("h3", {}, field.title), h("p", {}, row[field.name]))),
-  ];
-}
 
 const origin = (row) =>
   h("p", { class: "origin" }, `${row.owner_name ? `${row.owner_name} tạo` : "Tạo"} lúc ${moment(row.created_at)}, sửa lần cuối lúc ${moment(row.updated_at)}.`);

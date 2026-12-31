@@ -35,8 +35,9 @@ function messageOf(status, text, data) {
   return `Máy chủ trả lời lỗi ${status}.`;
 }
 
-async function reply(path, { method = "GET", json, content, headers = {}, signal } = {}) {
-  const sent = { ...headers, Authorization: `Bearer ${await accessToken()}` };
+// Trang công khai gọi API với signed là false, vì người gửi không đăng nhập
+async function reply(path, { method = "GET", json, content, headers = {}, signal, signed = true } = {}) {
+  const sent = { ...headers, ...(signed ? { Authorization: `Bearer ${await accessToken()}` } : {}) };
   let body;
   if (json !== undefined) {
     sent["Content-Type"] = "application/json";
@@ -54,7 +55,7 @@ async function reply(path, { method = "GET", json, content, headers = {}, signal
     }
     throw new ApiError(0, UNREACHABLE);
   }
-  if (found.status === 401) {
+  if (signed && found.status === 401) {
     await login();
   }
   if (!found.ok) {

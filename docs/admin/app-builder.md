@@ -174,6 +174,19 @@ Phần Chỉ hiện các dòng đặt bộ lọc của màn hình. Bộ lọc nh
 
 Phần Trang chi tiết chia trang của mỗi dòng thành các thẻ, ví dụ Nội dung, Trao đổi và Quá trình.
 
+### Biểu mẫu công khai
+
+Biểu mẫu công khai để người chưa đăng nhập gửi dữ liệu vào một bảng, ví dụ người dân gửi phản ánh. Chọn bảng rồi bấm Mở biểu mẫu, sau đó đặt:
+
+- Tên biểu mẫu, đoạn hướng dẫn và lời cảm ơn.
+- Các trường người gửi điền. Trường người, trường liên kết, trường tự tính và trường giới hạn người nhập không dùng được ở đây.
+- Các trường xem được bằng mã tra cứu, ví dụ Trạng thái và Trả lời. Mã này hiện ra khi gửi xong.
+- Số lần gửi tối đa trong 10 phút từ một địa chỉ mạng.
+
+Bấm Xem thử biểu mẫu để điền thử như người gửi, rồi đổi vai trò để xem cán bộ nhận được gì. Sau khi phát hành, trang của ứng dụng trên console và cuối danh sách của bảng có đường dẫn để gửi cho mọi người. Bấm Đóng biểu mẫu và phát hành lại thì trang ngừng nhận, dữ liệu đã nhận được giữ nguyên. Trang [Biểu mẫu công khai](../apps/public-forms.md) trình bày các giới hạn chống gửi dồn dập.
+
+![Đặt biểu mẫu công khai của bảng Phản ánh](../assets/console/builder-public.png)
+
 ### Trang chủ
 
 Trang chủ gồm các khối xếp từ trên xuống:
@@ -209,7 +222,7 @@ Trang chi tiết của dòng có nút In. Người dùng in ra giấy A4, lưu t
 
 ## Xem thử
 
-Mục Xem thử mở đúng các màn hình sẽ phát hành, với dữ liệu mẫu. Ô Xem với vai trò cho biết mỗi vai trò thấy gì và làm được gì. Ô bên cạnh chọn một người trong vai trò đó, để thử bước cần nhiều người duyệt hoặc quyền theo đơn vị. Quy trình, thông báo và việc tự động đều chạy ở đây, trừ các việc theo ngày và theo lịch. Ô tiếp theo đổi sang cỡ màn hình điện thoại.
+Mục Xem thử mở đúng các màn hình sẽ phát hành, với dữ liệu mẫu. Ô Xem với vai trò cho biết mỗi vai trò thấy gì và làm được gì. Ô bên cạnh chọn một người trong vai trò đó, để thử bước cần nhiều người duyệt hoặc quyền theo đơn vị. Chọn Người chưa đăng nhập để mở biểu mẫu công khai. Quy trình, thông báo và việc tự động đều chạy ở đây, trừ các việc theo ngày và theo lịch. Ô tiếp theo đổi sang cỡ màn hình điện thoại.
 
 Dữ liệu ở đây nằm trong trình duyệt. Thêm, sửa, xóa ở đây không ảnh hưởng tới dữ liệu thật.
 

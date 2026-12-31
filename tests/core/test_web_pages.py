@@ -11,6 +11,7 @@ PAGES = {
     "console": ("console/index.html", "/console/", "main.js"),
     "cong": ("portal/index.html", "/portal/", "main.js"),
     "ung-dung": (f"{MODEL}/index.html", "/apps/{{name}}/", "main.js"),
+    "cong-khai": (f"{MODEL}/public.html", "/apps/{{name}}/", "public.js"),
     "xem-thu": (f"{MODEL}/preview.html", "/console/xem-thu/", "preview.js"),
 }
 SCRIPTS = sorted(WEB.rglob("*.js"))

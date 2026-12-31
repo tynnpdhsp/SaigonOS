@@ -74,6 +74,9 @@ FLOW_DROPPED = "Bỏ quy trình của bảng {table}, trạng thái của các d
 LOOK_CHANGED = "Đổi cách hiển thị của bảng {table}."
 RULES_CHANGED = "Đổi quy tắc của bảng {table}."
 ACCESS_CHANGED = "Đổi quyền của bảng {table}."
+PUBLIC_ON = "Mở biểu mẫu công khai của bảng {table} tại {place}."
+PUBLIC_CHANGED = "Đổi biểu mẫu công khai của bảng {table}."
+PUBLIC_OFF = "Đóng biểu mẫu công khai của bảng {table}."
 SCREENS_CHANGED = "Đổi các màn hình và mẫu in của bảng {table}."
 
 NEEDS_DEFAULT = (
@@ -242,8 +245,17 @@ class Builder:
         if entity.automations:
             count = len(entity.automations)
             self.lines.append(AUTOMATIONS_SET.format(table=entity.title, count=count))
+        self.tell_public(None, entity)
         computed = {field.name: self.made_of(entity, field) for field in self.computed(entity)}
         return Stored(entity=entity, programs=self.renew(entity, {}, []), computed=computed)
+
+    def tell_public(self, old: Entity | None, entity: Entity) -> None:
+        before = old.public if old is not None else None
+        if before == entity.public:
+            return
+        place = f"/apps/{self.programs.schema.replace('_', '-')}/gui/{entity.name}"
+        text = PUBLIC_OFF if entity.public is None else PUBLIC_CHANGED if before else PUBLIC_ON
+        self.lines.append(text.format(table=entity.title, place=place))
 
     def state_index(self, entity: Entity) -> str:
         return (
@@ -636,6 +648,7 @@ class Builder:
             self.lines.append(text.format(table=entity.title))
         if old.entity.access != entity.access:
             self.lines.append(ACCESS_CHANGED.format(table=entity.title))
+        self.tell_public(None if old.hidden else old.entity, entity)
         screens = {"views", "tabs", "prints"}
         if old.entity.model_dump(include=screens) != entity.model_dump(include=screens):
             self.lines.append(SCREENS_CHANGED.format(table=entity.title))

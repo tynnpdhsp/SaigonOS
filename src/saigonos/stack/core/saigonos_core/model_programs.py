@@ -71,10 +71,13 @@ TAKES_OF = {
     "deleted": "()",
     "restore": "(bigint)",
     "import": "(text, jsonb)",
+    "send": "(jsonb)",
+    "result": "(bigint)",
 }
 NOT_EDITOR = "Vai trò của bạn không được nhập hoặc sửa trường {field}."
 AFTER_START = "{end} phải sau {start}."
 NOT_BEFORE_START = "{end} không được trước {start}."
+SENDER = "Người gửi công khai"
 NOT_KEPT = "Không tìm thấy dữ liệu đã xóa này. Dữ liệu đã được khôi phục hoặc đã quá 30 ngày."
 
 Column = Callable[[str], str]
@@ -258,13 +261,15 @@ class Programs:
             "deleted": self.deleted(entity),
             "restore": self.restore(entity),
             "import": self.importing(entity),
+            "send": self.sending(entity),
+            "result": self.result(entity),
         }
         if entity.workflow is not None:
             flow = FlowPrograms(self, entity, entity.workflow)
             found |= {name: Program(parts) for name, parts in flow.of().items()}
         automated = AutomationPrograms(self, entity).of()
         found |= {name: Program(parts) for name, parts in automated.items()}
-        if entity.workflow is not None or entity.comments:
+        if entity.workflow is not None or entity.comments or entity.public is not None:
             forget = (
                 f"CREATE TRIGGER forget AFTER DELETE ON {quoted(entity.name)} "
                 "FOR EACH ROW EXECUTE FUNCTION core.forget_row()"
@@ -908,6 +913,42 @@ class Programs:
         )
         user = quoted(f"{self.schema}_user")
         return Program((text, f"GRANT EXECUTE ON FUNCTION {name}{TAKES_OF['import']} TO {user}"))
+
+    # Hai hàm của biểu mẫu công khai chỉ service core gọi được. Lần gửi chỉ điền các cột đã khai
+    def sending(self, entity: Entity) -> Program | None:
+        if entity.public is None:
+            return None
+        fields = [entity.field(name) for name in entity.public.fields]
+        values = {}
+        for field in filter(None, fields):
+            column, default = quoted(field.name), literal(field)
+            told = f"CASE WHEN data ? {quote(field.name)} THEN given.{column} ELSE {default} END"
+            values[column] = told if default else f"given.{column}"
+        table, given = self.table(entity), ", ".join(values.values())
+        text = (
+            f"CREATE FUNCTION {quoted(f'send_{entity.name}')}(data jsonb) RETURNS bigint\n"
+            "LANGUAGE sql SECURITY DEFINER\nSET search_path = ''\nAS $program$\n"
+            f"    INSERT INTO {table} AS row ({', '.join(values)}, owner_name)\n"
+            f"    SELECT {given}, {quote(SENDER)}\n"
+            f"    FROM pg_catalog.jsonb_populate_record(NULL::{table}, data) AS given\n"
+            "    RETURNING row.id;\n$program$"
+        )
+        return Program((text,))
+
+    def result(self, entity: Entity) -> Program | None:
+        if entity.public is None or not entity.public.results:
+            return None
+        shown = ", ".join(
+            f"{quote(name)}, row.{quoted(name)}"
+            for name in dict.fromkeys([*entity.public.results, "created_at"])
+        )
+        text = (
+            f"CREATE FUNCTION {quoted(f'result_{entity.name}')}(item bigint) RETURNS jsonb\n"
+            "LANGUAGE sql STABLE SECURITY DEFINER\nSET search_path = ''\nAS $program$\n"
+            f"    SELECT pg_catalog.jsonb_build_object({shown})\n"
+            f"    FROM {self.table(entity)} AS row WHERE row.id = item;\n$program$"
+        )
+        return Program((text,))
 
     def guard(self, entity: Entity, rule: EntityRule) -> Program:
         table, name = quoted(entity.name), quoted(rule_name(entity.name, rule.name))

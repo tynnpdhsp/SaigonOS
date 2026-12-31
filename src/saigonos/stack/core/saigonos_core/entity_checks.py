@@ -7,6 +7,7 @@ from pydantic_core import InitErrorDetails, PydanticCustomError
 from saigonos_core.automation_checks import automations_flaws
 from saigonos_core.entities import LABELS, Entity
 from saigonos_core.modeling import Flaw, model_flaws
+from saigonos_core.public_checks import public_flaws
 from saigonos_core.screen_checks import home_flaws, menu_flaws, screens_flaws
 from saigonos_core.screens import Block, MenuItem
 from saigonos_core.viewer_checks import viewers_flaws
@@ -149,6 +150,7 @@ def entity_errors(entities: list[Entity], roles: set[str] | None) -> list[InitEr
             *automations_flaws(entities),
             *screens_flaws(entities),
             *viewers_flaws(entities),
+            *public_flaws(entities),
         ]
     )
 

@@ -9,6 +9,7 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ### Thêm
 
+- Biểu mẫu công khai với `public`: người chưa đăng nhập gửi dữ liệu và file vào một bảng tại `/apps/<ứng dụng>/gui/<thực thể>`, rồi tra cứu kết quả bằng mã. Số lần gửi được giới hạn theo địa chỉ mạng. Trang `docs/apps/public-forms.md` hướng dẫn cách dùng.
 - Trường liên kết chọn được nhiều dòng của bảng khác với `many`. Số liệu, bộ lọc và việc tự động đi theo mọi dòng được chọn. Dòng đang được chọn thì không xóa được.
 - Nhập Excel cập nhật được dòng đang có, tìm theo mã tự tăng hoặc một trường không trùng. Bảng có bảng con nhập được cả các dòng con. Dữ liệu đang có tải về được theo đúng dạng để sửa rồi nhập lại.
 - Khi nhập Excel, ô của trường chọn nhiều người và trường liên kết nhiều dòng nhận nhiều tên.

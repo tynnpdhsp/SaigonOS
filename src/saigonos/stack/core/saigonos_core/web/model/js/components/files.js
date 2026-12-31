@@ -68,7 +68,7 @@ export function fileBox(field, id, value) {
 
   function draw() {
     list.replaceChildren(...files.map((file) => fileItem(file, () => drop(file))));
-    opener.hidden = files.length + sending >= (field.many ? MOST : 1);
+    opener.hidden = files.length + sending >= (field.many ? (field.most ?? MOST) : 1);
     waiting.hidden = sending === 0;
   }
 

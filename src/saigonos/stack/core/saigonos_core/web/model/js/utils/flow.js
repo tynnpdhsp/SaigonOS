@@ -62,7 +62,7 @@ function reached(doer, action, row, hat, entity, presser) {
   if (doer.own) {
     return hat.id === row.owner;
   }
-  if (!action.owner_too && (hat.id === row.owner || presser === row.owner)) {
+  if (!action.owner_too && row.owner !== null && (hat.id === row.owner || presser === row.owner)) {
     return false;
   }
   if (doer.person) {

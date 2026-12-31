@@ -19,7 +19,7 @@ ORDER BY deleted_at, file_id
 LIMIT $2
 """
 DONE = "DELETE FROM core.file_deletions WHERE file_id = $1"
-FORGET = "SELECT core.drop_deleted_rows()"
+FORGET = "SELECT core.drop_deleted_rows(), core.drop_unsent()"
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +48,7 @@ class Deletions:
                     self.interval,
                 )
 
-    # Dòng đã xóa quá 30 ngày không khôi phục được nữa, file của dòng cũng được xóa
+    # Dòng đã xóa quá 30 ngày cùng file của dòng, và file tải lên biểu mẫu công khai mà không gửi
     async def forget_old_rows(self) -> None:
         async with self.database.transaction() as connection:
             await connection.execute(FORGET)

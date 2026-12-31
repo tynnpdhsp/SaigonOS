@@ -25,6 +25,7 @@ from saigonos_core import (
     notifications,
     portal,
     processes,
+    public_api,
     realtime,
     screen_settings,
     tasks,
@@ -61,6 +62,7 @@ from saigonos_core.telegram import (
 )
 from saigonos_core.telegram import configured as telegram_configured
 from saigonos_core.telegram_receiver import Receiver
+from saigonos_core.tickets import Tickets
 from saigonos_core.tokens import TokenVerifier
 
 DESCRIPTION = (
@@ -343,6 +345,7 @@ def create_app(
     app.state.scans = scans
     app.state.clamav = clamav
     app.state.downloads = DownloadLinks(settings.download_key)
+    app.state.tickets = Tickets(settings.download_key)
     app.state.operaton = operaton
     app.state.processes = definitions
     app.state.scopes = scopes or Scopes(database)
@@ -370,6 +373,7 @@ def create_app(
     app.include_router(telegram_links.router)
     app.include_router(colleagues.router)
     app.include_router(screen_settings.router)
+    app.include_router(public_api.router)
     app.include_router(portal.router)
     app.include_router(ui.router)
     app.include_router(console.router)

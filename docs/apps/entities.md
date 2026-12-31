@@ -63,6 +63,7 @@ Mỗi thực thể là một bảng trong schema của ứng dụng. Ví dụ sa
 | `views` | Không | Các [màn hình](entity-screens.md#màn-hình-của-thực-thể): danh sách, bảng Kanban, lịch, lưới ảnh, báo cáo |
 | `tabs` | Không | Các [thẻ của trang chi tiết](entity-screens.md#trang-chi-tiết) |
 | `prints` | Không | Các [mẫu in](entity-screens.md#mẫu-in) ra giấy A4 hoặc file Word |
+| `public` | Không | [Biểu mẫu công khai](public-forms.md) để người chưa đăng nhập gửi dữ liệu |
 
 Một ứng dụng có tối đa 40 thực thể.
 

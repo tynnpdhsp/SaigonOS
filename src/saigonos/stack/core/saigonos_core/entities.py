@@ -23,6 +23,7 @@ from saigonos_core.patterns import (
     Take,
     Title,
 )
+from saigonos_core.public_forms import PUBLIC_RULES, PublicForm
 from saigonos_core.screen_rules import SCREEN_LITERALS, SCREEN_RULES, TAKE_LITERAL
 from saigonos_core.screens import PRINTS, TABS, VIEWS, Print, Tab, View
 from saigonos_core.workflows import DUE_AT, STATE, STATE_AT, Workflow
@@ -223,7 +224,7 @@ ENTITY_RULES = {
     ("entities", "workflow", "actions", "by", "roles"): ROLE_RULE,
     ("entities", "workflow", "actions", "when", "field"): PATH_RULE,
     ("entities", "workflow", "actions", "when", "other"): PATH_RULE,
-    **{("entities", *place): rule for place, rule in SCREEN_RULES.items()},
+    **{("entities", *place): rule for place, rule in (SCREEN_RULES | PUBLIC_RULES).items()},
 }
 ENTITY_LITERALS = {
     ("entities", "fields", "type"): f"Kiểu của trường phải là {', '.join(TYPES)}.",
@@ -308,6 +309,7 @@ ENTITY_ERRORS = frozenset(
         "workflow_doer",
         "screen",
         "screen_option",
+        "public_form",
     }
 )
 
@@ -839,6 +841,13 @@ class Entity(BaseModel):
         default_factory=list,
         max_length=PRINTS,
         description="Các mẫu in của mỗi dòng, in ra giấy A4 hoặc tải về file Word.",
+    )
+    public: PublicForm | None = Field(
+        None,
+        description=(
+            "Biểu mẫu để người chưa đăng nhập gửi dữ liệu vào bảng, tại đường dẫn "
+            "/apps/<ứng dụng>/gui/<thực thể>."
+        ),
     )
 
     @property

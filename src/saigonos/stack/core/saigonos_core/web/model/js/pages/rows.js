@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { h } from "../../../shared/js/components/dom.js";
-import { button, link } from "../../../shared/js/components/link.js";
+import { button, link, outside } from "../../../shared/js/components/link.js";
 import { inner } from "../../../shared/js/utils/names.js";
+import { BASE } from "../../../shared/js/utils/site.js";
 import { boardScreen } from "../screens/board.js";
 import { calendarScreen } from "../screens/calendar.js";
 import { galleryScreen } from "../screens/gallery.js";
@@ -48,6 +49,9 @@ export async function rowsPage({ model, entity, query, signal, go }) {
   const words = asked.search.split(/\s+/).filter(Boolean);
   const filters = filtersOf(entity, [...limitsOf(entity, screen.where), ...asked.limits]);
   const { tools, content } = await SCREENS[screen.kind]({ model, entity, screen, asked, kept, words, filters, open, signal, go });
-  const deleted = entity.can("delete") ? h("p", {}, link(entity.path("da-xoa"), `Xem các ${inner(entity.title)} đã xóa`)) : null;
-  return { title: entity.title, tools: [...tools, ...adding(entity, go)], content: [tabs(entity, screen), ...content, deleted] };
+  const more = [
+    entity.can("delete") ? link(entity.path("da-xoa"), `Xem các ${inner(entity.title)} đã xóa`) : null,
+    entity.public ? outside(`${BASE}gui/${entity.name}`, "Mở biểu mẫu công khai") : null,
+  ].filter(Boolean);
+  return { title: entity.title, tools: [...tools, ...adding(entity, go)], content: [tabs(entity, screen), ...content, more.length > 0 ? h("p", { class: "more-links" }, more) : null] };
 }

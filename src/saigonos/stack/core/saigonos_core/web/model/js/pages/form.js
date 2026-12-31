@@ -21,7 +21,7 @@ const WRONG = "Có ô chưa đúng. Hãy xem lời nhắc dưới từng ô.";
 const seenOnNew = (entity) => (field) =>
   field.type !== "code" && (field.type !== "rollup" || entity.parts.includes(field.rollup.table)) && (isComputed(field) || entity.edits(field));
 
-function formPage({ model, entity, go }, { row = null, lines = [], starts = {}, given = {}, title, back, store }) {
+export function formPage({ model, entity, go }, { row = null, lines = [], starts = {}, given = {}, title, back, store, action = "Lưu" }) {
   const { groups, parts } = layoutOf(entity);
   let taken = {};
   const form = rowForm(entity, {
@@ -40,7 +40,7 @@ function formPage({ model, entity, go }, { row = null, lines = [], starts = {}, 
     .map((group) => ({ fields: group.fields, node: panel(group.title, h("div", { class: "fields" }, group.fields.map((field) => form.nodeOf(field)))) }));
   const problem = h("div");
   const sending = entity.flow?.sending(row?.[STATE] ?? entity.flow.first.name) ?? null;
-  const save = h("button", { type: "submit", class: sending ? "button button-secondary" : "button" }, "Lưu");
+  const save = h("button", { type: "submit", class: sending ? "button button-secondary" : "button" }, action);
   const send = sending ? h("button", { type: "submit", class: "button", value: "gui" }, `Lưu và ${inner(sending.title)}`) : null;
   const needed = [entity, ...entity.lines.map((part) => part.blank)].some((item) => item.fields.some((field) => field.required));
   const node = h(
