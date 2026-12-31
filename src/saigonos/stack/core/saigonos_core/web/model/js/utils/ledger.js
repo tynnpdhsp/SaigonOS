@@ -7,12 +7,14 @@ import { STATE } from "./flow.js";
 import { isMany, kindOf, nameOf } from "./model.js";
 import { dayOf, defaultOf } from "./moments.js";
 import { pastOf } from "./pasts.js";
+import { pointsAt } from "./points.js";
 import { dueOf, logOf, turns } from "./turns.js";
 
 const PASSES = 20;
 const STOPS = { check: [400, "23514"], unique: [409, "23505"], no_overlap: [400, "23P01"] };
 
 const GONE = "insert or update on table";
+const notEditor = ({ title }) => `Vai trò của bạn không được nhập hoặc sửa trường ${title}.`;
 
 const namesIn = (conditions) => conditions.flatMap(({ field, other }) => (other === undefined ? [field] : [field, other]));
 
@@ -48,7 +50,7 @@ export function ledger(model, tables, refuse, crowd = []) {
     return takenFrom(
       field,
       rowsOf(source)
-        .filter((item) => pairs.every(([name, value]) => value !== null && item[name] === value))
+        .filter((item) => pairs.every(([name, value]) => value !== null && pointsAt(item[name], value)))
         .map((item) => readerOf(source, item)),
     );
   }
@@ -156,10 +158,26 @@ export function ledger(model, tables, refuse, crowd = []) {
     }
   }
 
+  const lost = (entity, field) => refuse(409, "23503", `${GONE} "${entity.name}" violates foreign key constraint "${entity.name}_${field.name}_ref"`);
+  const knows = (field, ids) => {
+    const known = new Set(rowsOf(model.entity(field.entity)).map((item) => item.id));
+    return ids.every((id) => known.has(id));
+  };
+
+  function point(entity, before, row) {
+    for (const field of entity.fields.filter((item) => item.entity && item.many && changedIn(entity, [item.name], before, row))) {
+      const ids = [...new Set(row[field.name] ?? [])];
+      if (!knows(field, ids)) {
+        lost(entity, field);
+      }
+      row[field.name] = ids.length > 0 ? ids : null;
+    }
+  }
+
   function guard(entity, before, row) {
     for (const field of entity.fields.filter((item) => !entity.edits(item))) {
       if (!same(field, row[field.name], before ? before[field.name] : defaultOf(field, entity.person))) {
-        refuse(403, "42501", `Vai trò của bạn không được nhập hoặc sửa trường ${field.title}.`);
+        refuse(403, "42501", notEditor(field));
       }
     }
   }
@@ -169,6 +187,7 @@ export function ledger(model, tables, refuse, crowd = []) {
       guard(entity, before, row);
     }
     choose(entity, before, row);
+    point(entity, before, row);
     const { hidden, values } = shownPart(entity, row, linkedOf(entity, row));
     for (const field of entity.fields.filter(({ name }) => hidden.has(name))) {
       row[field.name] = values[field.name];
@@ -232,6 +251,10 @@ export function ledger(model, tables, refuse, crowd = []) {
   }
 
   function change(entity, id, values, acting = false) {
+    const blind = acting ? undefined : entity.fields.find((field) => field.name in values && !entity.sees(field));
+    if (blind) {
+      refuse(403, "42501", notEditor(blind));
+    }
     const row = rowsOf(entity).find((item) => item.id === id);
     const before = { ...row };
     Object.assign(row, values, { updated_at: new Date().toISOString() });
@@ -256,6 +279,23 @@ export function ledger(model, tables, refuse, crowd = []) {
     }
     return row;
   }
+
+  // Dòng khôi phục giữ mọi giá trị lúc xóa, coi như chưa từng bị xóa nên việc tự động không chạy lại
+  let returned = [];
+
+  function restore(entity, row) {
+    const gone = entity.fields.find((field) => field.entity && !knows(field, [row[field.name] ?? []].flat()));
+    if (gone) {
+      lost(entity, gone);
+    }
+    check(entity, row);
+    entity.rules.filter((rule) => rule.kind !== "check").forEach((rule) => checkRule(entity, rule, null, row));
+    rowsOf(entity).push(row);
+    returned.push([entity.name, structuredClone(row)]);
+  }
+
+  const withReturned = (before) =>
+    returned.reduce((all, [name, row]) => ({ ...all, [name]: [...(all[name] ?? []), row] }), before);
 
   const automate = automation({ model, tables, crowd, readerOf, ledger: { add, change }, flow });
 
@@ -283,13 +323,15 @@ export function ledger(model, tables, refuse, crowd = []) {
     },
 
     change,
+    restore,
 
     save(work) {
       const kept = structuredClone(tables);
+      returned = [];
       try {
         const result = work();
-        settled(kept);
-        automate(kept, settled);
+        settled(withReturned(kept));
+        automate(withReturned(kept), settled);
         return result;
       } catch (error) {
         Object.assign(tables, kept);

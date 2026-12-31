@@ -23,6 +23,7 @@ from saigonos_core.patterns import (
     Take,
     Title,
 )
+from saigonos_core.public_forms import PUBLIC_RULES, PublicForm
 from saigonos_core.screen_rules import SCREEN_LITERALS, SCREEN_RULES, TAKE_LITERAL
 from saigonos_core.screens import PRINTS, TABS, VIEWS, Print, Tab, View
 from saigonos_core.workflows import DUE_AT, STATE, STATE_AT, Workflow
@@ -44,7 +45,9 @@ DECIMALS = 6
 MONEY_DECIMALS = 2
 MOST_FILES = 20
 MOST_PEOPLE = 50
+MOST_LINKS = 50
 SEARCH_FIELD = "search_text"
+VIEW = "_view"
 PARENT = "parent"
 POSITION = "position"
 OWNER = "owner"
@@ -118,8 +121,9 @@ OPTIONS = {
     ),
     "default": (*TYPED, "choice", "person"),
     "role": ("person",),
-    "many": ("file", "person"),
+    "many": ("file", "person", "reference"),
     "editors": (*TYPED, *CHOSEN),
+    "viewers": (*TYPED, *CHOSEN, *COMPUTED),
     "pattern": ("code",),
     "at": ("code",),
     "formula": ("formula",),
@@ -151,6 +155,7 @@ ENTITY_RULES = {
     ("entities", "fields", "group"): TITLE_RULE,
     ("entities", "fields", "role"): ROLE_RULE,
     ("entities", "fields", "editors"): ROLE_RULE,
+    ("entities", "fields", "viewers"): ROLE_RULE,
     ("entities", "fields", "rollup", "match", "field"): NAME_RULE.format(example="nguoi"),
     ("entities", "fields", "rollup", "match", "to"): NAME_RULE.format(example="owner"),
     ("entities", "fields", "unit"): TITLE_RULE,
@@ -219,7 +224,7 @@ ENTITY_RULES = {
     ("entities", "workflow", "actions", "by", "roles"): ROLE_RULE,
     ("entities", "workflow", "actions", "when", "field"): PATH_RULE,
     ("entities", "workflow", "actions", "when", "other"): PATH_RULE,
-    **{("entities", *place): rule for place, rule in SCREEN_RULES.items()},
+    **{("entities", *place): rule for place, rule in (SCREEN_RULES | PUBLIC_RULES).items()},
 }
 ENTITY_LITERALS = {
     ("entities", "fields", "type"): f"Kiểu của trường phải là {', '.join(TYPES)}.",
@@ -288,6 +293,7 @@ ENTITY_ERRORS = frozenset(
         "field_pattern",
         "field_formula",
         "field_rollup",
+        "field_viewers",
         "duplicate_group",
         "choice_replaced",
         "condition_sides",
@@ -303,6 +309,7 @@ ENTITY_ERRORS = frozenset(
         "workflow_doer",
         "screen",
         "screen_option",
+        "public_form",
     }
 )
 
@@ -524,13 +531,21 @@ class EntityField(BaseModel):
         False,
         description=(
             f"Kiểu file nhận nhiều file, tối đa {MOST_FILES} file. Kiểu person chọn được nhiều "
-            f"người, tối đa {MOST_PEOPLE} người."
+            f"người, tối đa {MOST_PEOPLE} người. Kiểu reference chọn được nhiều dòng, tối đa "
+            f"{MOST_LINKS} dòng."
         ),
     )
     editors: list[RoleName] = Field(
         default_factory=list,
         description=(
             "Các role được nhập và sửa trường này. Bỏ trống thì ai sửa được dòng đều sửa được."
+        ),
+    )
+    viewers: list[RoleName] = Field(
+        default_factory=list,
+        description=(
+            "Các role được xem trường này, ví dụ lương hoặc số căn cước. Bỏ trống thì ai xem được "
+            "dòng đều xem được. Người khác nhận giá trị trống ở mọi lời gọi API."
         ),
     )
     pattern: Annotated[str, Field(pattern=TEXT_PATTERN, max_length=CODE_LENGTH)] | None = Field(
@@ -632,7 +647,7 @@ class EntityField(BaseModel):
             raise PydanticCustomError(
                 "field_option",
                 "Kiểu {type} không dùng được {option}.",
-                {"type": "person có many", "option": "unique"},
+                {"type": f"{self.type} có many", "option": "unique"},
             )
         if self.unique and self.type == "text" and self.longest > LONGEST_UNIQUE:
             raise PydanticCustomError(
@@ -763,7 +778,8 @@ class Entity(BaseModel):
         description=(
             "Trường kiểu text, code, long_text hoặc công thức cho ra chữ, dùng làm tên của mỗi "
             "dòng. "
-            "Mặc định là trường text đầu tiên không có format, sau đó tới code và long_text."
+            "Mặc định là trường text đầu tiên không có format và không giới hạn người xem, sau đó "
+            "tới code và long_text."
         ),
     )
     fields: list[EntityField] = Field(
@@ -826,16 +842,32 @@ class Entity(BaseModel):
         max_length=PRINTS,
         description="Các mẫu in của mỗi dòng, in ra giấy A4 hoặc tải về file Word.",
     )
+    public: PublicForm | None = Field(
+        None,
+        description=(
+            "Biểu mẫu để người chưa đăng nhập gửi dữ liệu vào bảng, tại đường dẫn "
+            "/apps/<ứng dụng>/gui/<thực thể>."
+        ),
+    )
 
     @property
     def label_field(self) -> str:
-        named = [field for field in self.fields if field.format is None]
+        named = [field for field in self.fields if field.format is None and not field.viewers]
         texts = [field.name for kind in LABELS for field in named if field.type == kind]
         return self.label or next(iter(texts), "id")
 
     @property
     def sections(self) -> list[str]:
         return [field.group for field in self.fields if field.group is not None]
+
+    @property
+    def masked(self) -> list[EntityField]:
+        return [field for field in self.fields if field.viewers]
+
+    # Bảng có trường giới hạn người xem được đọc qua một view che các trường đó
+    @property
+    def source(self) -> str:
+        return f"{self.name}{VIEW}" if self.masked else self.name
 
     def field(self, name: str) -> EntityField | None:
         return next((field for field in self.fields if field.name == name), None)

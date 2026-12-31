@@ -340,6 +340,10 @@ def test_model_of_older_core_gets_programs_and_unit_of_each_owner_quietly():
         "seen",
         "figures",
         "history",
+        "keep",
+        "deleted",
+        "restore",
+        "import",
         "rights",
         "owner_unit",
     }
@@ -388,6 +392,81 @@ def test_person_is_stored_with_name_that_nobody_writes():
     assert f"""core.person_name(NEW."nguoi_duyet", '{MANAGER}')""" in body
     name = '"people_don_nguoi_duyet"'
     assert f"SELECT * FROM core.app_people({name}.q, '{MANAGER}', {name}.most);" in text
+
+
+BOX = table("hop", field("ten"), field("cac_hang", "reference", entity="hang", many=True))
+
+
+def test_links_to_many_rows_are_kept_by_triggers():
+    counted = altered(
+        GOODS,
+        field("so_hop", "rollup", rollup={"table": "hop", "link": "cac_hang", "take": "count"}),
+    )
+    text = script(BOX, counted)
+
+    assert '"cac_hang" bigint[]' in text
+    assert 'CHECK (cardinality("cac_hang") <= 50)' in text
+    assert 'CREATE INDEX "hop_cac_hang_idx" ON "hop" USING gin ("cac_hang")' in text
+    assert "FOREIGN KEY" not in text
+    assert 'CREATE TRIGGER linked AFTER DELETE ON "hang"' in text
+    assert """source."cac_hang" @> ARRAY[OLD.id]""" in routine(text, "hang_linked")
+    assert """CONSTRAINT = 'hop_cac_hang_ref'""" in routine(text, "hop_compute")
+    assert 'unnest(row."cac_hang")' in routine(text, "hop_rollup")
+    assert 'source."cac_hang" @> ARRAY[goal.id]' in routine(text, "hop_rollup")
+
+
+def test_link_to_one_row_becomes_link_to_many_but_not_back():
+    one = altered(BOX, field("cac_hang", "reference", entity="hang"))
+    wider = change((one, GOODS), (BOX, GOODS))
+    text = ";\n".join(wider.statements)
+
+    assert 'DROP CONSTRAINT "hop_cac_hang_ref"' in text
+    assert 'USING CASE WHEN "cac_hang" IS NOT NULL THEN ARRAY["cac_hang"] END' in text
+    assert text.index("bigint[]") < text.index("USING gin")
+    assert wider.problems == []
+    [problem] = change((BOX, GOODS), (one, GOODS)).problems
+    assert problem.startswith("Trường Cac hang của bảng Hop đang chọn nhiều dòng")
+
+
+def test_deleted_rows_are_kept_for_those_who_may_delete_them():
+    text = script(*ALL)
+
+    kept = 'CREATE TRIGGER keep BEFORE DELETE ON "phieu" FOR EACH ROW EXECUTE FUNCTION '
+    assert f"{kept}core.keep_row('dong')" in text
+    assert "core.keep_row()" in text
+    assert text.count("CREATE TRIGGER keep") == 2
+    listed = re.search(r'CREATE FUNCTION "deleted_phieu".*?\$program\$;', text, re.S)[0]
+    assert MANAGER in listed
+    assert STAFF not in listed
+    restore = re.search(r'CREATE FUNCTION "restore_phieu".*?\$program\$;', text, re.S)[0]
+    assert "SET LOCAL saigonos.restoring = ',phieu,dong,'" in restore
+    assert '{"phieu": ["thue"], "dong": ["tien"]}' in restore
+
+
+def test_restored_line_keeps_what_it_took_from_the_linked_row():
+    body = routine(script(*ALL), "dong_compute").split("RETURN NEW;")[0]
+
+    assert "TG_OP = 'INSERT' AND strpos(" in body
+    assert "',dong,') > 0 THEN" in body
+    taken = body[body.index("IF strpos(") :]
+    assert "',dong.tien,') > 0 THEN" in taken
+    assert 'SELECT target."gia" INTO "link_hang"' in taken
+    assert "OLD." not in body
+
+
+def test_import_finds_rows_only_by_fields_that_never_repeat():
+    code = field("so", "code", pattern="P-{year}-{number:3}")
+    yearly = field("so_nam", "code", pattern="{number:2:year}/P")
+    text = script(altered(ORDER, code, yearly, field("ma", unique=True)), LINE, GOODS)
+
+    called = "SELECT core.import_rows"
+    lines = "ARRAY['dong']::text[], ARRAY['dong']::text[]"
+    assert (
+        f"""{called}('"kho"."phieu"', '"kho"."phieu"', {lines}, ARRAY['so', 'ma']::text[]""" in text
+    )
+    none = ", ".join(["ARRAY[]::text[]"] * 3)
+    assert f"""{called}('"kho"."hang"', '"kho"."hang"', {none}, key, items)""" in text
+    assert "import_dong" not in text
 
 
 def test_files_are_linked_to_their_row():

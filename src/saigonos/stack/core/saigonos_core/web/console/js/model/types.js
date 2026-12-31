@@ -41,6 +41,7 @@ export const NAMING = new Set(["text", "long_text", "code"]);
 export const MAKER = { name: "owner", title: "Người tạo", type: "person" };
 const TYPED = ["text", "long_text", "integer", "number", "boolean", "date", "datetime", "time"];
 const ENTERED = [...TYPED, "choice", "multi_choice", "reference", "person", "file"];
+const EVERY = [...ENTERED, "code", "formula", "rollup"];
 const OPTIONS = {
   required: ENTERED,
   unique: ["text", "integer", "number", "date", "datetime", "time", "choice", "reference", "person"],
@@ -55,8 +56,9 @@ const OPTIONS = {
   default: [...TYPED, "choice", "person"],
   show_when: ENTERED,
   editors: ENTERED,
+  viewers: EVERY,
   role: ["person"],
-  many: ["file", "person"],
+  many: ["file", "person", "reference"],
   at: ["code"],
   entity: ["reference"],
   pattern: ["code"],
@@ -86,6 +88,9 @@ export function kindOf(entity, field, kinds) {
   const type = typeOf(field);
   if (type === "rollup" && field.rollup?.take === "count") {
     return "number";
+  }
+  if (type === "reference" && field.many) {
+    return "links";
   }
   return type === "formula" || type === "rollup" ? (kinds[`${entity.name}.${field.name}`] ?? "number") : (KINDS[type] ?? type);
 }

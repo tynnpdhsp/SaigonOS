@@ -26,6 +26,7 @@ NOW = "now"
 ME = "me"
 LIST = "list"
 LINK = "link"
+LINKS = "links"
 FILE = "file"
 MOVING = ((DATE, TODAY), (DATETIME, NOW), (PERSON, ME), (PEOPLE, ME))
 PERIODS = (
@@ -137,7 +138,7 @@ def condition_problem(
     if condition.op not in ("=", "!=") and subject.kind not in ORDERED:
         return f"Trường {subject.title} chỉ xét được bằng hoặc khác, có giá trị hoặc để trống."
     if condition.other is None:
-        if subject.kind in (LINK, FILE):
+        if subject.kind in (LINK, LINKS, FILE):
             return f"Trường {subject.title} chỉ xét được có giá trị hoặc để trống."
         wanted = value_problem(condition, subject, periods)
         return wanted and f"Giá trị so sánh với trường {subject.title} phải là {wanted}."
@@ -147,6 +148,8 @@ def condition_problem(
     alike = (other.kind, other.entity) == (subject.kind, subject.entity)
     if subject.kind == PEOPLE:
         alike = other.kind == PERSON
+    if subject.kind == LINKS:
+        alike = (other.kind, other.entity) == (LINK, subject.entity)
     if not alike or subject.kind in (LIST, FILE):
         return f"Không so sánh được trường {subject.title} với trường {other.title}."
     return None
@@ -189,7 +192,7 @@ def condition_sql(
     if isinstance(condition.value, list):
         return any_sql(first, condition, kind, unknown)
     second = column(condition.other) if condition.other else literal(condition, kind)
-    if kind in (LIST, PEOPLE):
+    if kind in (LIST, PEOPLE, LINKS):
         found = f"coalesce({second} = ANY ({first}), false)"
         return found if condition.op == "=" else f"NOT {found}"
     if not unknown and condition.op == "!=":

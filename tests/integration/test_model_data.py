@@ -423,10 +423,113 @@ def field_of(entity, name):
     return next(field for field in entity["fields"] if field["name"] == name)
 
 
+def deleted(shop, user, table):
+    return shop.api.rows(user, f"rpc/deleted_{table}")
+
+
+def restored(shop, user, table, row):
+    return shop.api.call(user, "POST", f"rpc/restore_{table}", {"item": row})
+
+
+def without_time(row):
+    return {name: value for name, value in row.items() if name != "updated_at"}
+
+
+def test_deleted_request_comes_back_with_its_number_lines_and_prices(shop):
+    api, manager = shop.api, shop.manager
+    lines = [{"mat_hang": shop.printer, "so_luong": 1}, {"mat_hang": shop.paper, "so_luong": 3}]
+    row = save(shop, shop.staff, {"noi_dung": "Máy in", "nhan": ["gap"]}, lines)
+    names = ("id", "position", "mat_hang", "so_luong", "don_gia", "thanh_tien")
+    before = api.row(manager, "de_nghi", row)
+    kept = lines_of(shop, manager, row, *names)
+    taken = api.row(manager, "mat_hang", shop.printer)["da_dat"]
+
+    assert api.call(shop.staff, "DELETE", f"de_nghi?id=eq.{row}&select=id").body == b"[]"
+    assert api.call(manager, "DELETE", f"de_nghi?id=eq.{row}&select=id").status == 200
+    assert api.row(manager, "mat_hang", shop.printer)["da_dat"] == taken - 1
+    price = api.row(manager, "mat_hang", shop.printer)["don_gia"]
+    api.change(manager, "mat_hang", shop.printer, don_gia=price * 2)
+    [found] = [item for item in deleted(shop, manager, "de_nghi") if item["item"] == row]
+    assert (found["title"], found["owner_name"], found["deleted_name"]) == (
+        ("Máy in", "Thử Người", "Thử Người")
+    )
+    assert deleted(shop, shop.staff, "de_nghi") == []
+    assert restored(shop, shop.staff, "de_nghi", row).status == 404
+
+    assert restored(shop, manager, "de_nghi", row).status == 200
+    api.change(manager, "mat_hang", shop.printer, don_gia=price)
+    assert without_time(api.row(manager, "de_nghi", row)) == without_time(before)
+    assert lines_of(shop, manager, row, *names) == kept
+    assert api.row(manager, "mat_hang", shop.printer)["da_dat"] == taken
+    assert refused(restored(shop, manager, "de_nghi", row))[0] == 404
+    fresh = save(shop, shop.staff, {"noi_dung": "Đề nghị mới"}, [{"mat_hang": shop.paper}])
+    assert api.row(manager, "de_nghi", fresh)["so"] != before["so"]
+
+
+def test_deleted_booking_comes_back_only_when_its_time_is_still_free(shop):
+    api = shop.api
+    when = {"bat_dau": "2028-02-01T09:00:00+07:00", "ket_thuc": "2028-02-01T10:00:00+07:00"}
+    mine = api.add(shop.staff, "dat_phong", phong=shop.room, **when)
+    assert api.call(shop.staff, "DELETE", f"dat_phong?id=eq.{mine}&select=id").status == 200
+    other = api.add(shop.other, "dat_phong", phong=shop.room, **when)
+
+    assert deleted(shop, shop.other, "dat_phong") == []
+    assert restored(shop, shop.other, "dat_phong", mine).status == 404
+    assert refusal(restored(shop, shop.staff, "dat_phong", mine))[:2] == (400, "23P01")
+    assert [item["item"] for item in deleted(shop, shop.staff, "dat_phong")] == [mine]
+    assert api.call(shop.other, "DELETE", f"dat_phong?id=eq.{other}&select=id").status == 200
+    assert restored(shop, shop.staff, "dat_phong", mine).status == 200
+
+
+def imported(shop, user, table, key, items):
+    reply = shop.api.call(user, "POST", f"rpc/import_{table}", {"key": key, "items": items})
+    assert reply.status == 200, reply.body
+    return [item.get("done") or (item["code"], item["message"]) for item in json.loads(reply.body)]
+
+
+def test_import_adds_and_updates_each_request_with_its_lines(shop):
+    api, manager = shop.api, shop.manager
+    paper = lambda count: {"dong_hang": [{"mat_hang": shop.paper, "so_luong": count}]}  # noqa: E731
+    old = save(shop, manager, {"noi_dung": "Cũ", "nhan": ["gap"]}, paper(2)["dong_hang"] * 2)
+    number = api.row(manager, "de_nghi", old)["so"]
+    items = [
+        {"key": number, "data": {"noi_dung": "Đổi từ Excel"}, "lines": paper(7)},
+        {"key": None, "data": {"noi_dung": "Mới từ Excel"}, "lines": paper(1)},
+        {"key": None, "data": {"noi_dung": "Thiếu dòng hàng"}},
+        {"key": "DN-2000-9999", "data": {"noi_dung": "Không có số này"}, "lines": paper(1)},
+        {"key": number, "data": {"noi_dung": "Đổi từ Excel"}},
+        {"key": number, "data": {}, "lines": paper(8)},
+    ]
+    before = len(api.rows(manager, "de_nghi", select="id"))
+
+    assert imported(shop, manager, "de_nghi", "so", items) == [
+        *("changed", "added", ("23514", NO_LINES)),
+        *(("PT404", "Không tìm thấy dữ liệu có giá trị này"), "same", "changed"),
+    ]
+    row = api.row(manager, "de_nghi", old)
+    assert (row["so"], row["noi_dung"], row["nhan"]) == (number, "Đổi từ Excel", ["gap"])
+    assert lines_of(shop, manager, old, "so_luong") == [[8]]
+    assert len(api.rows(manager, "de_nghi", select="id")) == before + 1
+
+
+def test_import_keeps_the_rights_of_the_caller(shop):
+    price = [{"key": None, "data": {"ten": "Kẹp giấy", "don_gia": 1000}}]
+    [(code, _)] = imported(shop, shop.staff, "mat_hang", None, price)
+    assert code == "42501"
+    wrong = shop.api.call(shop.manager, "POST", "rpc/import_mat_hang", {"key": "ten", "items": []})
+    assert wrong.status == 422
+    mine = save(shop, shop.staff, {"noi_dung": "Của tôi"}, [{"mat_hang": shop.paper}])
+    number = shop.api.row(shop.staff, "de_nghi", mine)["so"]
+    change = [{"key": number, "data": {"noi_dung": "Không phải của tôi"}}]
+    assert imported(shop, shop.other, "de_nghi", "so", change)[0][0] == "PT404"
+
+
 def test_changed_formula_is_recalculated_for_old_rows(stack, shop):
     audited = "SELECT count(*) FROM core.audit_log WHERE table_schema = 'mua_sam'"
     request = save(shop, shop.staff, {"noi_dung": "Tính lại"}, [{"mat_hang": shop.paper}])
     before = shop.api.row(shop.staff, "de_nghi", request)
+    gone = save(shop, shop.staff, {"noi_dung": "Đã xóa"}, [{"mat_hang": shop.paper}])
+    shop.api.call(shop.manager, "DELETE", f"de_nghi?id=eq.{gone}&select=id")
     events = stack.sql(audited)
 
     def edit(entities):
@@ -449,6 +552,10 @@ def test_changed_formula_is_recalculated_for_old_rows(stack, shop):
     after = shop.api.row(shop.staff, "de_nghi", request)
     assert (after["tong_tien"], after["thue"]) == (140_000, 14_000)
     assert after["updated_at"] == before["updated_at"]
+    assert restored(shop, shop.manager, "de_nghi", gone).status == 200
+    assert lines_of(shop, shop.manager, gone, "don_gia", "thanh_tien") == [[70_000, 140_000]]
+    back = shop.api.row(shop.manager, "de_nghi", gone)
+    assert (back["tong_tien"], back["thue"]) == (140_000, 14_000)
 
 
 def test_plan_counts_rows_that_break_new_rules(stack, shop):
@@ -458,6 +565,9 @@ def test_plan_counts_rows_that_break_new_rules(stack, shop):
         {"noi_dung": "Đã duyệt", "trang_thai": "duyet"},
         [{"mat_hang": shop.paper}],
     )
+    status = {"noi_dung": "Duyệt rồi xóa", "trang_thai": "duyet"}
+    gone = save(shop, shop.staff, status, [{"mat_hang": shop.paper}])
+    shop.api.call(shop.manager, "DELETE", f"de_nghi?id=eq.{gone}&select=id")
     [[approved]] = stack.sql("SELECT count(*) FROM mua_sam.de_nghi WHERE trang_thai = 'duyet'")
     [[whole]] = stack.sql("SELECT count(*) FROM mua_sam.de_nghi")
 
@@ -496,3 +606,6 @@ def test_plan_counts_rows_that_break_new_rules(stack, shop):
     assert "dòng cũ không đạt quy tắc sau và được giữ nguyên. Đề nghị phải ghi là gấp." in plan
     assert stack.sql("SELECT DISTINCT trang_thai FROM mua_sam.de_nghi ORDER BY 1")[0] == ["soan"]
     assert stack.sql("SELECT count(*) FROM mua_sam.de_nghi") == [[whole]]
+    shop.api.wait(shop.manager, "de_nghi?limit=1")
+    assert restored(shop, shop.manager, "de_nghi", gone).status == 200
+    assert shop.api.row(shop.manager, "de_nghi", gone)["trang_thai"] == "soan"

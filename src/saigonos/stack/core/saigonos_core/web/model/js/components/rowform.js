@@ -2,7 +2,9 @@
 import { figures, shownPart } from "../utils/figures.js";
 import { alias, isComputed, nameOf } from "../utils/model.js";
 import { defaultOf } from "../utils/moments.js";
-import { control, fixed, result } from "./fields.js";
+import { control, fixed, result, unseen } from "./fields.js";
+
+const ONCE = "Sau khi lưu, bạn không xem lại được trường này.";
 
 export function chosenIn(entity, field, row) {
   if ((row[field.name] ?? null) === null || (!field.entity && field.type !== "person")) {
@@ -16,9 +18,13 @@ export function chosenIn(entity, field, row) {
     }
     return { id, name, row: { id, full_name: name } };
   }
-  const found = row[alias(field)] ?? undefined;
   const target = entity.model.entity(field.entity);
-  return { id: row[field.name], name: target.fullNameOf(found ?? { id: row[field.name] }), row: found };
+  const rows = [row[alias(field)] ?? []].flat();
+  const chosen = [row[field.name]].flat().map((id) => {
+    const found = rows.find((item) => item.id === id);
+    return { id, name: target.fullNameOf(found ?? { id }), row: found };
+  });
+  return field.many ? chosen : chosen[0];
 }
 
 export function rowForm(entity, { row = null, starts = {}, given = {}, prefix = "o", taken = () => null } = {}) {
@@ -29,13 +35,16 @@ export function rowForm(entity, { row = null, starts = {}, given = {}, prefix = 
   const mine = entity.fields.filter((field) => field.type === "person" && field.default === "me").map((field) => [nameOf(field), person.name]);
   const started = row ?? Object.fromEntries([...entity.fields.map((field) => [field.name, isComputed(field) ? null : (given[field.name] ?? defaultOf(field, person))]), ...mine]);
   for (const field of entity.fields) {
+    const seen = entity.sees(field);
     if (isComputed(field)) {
       results.set(field.name, result(field, prefix));
+    } else if (row && !seen) {
+      kept.set(field.name, unseen(field));
     } else if (!entity.edits(field)) {
       kept.set(field.name, fixed(entity, field, started));
     } else {
       const linked = row || field.type === "person" ? chosenIn(entity, field, started) : (starts[field.name] ?? null);
-      controls.set(field.name, control(entity, field, started[field.name] ?? null, { linked, prefix }));
+      controls.set(field.name, control(entity, field, started[field.name] ?? null, { linked, prefix, note: seen ? null : ONCE }));
     }
   }
 

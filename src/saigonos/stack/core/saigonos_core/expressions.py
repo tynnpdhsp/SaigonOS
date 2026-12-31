@@ -25,6 +25,7 @@ KINDS = {
     PERSON: "người",
     PEOPLE: "nhiều người",
     "link": "liên kết",
+    "links": "liên kết nhiều dòng",
     "list": "nhiều lựa chọn",
     "file": "file",
 }

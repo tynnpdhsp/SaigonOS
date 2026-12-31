@@ -7,8 +7,10 @@ from pydantic_core import InitErrorDetails, PydanticCustomError
 from saigonos_core.automation_checks import automations_flaws
 from saigonos_core.entities import LABELS, Entity
 from saigonos_core.modeling import Flaw, model_flaws
+from saigonos_core.public_checks import public_flaws
 from saigonos_core.screen_checks import home_flaws, menu_flaws, screens_flaws
 from saigonos_core.screens import Block, MenuItem
+from saigonos_core.viewer_checks import viewers_flaws
 from saigonos_core.workflow_checks import workflow_flaws
 
 NO_ROLE = 'Role "{role}" chưa được khai báo trong roles của ứng dụng.'
@@ -40,8 +42,9 @@ def roles_in(entity: Entity) -> list[tuple[tuple[str | int, ...], str]]:
         if field.role is not None:
             found.append((("fields", place, "role"), field.role))
         found += [
-            (("fields", place, "editors", position), role)
-            for position, role in enumerate(field.editors)
+            (("fields", place, option, position), role)
+            for option in ("editors", "viewers")
+            for position, role in enumerate(getattr(field, option))
         ]
     for place, action in enumerate(entity.workflow.actions if entity.workflow else []):
         found += [
@@ -146,6 +149,8 @@ def entity_errors(entities: list[Entity], roles: set[str] | None) -> list[InitEr
             *workflow_flaws(entities),
             *automations_flaws(entities),
             *screens_flaws(entities),
+            *viewers_flaws(entities),
+            *public_flaws(entities),
         ]
     )
 

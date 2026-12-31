@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import asyncio
+import json
 import logging
 import os
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
@@ -11,7 +12,7 @@ import asyncpg
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 from saigonos_core import (
@@ -25,6 +26,7 @@ from saigonos_core import (
     notifications,
     portal,
     processes,
+    public_api,
     realtime,
     screen_settings,
     tasks,
@@ -61,6 +63,7 @@ from saigonos_core.telegram import (
 )
 from saigonos_core.telegram import configured as telegram_configured
 from saigonos_core.telegram_receiver import Receiver
+from saigonos_core.tickets import Tickets
 from saigonos_core.tokens import TokenVerifier
 
 DESCRIPTION = (
@@ -179,11 +182,12 @@ class Me(BaseModel):
 router = APIRouter()
 
 
-async def invalid_request(request: Request, error: RequestValidationError) -> JSONResponse:
+async def invalid_request(request: Request, error: RequestValidationError) -> Response:
     errors = [
         {name: value for name, value in item.items() if name != "input"} for item in error.errors()
     ]
-    return JSONResponse({"detail": jsonable_encoder(errors)}, status_code=422)
+    content = json.dumps({"detail": jsonable_encoder(errors)})
+    return Response(content, status_code=422, media_type="application/json")
 
 
 async def out_of_reach(request: Request, error: Exception) -> JSONResponse:
@@ -343,6 +347,7 @@ def create_app(
     app.state.scans = scans
     app.state.clamav = clamav
     app.state.downloads = DownloadLinks(settings.download_key)
+    app.state.tickets = Tickets(settings.download_key)
     app.state.operaton = operaton
     app.state.processes = definitions
     app.state.scopes = scopes or Scopes(database)
@@ -370,6 +375,7 @@ def create_app(
     app.include_router(telegram_links.router)
     app.include_router(colleagues.router)
     app.include_router(screen_settings.router)
+    app.include_router(public_api.router)
     app.include_router(portal.router)
     app.include_router(ui.router)
     app.include_router(console.router)

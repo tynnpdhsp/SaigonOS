@@ -2,7 +2,8 @@
 import { confirm } from "../../../shared/js/components/dialog.js";
 import { h } from "../../../shared/js/components/dom.js";
 import { button } from "../../../shared/js/components/link.js";
-import { explained } from "../../../shared/js/utils/errors.js";
+import { said } from "../../../shared/js/utils/errors.js";
+import { inner } from "../../../shared/js/utils/names.js";
 import { act, deleteRow } from "../services/rows.js";
 import { allHold } from "../utils/conditions.js";
 import { mayDo } from "../utils/flow.js";
@@ -28,7 +29,7 @@ async function each(rows, model, entity, work) {
     try {
       await work(row);
     } catch (error) {
-      failed.push(`${entity.nameOf(row)}: ${explained(error, model, entity).text}`);
+      failed.push(`${entity.nameOf(row)}: ${inner(said(error, model, entity))}`);
     }
   }
   return failed;
@@ -54,7 +55,7 @@ export function bulkBar({ model, entity, rows, clear, exportRows = null, reload,
   }
 
   async function remove() {
-    if (await confirm({ title: `Xóa ${removable.length} dòng?`, text: "Dữ liệu đã xóa không khôi phục được.", action: "Xóa", cancel: "Không xóa" })) {
+    if (await confirm({ title: `Xóa ${removable.length} dòng?`, text: "Dữ liệu được giữ 30 ngày để khôi phục khi cần, sau đó bị xóa hẳn.", action: "Xóa", cancel: "Không xóa" })) {
       reload(...told("Đã xóa", removable.length, await each(removable, model, entity, (row) => deleteRow(entity, row))));
     }
   }

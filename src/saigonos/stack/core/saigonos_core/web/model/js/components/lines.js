@@ -17,7 +17,7 @@ function fitting(box, fields) {
   new ResizeObserver(([{ contentRect }]) => box.classList.toggle("wide", contentRect.width >= least)).observe(box);
 }
 
-export function linesForm(part, rows, totals, changed) {
+export function linesForm({ blank: part }, rows, totals, changed) {
   const name = inner(part.title);
   const fields = part.fields.filter((field) => (field.type !== "code" || rows.length > 0) && (rows.length > 0 || isComputed(field) || part.edits(field)));
   const list = h("ol", { class: "line-list" });

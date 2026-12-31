@@ -157,6 +157,22 @@ def test_every_change_of_row_reaches_audit_log(stack, devices):
     ) == [[operation, devices.manager.id] for operation in ("INSERT", "UPDATE", "DELETE")]
 
 
+def test_import_finds_rows_by_their_unique_code(devices):
+    api, manager = devices.api, devices.manager
+    fan = {"ten": "Quạt trần", "loai": "khac"}
+    items = [{"key": f"QT-{index}", "data": fan | {"ma": f"QT-{index}"}} for index in (1, 2)]
+
+    def send(user, given):
+        reply = api.call(user, "POST", "rpc/import_thiet_bi", {"key": "ma", "items": given})
+        return [item.get("done") or item["code"] for item in json.loads(reply.body)]
+
+    assert send(manager, items) == ["added", "added"]
+    assert send(manager, [items[0], {"key": "QT-2", "data": {"gia": 500}}]) == ["same", "changed"]
+    [row] = api.rows(manager, "thiet_bi", ma="eq.QT-2", select="ten,gia")
+    assert row == {"ten": "Quạt trần", "gia": 500}
+    assert api.call(manager, "DELETE", "thiet_bi?ma=like.QT-*&select=id").status == 200
+
+
 def test_new_model_keeps_old_data(stack, devices):
     manifest = devices.folder / "saigonos-app.json"
     first = json.loads(manifest.read_text(encoding="utf-8"))
@@ -238,3 +254,33 @@ def test_change_that_loses_data_stops_before_anything_happens(stack, devices):
     assert devices.api.rows(devices.manager, "thiet_bi", select="ten") == [
         {"ten": "Máy in Ánh Dương"}
     ]
+
+
+def test_link_to_one_row_becomes_link_to_many(stack, devices):
+    api, manager, printer = devices.api, devices.manager, devices.printer
+    manifest = devices.folder / "saigonos-app.json"
+    kept = json.loads(manifest.read_text(encoding="utf-8"))
+    values = {"tom_tat": "Kẹt giấy", "phat_hien_luc": "2026-12-30T08:15:00+07:00"}
+    report, other = (api.add(manager, "bao_hong", thiet_bi=printer, **values) for _ in "ab")
+    api.call(manager, "DELETE", f"bao_hong?id=eq.{other}&select=id")
+
+    def saved(version, many):
+        data = json.loads(json.dumps(kept)) | {"version": version}
+        [link] = [item for item in data["entities"][2]["fields"] if item["name"] == "thiet_bi"]
+        link["many"] = many
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+        return stack.saigonos("apply", str(devices.folder))
+
+    assert saved("0.4.0", True).returncode == 0
+    path = f"bao_hong?id=eq.{report}&thiet_bi=cs.{{{printer}}}&select=id,thiet_bi"
+    assert api.wait(manager, path) == [{"id": report, "thiet_bi": [printer]}]
+    returned = api.call(manager, "POST", "rpc/restore_bao_hong", {"item": other})
+    assert returned.status == 200, returned.body
+    assert api.row(manager, "bao_hong", other, select="thiet_bi") == {"thiet_bi": [printer]}
+    gone = api.call(manager, "DELETE", f"thiet_bi?id=eq.{printer}&select=id")
+    assert refusal(gone) == (409, "23503", ["bao_hong_thiet_bi_ref"])
+    lost = api.call(manager, "PATCH", f"bao_hong?id=eq.{report}", {"thiet_bi": [printer, 999_999]})
+    assert refusal(lost) == (409, "23503", ["bao_hong_thiet_bi_ref"])
+    back = saved("0.5.0", False)
+    assert back.returncode == 1
+    assert "đang chọn nhiều dòng nên không đổi lại được thành một dòng" in back.stdout

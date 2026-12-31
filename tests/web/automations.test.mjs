@@ -20,9 +20,10 @@ function shop() {
     const model = new Model(DESCRIBED.loans, { sub: id, preferred_username: person.full_name, unit: person.unit, realm_access: { roles: person.roles } });
     return { model, source: memorySource(model, tables, () => {}, CROWD) };
   };
-  const named = (values) => Object.fromEntries(Object.entries(values).map(([name, value]) => [name, String(value).startsWith("@") ? ids[value.slice(1)] : value]));
+  const real = (value) => (Array.isArray(value) ? value.map(real) : String(value).startsWith("@") ? ids[value.slice(1)] : value);
+  const named = (values) => Object.fromEntries(Object.entries(values).map(([name, value]) => [name, real(value)]));
   const kept = (name) => tables[places[name]].find((row) => row.id === ids[name]);
-  const holds = (row, wanted) => Object.entries(named(wanted)).forEach(([name, value]) => assert.equal(row[name] ?? null, value, name));
+  const holds = (row, wanted) => Object.entries(named(wanted)).forEach(([name, value]) => assert.deepEqual(row[name] ?? null, value, name));
 
   async function perform(step) {
     if (step.add) {
@@ -31,7 +32,17 @@ function shop() {
       places[step.row] = step.add;
     } else if (step.change) {
       const { model, source } = as(step.as);
-      await source.updateRow(model.entity(places[step.row]), structuredClone(kept(step.row)), step.change);
+      await source.updateRow(model.entity(places[step.row]), structuredClone(kept(step.row)), named(step.change));
+    } else if (step.drop) {
+      const { model, source } = as(step.as);
+      await source.deleteRow(model.entity(places[step.drop]), structuredClone(kept(step.drop)));
+    } else if (step.restore) {
+      const { model, source } = as(step.as);
+      await source.restoreRow(model.entity(places[step.restore]), { item: ids[step.restore] });
+    } else if (step.gone) {
+      const { model, source } = as(step.as);
+      const { rows } = await source.deletedRows(model.entity(step.gone), 1, 20);
+      assert.deepEqual(rows.map((row) => row.item).sort(), step.rows.map((name) => ids[name]).sort());
     } else if (step.act) {
       const { model, source } = as(step.as);
       const entity = model.entity(places[step.row]);
@@ -53,11 +64,28 @@ function shop() {
   return { perform, as };
 }
 
+test("dòng chọn nhiều đồ dùng đọc được tên và lọc được theo từng đồ dùng", async () => {
+  const { perform, as } = shop();
+  const [linked] = LOANS.cases.filter(({ title }) => title.startsWith("một biên bản liên kết nhiều"));
+  for (const step of linked.steps.slice(0, 4)) {
+    await perform(step);
+  }
+  const { model, source } = as("kho");
+  const papers = model.entity("bien_ban");
+  const asked = (id) => source.listRows(model, papers, { words: [], filters: [["cac_do", "eq", id]], sort: [], page: 1, size: 20 });
+
+  const { rows } = await asked("2");
+  assert.deepEqual(rows[0].cac_doRow.map((row) => row.ten), ["Loa, míc", "Máy ảnh"]);
+  assert.equal((await asked("3")).total, 0);
+  assert.deepEqual(model.links(model.entity("do_dung")).map(({ entity, field }) => `${entity.name}.${field.name}`), ["phieu.do_dung", "bien_ban.cac_do"]);
+});
+
 for (const { title, steps } of LOANS.cases) {
   test(`tự động hóa: ${title}`, async () => {
     const { perform } = shop();
     for (const [index, step] of steps.entries()) {
-      await perform(step).catch((error) => assert.fail(`bước ${index + 1}: ${JSON.stringify(step)}\n${error.message}`));
+      const done = step.refused ? assert.rejects(perform(step), (error) => error.data.code === step.refused) : perform(step);
+      await done.catch((error) => assert.fail(`bước ${index + 1}: ${JSON.stringify(step)}\n${error.message}`));
     }
   });
 }

@@ -36,6 +36,8 @@ ASSETS = "assets"
 SHARED = "shared"
 MODEL = "model"
 MODEL_FILE = "model.json"
+PUBLIC = "gui"
+PUBLIC_INDEX = "public.html"
 LOGO_FILE = "logo"
 CORE_LOGO = "assets/shared/logo.svg"
 COLOR = "green"
@@ -291,7 +293,8 @@ async def app_file(request: Request, name: str, path: str) -> Response:
         if path == LOGO_FILE:
             return logo_file(request, name, logo)
         look = {"color": color, "logo": LOGO_FILE if logo else CORE_LOGO}
-        return web_page(request, MODEL, path, {"name": name, "title": title} | look)
+        index = PUBLIC_INDEX if path.split("/")[0] == PUBLIC else INDEX
+        return web_page(request, MODEL, path, {"name": name, "title": title} | look, index)
     parts = parts_of(path)
     if parts is None or parts[:1] == [API]:
         raise not_found("Không tìm thấy file")

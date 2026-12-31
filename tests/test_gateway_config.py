@@ -92,6 +92,9 @@ def test_coraza_runs_in_rewrite_phase_right_after_plugin_that_hands_it_the_body(
         "/apps/thu/api/notes",
         "/core",
         "/core/files",
+        "/core/public/phan-anh/phan_anh",
+        "/core/public/phan-anh/phan_anh/result",
+        "/core/public/phan-anh/phan_anh/files/khac",
         "/console/",
         "/console/api/jobs",
         "/console/api/packages/0b9c/parts/0/khac",
@@ -108,6 +111,7 @@ def test_waf_checks_paths_of_core(uri):
     "uri",
     [
         "/core/files/0b9c/content",
+        "/core/public/phan-anh/phan_anh/files",
         "/console/api/packages/0b9c/parts/12",
         "/console/api/drafts/7/files/sheet/abc",
         "/console/api/drafts/7/logo",

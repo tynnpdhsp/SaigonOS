@@ -1,0 +1,73 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+.public-top img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.public-top .brand-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.public {
+  max-width: 808px;
+  margin: 0 auto;
+  padding-top: 32px;
+}
+
+.public .page-head .titles {
+  flex-basis: 320px;
+  min-width: 0;
+}
+
+.public .page-head p:not(.back),
+.public .panel-body > p {
+  text-align: justify;
+  white-space: pre-line;
+}
+
+.public .button-secondary {
+  text-decoration: none;
+}
+
+.public-status {
+  color: var(--muted);
+}
+
+.public-status:empty {
+  display: none;
+}
+
+.public-find {
+  margin-top: 16px;
+}
+
+.receipt {
+  margin: 0 0 12px;
+  color: var(--primary);
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.receipt-input {
+  text-transform: uppercase;
+}
+
+.receipt-input::placeholder {
+  text-transform: none;
+}
+
+@media (max-width: 640px) {
+  .public {
+    padding-top: 20px;
+  }
+
+  .receipt {
+    font-size: 22px;
+  }
+}

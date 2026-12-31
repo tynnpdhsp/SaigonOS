@@ -7,6 +7,7 @@ from saigonos_core.automations import Automation, Doing
 from saigonos_core.conditions import (
     FILE,
     LINK,
+    LINKS,
     LIST,
     MOVING,
     Condition,
@@ -31,6 +32,7 @@ from saigonos_core.expressions import (
     Operand,
     read_formula,
 )
+from saigonos_core.public_forms import MOST_FILES
 from saigonos_core.screens import Block, MenuItem, View, printed_names
 from saigonos_core.workflows import STATE, Workflow
 
@@ -50,6 +52,7 @@ KINDS = {
     "person": PERSON,
     "file": FILE,
 }
+MANY = {"person": PEOPLE, "reference": LINKS, "file": FILE}
 MEASURED = (NUMBER, DATE, DATETIME, TIME)
 MATCHED = ("text", "integer", "boolean", "date", "choice", "reference", "person")
 COMPARED = {
@@ -110,7 +113,7 @@ class Model:
             self.formulas[entity.name, field.name] = formula
             return formula.kind
         if field.rollup is None:
-            return PEOPLE if field.type == "person" and field.many else KINDS[field.type]
+            return MANY[field.type] if field.many else KINDS[field.type]
         if field.rollup.take in ("min", "max"):
             source = self.entities.get(field.rollup.table)
             found = source and field.rollup.field and source.field(field.rollup.field)
@@ -127,6 +130,8 @@ class Model:
         field = entity.known(name)
         if field is None or not inner:
             return field and (entity, field)
+        if field.many:
+            return None
         target = self.entities.get(field.entity or "")
         found = target and target.known(inner)
         return (target, found) if target is not None and found else None
@@ -476,6 +481,27 @@ def described_flow(flow: Workflow) -> dict[str, Any]:
     return {"states": states, "actions": actions}
 
 
+# Mô tả cho người chưa đăng nhập, chỉ gồm các trường của biểu mẫu và của trang tra cứu
+def described_form(model: Model, entity: Entity) -> dict[str, Any] | None:
+    form = entity.public
+    if form is None:
+        return None
+    limits = {"viewers": [], "editors": []}
+    fields = [
+        described_field(model, entity, field)
+        | limits
+        | ({"most": MOST_FILES if field.many else 1} if field.type == "file" else {})
+        for name in form.fields
+        if (field := entity.field(name)) is not None
+    ]
+    results = [entity.shown(name) for name in form.results]
+    return form.model_dump(exclude_none=True, exclude={"fields", "limit"}) | {
+        "name": entity.name,
+        "fields": fields,
+        "results": [described_field(model, entity, field) for field in results if field],
+    }
+
+
 def tells(entity: Entity) -> bool:
     doings = (doing for item in entity.automations for doing in item.do)
     notifying = any(doing.kind == "notify" for doing in doings)
@@ -523,6 +549,8 @@ def described_entity(model: Model, entity: Entity) -> dict[str, Any]:
     ]
     return {
         "name": entity.name,
+        "source": entity.source,
+        "public": entity.public and entity.public.title,
         "title": entity.title,
         "label": entity.label_field,
         "part_of": entity.part_of,
@@ -538,7 +566,7 @@ def described_entity(model: Model, entity: Entity) -> dict[str, Any]:
         "tabs": [tab.model_dump() for tab in entity.tabs],
         "prints": [
             item.model_dump(exclude_none=True, exclude={"when"})
-            | {"when": conditions_of(item.when)}
+            | {"when": conditions_of(item.when), "names": printed_names(item)}
             for item in entity.prints
         ],
     }
@@ -559,4 +587,5 @@ def described(entities: list[Entity], preview: bool = False) -> list[dict[str, A
             shown["automations"] = [
                 described_automation(model, entity, item) for item in entity.automations
             ]
+            shown["form"] = described_form(model, entity)
     return found

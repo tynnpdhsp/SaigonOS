@@ -5,6 +5,7 @@
         "filter": [
           ["uri", "~~", "^/(api|apps|core|console|portal)(/|$)"],
           ["uri", "!", "~~", "^/core/files/[^/]+/content$"],
+          ["uri", "!", "~~", "^/core/public/[^/]+/[^/]+/files$"],
           ["uri", "!", "~~", "^/console/api/(packages/[^/]+/parts/[0-9]+|drafts/[0-9]+/(files/(sheet|data)/[a-z0-9_-]+|logo))$"]
         ]
       },
@@ -15,6 +16,7 @@
         "filter": [
           ["uri", "~~", "^/(api|apps|core|console|portal)(/|$)"],
           ["uri", "!", "~~", "^/core/files/[^/]+/content$"],
+          ["uri", "!", "~~", "^/core/public/[^/]+/[^/]+/files$"],
           ["uri", "!", "~~", "^/console/api/(packages/[^/]+/parts/[0-9]+|drafts/[0-9]+/(files/(sheet|data)/[a-z0-9_-]+|logo))$"]
         ]
       },

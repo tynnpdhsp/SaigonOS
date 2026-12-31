@@ -6,6 +6,7 @@ from saigonos_core.conditions import ME, NOW, TODAY
 from saigonos_core.entities import (
     FORMATS,
     MOST_FILES,
+    MOST_LINKS,
     MOST_PEOPLE,
     SEARCH_FIELD,
     Entity,
@@ -59,9 +60,8 @@ def column_type(model: Model, entity: Entity, field: EntityField) -> str:
         return "bigint"
     if field.type in ("formula", "rollup"):
         return RESULT_TYPES[model.kind(entity, field)]
-    if field.type == "person" and field.many:
-        return "text[]"
-    return COLUMN_TYPES[field.type]
+    kind = COLUMN_TYPES[field.type]
+    return f"{kind}[]" if field.many and field.type in ("person", "reference") else kind
 
 
 def literal(field: EntityField) -> str | None:
@@ -109,6 +109,8 @@ def rules_of(field: EntityField) -> dict[str, str]:
         rules["files"] = f"jsonb_array_length({column}) <= {MOST_FILES if field.many else 1}"
     elif field.type == "person" and field.many:
         rules["people"] = f"cardinality({column}) <= {MOST_PEOPLE}"
+    elif field.type == "reference" and field.many:
+        rules["links"] = f"cardinality({column}) <= {MOST_LINKS}"
     if field.format is not None:
         rules["format"] = f"{column} ~ {quote(FORMATS[field.format])}"
     bounds = [
@@ -156,7 +158,7 @@ def search_column(entity: Entity) -> str:
     texts = [
         name_column(field) if field.type == "person" else quoted(field.name)
         for field in entity.fields
-        if field.type in (*SEARCHED, "person")
+        if field.type in (*SEARCHED, "person") and not field.viewers
     ]
     folded = "''::text"
     if texts:

@@ -2,6 +2,7 @@
 import { mapPlaces } from "./words.js";
 
 const LISTS = ["columns", "totals"];
+const FORM_PARTS = ["fields", "results"];
 const NAMES = ["label", "field", "date", "until", "image"];
 const TEXTS = ["text", "sub", "over", "agency", "number", "place"];
 const SIGNED = ["title", "note", "name"];
@@ -47,6 +48,9 @@ function mapTexts(block, edit) {
 // Màn hình, mẫu in và trang chủ dùng tên cột, nên đi theo khi tên cột đổi
 export function mapScreens(manifest, change) {
   for (const entity of manifest.entities) {
+    for (const part of FORM_PARTS.filter((key) => entity.public?.[key])) {
+      entity.public[part] = entity.public[part].map((name) => change(entity, name));
+    }
     (entity.views ?? []).forEach((view) => mapView(view, entity, change));
     for (const print of entity.prints ?? []) {
       mapConditions(print.when, entity, change);
@@ -136,6 +140,9 @@ const NEEDED = { board: ["by"], calendar: ["date"], report: ["by"], chart: ["by"
 
 // Bỏ trường thì các chỗ không bắt buộc bỏ theo, chỗ bắt buộc để lại cho người soạn chọn trường khác
 function forgetNames(manifest, entity, gone) {
+  for (const part of FORM_PARTS.filter((key) => entity.public?.[key])) {
+    entity.public[part] = entity.public[part].filter((name) => !gone(name));
+  }
   (entity.views ?? []).forEach((view) => without(view, gone, NEEDED[view.kind] ?? []));
   for (const print of entity.prints ?? []) {
     print.when &&= print.when.filter((condition) => !gone(condition.field));

@@ -66,7 +66,7 @@ export function givenRows({ id, editor, entity, target, values, rowless, put, pr
       return h("li", { class: "given", "data-key": id("dat", place) }, h("span", { class: "field-problem" }, "Trường này không còn nữa."), drop(place));
     }
     const source = sourceOf(given);
-    const alike = operands.filter((item) => kindOf(item.entity, item.field, editor.kinds) === kindOf(target, field, editor.kinds) && item.field.entity === field.entity);
+    const alike = operands.filter((item) => kindOf(item.entity, item.field, editor.kinds) === kindOf(target, field, editor.kinds) && item.field.entity === field.entity && Boolean(item.field.many) === Boolean(field.many));
     const sources = [
       ...(NO_FIXED.has(typeOf(field)) ? [] : [{ value: "value", title: "Giá trị cố định" }]),
       ...(alike.length > 0 ? [{ value: "copy", title: "Lấy từ trường" }] : []),

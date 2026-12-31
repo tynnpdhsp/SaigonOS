@@ -193,9 +193,9 @@ export function sourcesOf(manifest, entity, kinds = {}) {
 
 export function pairsOf(entity, source, kinds) {
   const alike = (field) => (other) =>
-    (PAIRED.has(typeOf(other)) || typeOf(other) === "formula") && kindOf(source, other, kinds) === kindOf(entity, field, kinds) && other.entity === field.entity;
+    !other.many && (PAIRED.has(typeOf(other)) || typeOf(other) === "formula") && kindOf(source, other, kinds) === kindOf(entity, field, kinds) && other.entity === field.entity;
   return fieldsIn(entity)
-    .filter((field) => PAIRED.has(typeOf(field)))
+    .filter((field) => PAIRED.has(typeOf(field)) && !field.many)
     .map((field) => ({ field, matches: fieldsIn(source).filter(alike(field)) }))
     .filter(({ matches }) => matches.length > 0);
 }

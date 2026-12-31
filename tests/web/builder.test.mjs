@@ -173,3 +173,12 @@ test("loại giá trị của trường tính lấy từ lõi", () => {
   assert.equal(kindOf(table("dat_phong"), column("dat_phong", "tom_tat"), kinds), "text");
   assert.deepEqual([kindOf(table("de_nghi"), column("de_nghi", "so_dong"), {}), kindOf(table("de_nghi"), column("de_nghi", "nhan"), {})], ["number", "list"]);
 });
+
+test("trang soạn báo rõ khi vai trò được chọn đã bị xóa, giữ nguyên câu báo lộ giá trị", () => {
+  const manifest = { entities: [{ title: "Nhân viên", fields: [{ title: "Lương" }] }] };
+  const leak = "Trường Thưởng lấy giá trị từ trường Lương mà chỉ một số vai trò được xem.";
+  const text = (path, message) => placeOf({ path: ["entities", 0, "fields", 0, "viewers", ...path], message }, manifest).text;
+
+  assert.equal(text([0], 'Role "nhan-su.cu" chưa được khai báo trong roles của ứng dụng.'), "Vai trò đã chọn không còn nữa. Hãy chọn vai trò khác.");
+  assert.equal(text([], leak), leak);
+});

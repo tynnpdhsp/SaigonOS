@@ -19,6 +19,7 @@ ORDER BY deleted_at, file_id
 LIMIT $2
 """
 DONE = "DELETE FROM core.file_deletions WHERE file_id = $1"
+FORGET = "SELECT core.drop_deleted_rows(), core.drop_unsent()"
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ class Deletions:
         while True:
             await asyncio.sleep(self.interval)
             try:
+                await self.forget_old_rows()
                 await self.delete_due()
             except StorageError as error:
                 logger.warning(
@@ -45,6 +47,11 @@ class Deletions:
                     "Việc xóa nội dung của file bị lỗi. Service sẽ thử lại sau %s giây",
                     self.interval,
                 )
+
+    # Dòng đã xóa quá 30 ngày cùng file của dòng, và file tải lên biểu mẫu công khai mà không gửi
+    async def forget_old_rows(self) -> None:
+        async with self.database.transaction() as connection:
+            await connection.execute(FORGET)
 
     async def delete_due(self) -> None:
         while due := await self.due():

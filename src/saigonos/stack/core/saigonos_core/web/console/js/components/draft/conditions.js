@@ -43,6 +43,7 @@ const WORDS = {
   ],
   person: SAME_PERSON,
   link: [],
+  links: [],
   file: [],
 };
 const ALWAYS = [

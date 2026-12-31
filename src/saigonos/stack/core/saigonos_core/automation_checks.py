@@ -6,6 +6,7 @@ from saigonos_core.conditions import names_in
 from saigonos_core.entities import Entity, EntityField, default_problem
 from saigonos_core.expressions import DATE, DATETIME, FormulaError, read_formula
 from saigonos_core.modeling import Flaw, Model, Operands, conditions_flaws
+from saigonos_core.viewer_checks import leak, read_at
 
 TWICE = 'Việc tự động "{name}" được khai báo hai lần.'
 NOT_PARENT = "Bảng con đi theo bảng cha nên không có việc tự động riêng."
@@ -29,6 +30,7 @@ UNLIKE = "Giá trị đưa vào trường {title} không cùng loại với trư
 NEEDED = "Trường {title} là bắt buộc nên không để trống được."
 NO_ACTION = "Quy trình của bảng không có hành động {name}."
 DEFAULT = "Giá trị mặc định"
+TOLD = "Trường {title} chỉ một số vai trò được xem nên không đưa vào thông báo được."
 ASKS = "Hành động {title} cần người điền thêm nên hệ thống không tự thực hiện được."
 
 Path = tuple[str | int, ...]
@@ -58,8 +60,13 @@ def text_flaws(
         for name in PLACE.findall(getattr(doing, part) or ""):
             if once:
                 yield Flaw("automation", (*path, part), ROWLESS)
-            elif model.place(entity, name) is None:
+                continue
+            place = model.place(entity, name)
+            if place is None:
                 yield Flaw("automation", (*path, part), NO_FIELD.format(name=name))
+            elif place[1].viewers:
+                text = TOLD.format(title=place[1].title)
+                yield Flaw("automation", (*path, part), text)
 
 
 def receiver_flaws(entity: Entity, doing: Doing, path: Path, once: bool) -> Iterator[Flaw]:
@@ -97,13 +104,17 @@ def given_problem(
             return NO_FIELD.format(name=given.copied)
         owner, source = found
         alike = model.kind(owner, source) == model.kind(target, field)
-        return None if alike and source.entity == field.entity else UNLIKE.format(title=field.title)
+        if not alike or source.entity != field.entity:
+            return UNLIKE.format(title=field.title)
+        return leak(field, read_at(model, entity, [given.copied]))
     if given.formula is not None:
         try:
-            kind = read_formula(given.formula, Operands(model, entity)).kind
+            formula = read_formula(given.formula, Operands(model, entity))
         except FormulaError as error:
             return str(error)
-        return None if kind == model.kind(target, field) else UNLIKE.format(title=field.title)
+        if formula.kind != model.kind(target, field):
+            return UNLIKE.format(title=field.title)
+        return leak(field, read_at(model, entity, formula.names))
     if field.type in ("reference", "multi_choice"):
         return UNLIKE.format(title=field.title)
     problem = default_problem(field.model_copy(update={"default": given.value}))

@@ -9,6 +9,7 @@ from saigonos_core.entities import UNIT, Entity, EntityField
 from saigonos_core.expressions import DATE, ZONE, quote
 from saigonos_core.model_automations import AutomationPrograms
 from saigonos_core.model_columns import CLOCK, quoted
+from saigonos_core.model_rights import within
 from saigonos_core.workflows import ALL, DUE_AT, STATE, STATE_AT, Action, Doer, State, Workflow
 
 if TYPE_CHECKING:
@@ -32,15 +33,17 @@ NOT_WAITING = "Dữ liệu này không chờ bạn xử lý nên bạn không ch
 SAME_PERSON = "Hãy chọn người khác, không phải bạn hay người tạo dữ liệu này."
 ALREADY = "Người này đã nằm trong số người đang phải xử lý."
 HANDED = "Chuyển cho %s xử lý"
+# Chi tiết lỗi của PostgreSQL ghi cả dòng, gồm các trường mà người bấm không được xem
+QUIETLY = """BEGIN
+        {}
+        EXCEPTION WHEN integrity_constraint_violation THEN
+            RAISE EXCEPTION USING ERRCODE = SQLSTATE, MESSAGE = SQLERRM;
+        END;"""
 MISSING = 'null value in column "{field}" of relation "{table}" violates not-null constraint'
 
 
 def texts(values: list[str]) -> str:
     return f"ARRAY[{', '.join(map(quote, values))}]::text[]"
-
-
-def within(states: list[str], row: str) -> str:
-    return f"{row}.{STATE} IN ({', '.join(map(quote, states))})"
 
 
 def votes_needed(action: Action) -> int:
@@ -101,14 +104,10 @@ class FlowPrograms:
         return [action for action in self.flow.actions if action.by]
 
     def label(self, row: str) -> str:
-        name = self.entity.label_field
-        fallback = f"{quote(f'{self.entity.title} số ')} || {row}.id"
-        if name == "id":
-            return f"({fallback})"
-        return f"coalesce(nullif(core.plain_line({row}.{quoted(name)}, 120), ''), {fallback})"
+        return self.programs.label(self.entity, row)
 
-    def seeing(self) -> str:
-        table = quoted(self.entity.name)
+    def seeing(self, row: str = "") -> str:
+        table = row.removesuffix(".") or quoted(self.entity.name)
         groups: dict[str, list[str]] = {}
         for action in self.pressed:
             groups.setdefault(self.who(action, table), []).extend(action.start)
@@ -120,7 +119,7 @@ class FlowPrograms:
         return (
             f"EXISTS (SELECT FROM core.hats({self.key}) AS hat "
             f"WHERE (hat.row_id IS NULL OR {here}) AND ({' OR '.join(kept)})) "
-            f"OR id IN (SELECT core.acted({self.key}))"
+            f"OR {row}id IN (SELECT core.acted({self.key}))"
         )
 
     def of(self) -> dict[str, tuple[str, ...]]:
@@ -132,6 +131,7 @@ class FlowPrograms:
             "turns": self.turns(),
             "waiting": self.waiting(),
             "waiting_for": self.waiting_for(),
+            "waited": self.waited_for(),
             "steps": self.steps(),
             "pass": self.passing(),
             "flow": self.following(),
@@ -229,7 +229,8 @@ class FlowPrograms:
         started = (
             f"CREATE OR REPLACE FUNCTION {quoted(name)}() RETURNS trigger\n"
             "LANGUAGE plpgsql SECURITY DEFINER\nSET search_path = ''\nAS $program$\nBEGIN\n"
-            f"    IF session_user <> {quote(self.programs.schema)} AND core.few_started() THEN\n"
+            f"    IF session_user <> {quote(self.programs.schema)} "
+            f"AND NOT ({self.programs.restoring(self.entity)}) AND core.few_started() THEN\n"
             f"        PERFORM {self.called('entered')}(NEW.id, NULL);\n    END IF;\n"
             "    RETURN NULL;\nEND\n$program$"
         )
@@ -282,6 +283,14 @@ class FlowPrograms:
             for field in fields
         )
         zone = f"    {ZONE} text := {CLOCK};\n" if any(field.show_when for field in fields) else ""
+        moved = f"""UPDATE {self.table} AS row SET
+            {STATE} = CASE WHEN moving THEN wanted.target ELSE row.{STATE} END,
+            {STATE_AT} = CASE WHEN moving
+                THEN greatest(clock_timestamp(), row.{STATE_AT} + interval '1 microsecond')
+                ELSE row.{STATE_AT} END{given}
+        WHERE row.id = item RETURNING * INTO fresh;"""
+        if self.entity.masked:
+            moved = QUIETLY.format(moved)
         body = f"""#variable_conflict use_variable
 DECLARE
 {zone}    old {self.table};
@@ -344,12 +353,7 @@ BEGIN
     fresh := old;
     IF moving OR cardinality(wanted.asked) > 0 THEN
         SET LOCAL {ACTING} = 'on';
-        UPDATE {self.table} AS row SET
-            {STATE} = CASE WHEN moving THEN wanted.target ELSE row.{STATE} END,
-            {STATE_AT} = CASE WHEN moving
-                THEN greatest(clock_timestamp(), row.{STATE_AT} + interval '1 microsecond')
-                ELSE row.{STATE_AT} END{given}
-        WHERE row.id = item RETURNING * INTO fresh;
+        {moved}
         SET LOCAL {ACTING} = '';
     END IF;
 {"".join(self.needed(field) for field in fields)}    PERFORM core.record_step(
@@ -425,12 +429,12 @@ END"""
             )
         )
         body = (
-            f"    SELECT row.* FROM {self.table} AS row\n"
+            f"    SELECT row.* FROM {self.programs.source(self.entity)} AS row\n"
             f"    WHERE {within(busy, 'row') if busy else 'false'} AND EXISTS (\n"
             f"        SELECT FROM {self.called('moves')}(row.id) AS moves "
             "WHERE moves.fits AND NOT moves.side\n    )"
         )
-        made = self.function("waiting", "", f"SETOF {self.table}", body)
+        made = self.function("waiting", "", f"SETOF {self.programs.source(self.entity)}", body)
         return made, self.granted("waiting", "")
 
     def waiting_for(self) -> tuple[str, ...]:
@@ -442,6 +446,15 @@ END"""
             f"    SELECT core.listed_names({self.waited('$1.id')})\n$program$"
         )
         return text, f"GRANT EXECUTE ON FUNCTION {name}({self.table}) TO {user}"
+
+    def waited_for(self) -> tuple[str, ...]:
+        body = (
+            f"    SELECT row.id, core.listed_names({self.waited('row.id')})\n"
+            f"    FROM {self.table} AS row\n"
+            f"    WHERE row.id = ANY (items) AND {self.called('seen')}(row.id)"
+        )
+        made = self.function("waited", "items bigint[]", "TABLE (id bigint, names text)", body)
+        return made, self.granted("waited", "bigint[]")
 
     def steps(self) -> tuple[str, ...]:
         columns = (

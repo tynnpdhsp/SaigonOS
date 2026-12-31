@@ -346,7 +346,8 @@ def texts_of(block: PrintBlock) -> Iterator[str]:
 
 def printed_names(item: "Print") -> list[str]:
     texts = [text for block in item.blocks for text in texts_of(block)]
-    return [found[0] for text in texts for found in PRINTED.findall(text)] + names_in(item.when)
+    names = [found[0] for text in texts for found in PRINTED.findall(text)]
+    return [*names, *(block.date for block in item.blocks if block.date), *names_in(item.when)]
 
 
 class Print(BaseModel):

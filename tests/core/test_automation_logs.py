@@ -114,9 +114,10 @@ def admin(realm):
 
 def test_list_has_state_of_every_automation(client, admin):
     found = client.get(f"{APPS}/automations", headers=admin).json()
-    assert [entity["title"] for entity in found["entities"]] == ["Đồ dùng", "Phiếu mượn", "Nhật ký"]
+    titles = ["Đồ dùng", "Phiếu mượn", "Nhật ký", "Biên bản"]
+    assert [entity["title"] for entity in found["entities"]] == titles
     states = {(item["table"], item["name"]): item for item in found["automations"]}
-    assert len(states) == 10
+    assert len(states) == 11
     assert states["phieu", "da_nhan"]["failed"] == 1
     assert states["phieu", "da_nhan"]["last_at"] == "2026-12-30T01:00:00Z"
     assert states["phieu", "nhac"] == {

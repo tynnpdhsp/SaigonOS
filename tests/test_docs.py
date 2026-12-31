@@ -25,7 +25,7 @@ from saigonos.home import (
     LARGEST_FILE_SIZE,
     origin_pattern,
 )
-from saigonos_core import apps
+from saigonos_core import apps, public_api
 from saigonos_core.app_database import CREATED, RAN
 from saigonos_core.app_gateway import ROUTE_CREATED, route_of
 from saigonos_core.app_keycloak import CLIENT_CREATED, DEFAULT_SCOPES, OWNER, ROLE_CREATED
@@ -90,10 +90,19 @@ from saigonos_core.manifest import (
     Manifest,
     SearchTable,
 )
+from saigonos_core.model_programs import NOT_KEPT
 from saigonos_core.notifications import Notification
 from saigonos_core.outbound import CONNECT_TIMEOUT, REPLY_TIMEOUT
 from saigonos_core.patterns import FIELD_LENGTH, ROLE_LENGTH, TITLE_LENGTH
 from saigonos_core.processes import rules_of
+from saigonos_core.public_forms import (
+    FILE_SIZE,
+    MOST_SENDS,
+    PASSAGE_LENGTH,
+    SENDS,
+    PublicForm,
+)
+from saigonos_core.public_forms import MOST_FILES as PUBLIC_FILES
 from saigonos_core.screens import (
     BLOCK_NEEDS,
     BLOCK_OPTIONS,
@@ -112,6 +121,7 @@ from saigonos_core.screens import (
 from saigonos_core.smtp import NONE, PORTS, STARTTLS, TLS
 from saigonos_core.starting import MOST_ROWS
 from saigonos_core.tasks import Task
+from saigonos_core.tickets import CODE_LENGTH, LIFETIME
 from saigonos_core.ui import WEB
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -649,10 +659,56 @@ def test_docs_describes_screens_built_from_model():
     assert f"lọc được theo {filters} trường `choice` hoặc `boolean` đầu tiên" in page
     imported, given = constant("pages/import.js", "MOST"), f"{MOST_ROWS:,}".replace(",", ".")
     assert imported == MOST_ROWS
-    assert f"`.csv` tối đa {given} dòng" in page
+    assert f"tối đa {given} dòng mỗi lần" in page
     assert f"Mỗi bảng nhận tối đa {given} dòng." in page
     assert f"tối đa {given} dòng" in PAGES["docs/admin/app-builder.md"]
     assert f"tối đa {MOST_FILES} file khi `many`" in page
+
+
+def test_deleted_rows_are_kept_as_long_as_pages_and_docs_say():
+    folder = STACK / "config" / "postgres" / "migrations"
+    text = (folder / "0046_deleted_rows.sql").read_text(encoding="utf-8")
+    days = re.search(r"RETURN interval '(\d+) days';", text)[1]
+    pages = WEB / "model" / "js"
+
+    assert f"const KEPT = {days};" in (pages / "pages" / "deleted.js").read_text(encoding="utf-8")
+    for name in ("pages/row.js", "components/bulk.js"):
+        assert f"được giữ {days} ngày" in (pages / name).read_text(encoding="utf-8")
+    assert f"đã quá {days} ngày" in NOT_KEPT
+    for page in ("docs/apps/entities.md", "docs/admin/app-builder.md"):
+        assert f"được giữ {days} ngày" in PAGES[page]
+    items = (folder / "0047_import_rows.sql").read_text(encoding="utf-8")
+    most = re.search(r"jsonb_array_length\(items\) > (\d+)", items)[1]
+    assert f"tối đa {most} dòng" in PAGES["docs/apps/entities.md"]
+
+
+def test_docs_of_public_forms_match_core():
+    page = PAGES["docs/apps/public-forms.md"]
+    [example] = [json.loads(f"{{{text}}}") for text in re.findall(r"```json\n(.*?)```", page, re.S)]
+    form = PublicForm.model_validate(example["public"])
+    options = section("docs/apps/public-forms.md", "Biểu mẫu công khai")
+    paths = {
+        f"`{method} /core{route.path}`"
+        for route in public_api.router.routes
+        for method in route.methods
+    }
+    migration = STACK / "config" / "postgres" / "migrations" / "0049_public_forms.sql"
+    kept = re.search(r"interval '(\d+) hours'", migration.read_text(encoding="utf-8"))[1]
+    source = (WEB / "model" / "js" / "services" / "public.js").read_text(encoding="utf-8")
+
+    assert re.findall(r"^\| `([a-z]+)` \| (Có|Không) \|", options, re.M) == [
+        (name, "Có" if field.is_required() else "Không")
+        for name, field in PublicForm.model_fields.items()
+    ]
+    assert set(form.model_dump(exclude_defaults=True)) == set(example["public"]) - {"limit"}
+    assert set(re.findall(r"^\| (`[A-Z]+ /core/public[^`]*`) \|", page, re.M)) == paths
+    assert f"từ 1 đến {MOST_SENDS}. Mặc định là {SENDS}" in page
+    assert f"dài tối đa {PASSAGE_LENGTH} ký tự" in page
+    assert f"vé có hạn {LIFETIME // 3600} giờ" in page
+    assert f"tối đa {PUBLIC_FILES} file, mỗi file tối đa {FILE_SIZE} MB" in page
+    assert f"bị xóa sau {kept} giờ" in page
+    assert f"có {CODE_LENGTH} ký tự ngẫu nhiên" in page
+    assert f"const LARGEST = {FILE_SIZE} * 1024 * 1024;" in source
 
 
 LEAVE_FIELDS = [

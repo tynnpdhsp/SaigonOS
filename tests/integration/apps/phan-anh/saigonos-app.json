@@ -1,0 +1,110 @@
+{
+  "name": "phan-anh",
+  "title": "Tiếp nhận phản ánh",
+  "version": "0.1.0",
+  "color": "blue",
+  "roles": [
+    { "name": "phan-anh.can-bo", "description": "Cán bộ tiếp nhận" },
+    { "name": "phan-anh.lanh-dao", "description": "Lãnh đạo" }
+  ],
+  "entities": [
+    {
+      "name": "phan_anh",
+      "title": "Phản ánh",
+      "label": "noi_dung",
+      "comments": true,
+      "fields": [
+        { "name": "so", "title": "Số phản ánh", "type": "code", "pattern": "PA-{year}-{number:4}" },
+        { "name": "noi_dung", "title": "Nội dung", "type": "long_text", "required": true, "max_length": 2000 },
+        {
+          "name": "linh_vuc",
+          "title": "Lĩnh vực",
+          "type": "choice",
+          "required": true,
+          "default": "khac",
+          "choices": [
+            { "value": "rac", "title": "Rác thải" },
+            { "value": "tieng_on", "title": "Tiếng ồn" },
+            { "value": "khac", "title": "Khác" }
+          ]
+        },
+        {
+          "name": "gio_on",
+          "title": "Giờ gây ồn",
+          "type": "time",
+          "required": true,
+          "show_when": [{ "field": "linh_vuc", "value": "tieng_on" }]
+        },
+        { "name": "hinh_anh", "title": "Hình ảnh", "type": "file", "many": true },
+        { "name": "ho_ten", "title": "Họ tên người gửi", "group": "Người gửi" },
+        { "name": "dien_thoai", "title": "Số điện thoại", "format": "phone", "viewers": ["phan-anh.can-bo"] },
+        { "name": "phu_trach", "title": "Người phụ trách", "type": "person", "group": "Xử lý" },
+        { "name": "ghi_chu", "title": "Ghi chú nội bộ", "type": "long_text" },
+        { "name": "tra_loi", "title": "Trả lời", "type": "long_text" }
+      ],
+      "rules": [
+        {
+          "name": "du_dai",
+          "kind": "check",
+          "message": "Nội dung phải khác họ tên người gửi.",
+          "check": [{ "field": "noi_dung", "op": "!=", "other": "ho_ten" }]
+        },
+        {
+          "name": "mot_lan",
+          "kind": "unique",
+          "message": "Phản ánh này đã được gửi trước đó.",
+          "fields": ["ho_ten", "linh_vuc", "gio_on"]
+        }
+      ],
+      "workflow": {
+        "states": [
+          { "name": "moi", "title": "Mới nhận", "color": "blue", "editable": true },
+          { "name": "xu_ly", "title": "Đang xử lý", "color": "gold" },
+          { "name": "xong", "title": "Đã trả lời", "color": "green" }
+        ],
+        "actions": [
+          {
+            "name": "nhan",
+            "title": "Nhận xử lý",
+            "from": ["moi"],
+            "to": "xu_ly",
+            "by": [{ "roles": ["phan-anh.can-bo"] }]
+          },
+          {
+            "name": "tra_loi",
+            "title": "Trả lời",
+            "from": ["xu_ly"],
+            "to": "xong",
+            "by": [{ "roles": ["phan-anh.can-bo"] }],
+            "fields": ["tra_loi"]
+          }
+        ]
+      },
+      "access": [
+        { "roles": ["phan-anh.can-bo"], "allow": ["update", "delete"] },
+        { "roles": ["phan-anh.lanh-dao"], "allow": ["read"] }
+      ],
+      "public": {
+        "title": "Gửi phản ánh",
+        "intro": "Phản ánh được chuyển tới cán bộ tiếp nhận trong ngày làm việc.",
+        "fields": ["noi_dung", "linh_vuc", "gio_on", "hinh_anh", "ho_ten", "dien_thoai"],
+        "thanks": "Cảm ơn bạn đã gửi phản ánh.",
+        "results": ["so", "state", "tra_loi"],
+        "limit": 5
+      }
+    },
+    {
+      "name": "gop_y",
+      "title": "Góp ý",
+      "fields": [{ "name": "y_kien", "title": "Ý kiến", "required": true }],
+      "access": [{ "roles": ["phan-anh.lanh-dao"], "allow": ["read"] }],
+      "public": { "title": "Góp ý", "fields": ["y_kien"] }
+    },
+    {
+      "name": "noi_bo",
+      "title": "Việc nội bộ",
+      "fields": [{ "name": "ten", "title": "Tên", "required": true }],
+      "access": [{ "roles": ["phan-anh.lanh-dao"], "allow": ["read", "create"] }]
+    }
+  ]
+}

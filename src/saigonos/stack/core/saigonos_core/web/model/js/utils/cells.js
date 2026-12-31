@@ -25,8 +25,8 @@ export function cellText(model, field, row) {
     case "multi_choice":
       return titlesOf(field, value);
     case "reference": {
-      const found = row[alias(field)];
-      return found ? model.entity(field.entity).nameOf(found) : NO_ACCESS;
+      const found = [row[alias(field)] ?? []].flat();
+      return found.length > 0 ? found.map((item) => model.entity(field.entity).nameOf(item)).join(", ") : NO_ACCESS;
     }
     case "person":
       return row[nameOf(field)] ?? null;
@@ -53,14 +53,15 @@ function cellOf(model, field) {
   };
 }
 
+export const columnOf = (model, field, title = field.title) => ({
+  title: field.unit ? `${title} (${field.unit})` : title,
+  kind: field.plain ? "plain" : TYPED.has(kindOf(field)) ? kindOf(field) : "text",
+  width: WIDTHS[kindOf(field)] ?? (field.type === "long_text" ? 48 : 28),
+  read: cellOf(model, field),
+});
+
 export function sheetColumns(model, entity) {
-  const own = [entity.flow?.field, ...entity.fields].filter(Boolean).map((field) => ({
-    title: field.unit ? `${field.title} (${field.unit})` : field.title,
-    kind: field.plain ? "plain" : TYPED.has(kindOf(field)) ? kindOf(field) : "text",
-    width: WIDTHS[kindOf(field)] ?? (field.type === "long_text" ? 48 : 28),
-    read: cellOf(model, field),
-  }));
-  return [...own, ...MAKER];
+  return [...[entity.flow?.field, ...entity.fields].filter(Boolean).map((field) => columnOf(model, field)), ...MAKER];
 }
 
 export const importable = (entity) => entity.fields.filter((field) => !isComputed(field) && !NOT_IMPORTED.has(field.type) && entity.edits(field));

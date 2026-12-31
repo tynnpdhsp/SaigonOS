@@ -19,7 +19,7 @@ export function limitTitle(entity, [name, op, value], nameFor = () => null) {
     return `${field.title}: ${periodOf(value).title.toLowerCase()}`;
   }
   const shown = [value].flat().map((item) => {
-    if (kind === "person" || kind === "people" || kind === "link") {
+    if (kind === "person" || kind === "people" || kind === "link" || kind === "links") {
       return item === "me" ? "tôi" : (nameFor(name, item) ?? "đã chọn");
     }
     const choice = choicesOf(field)?.find((other) => String(other.value) === String(item));

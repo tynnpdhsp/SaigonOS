@@ -51,6 +51,13 @@ function office() {
       const found = await source.stepsOf(entity, rows[step.steps]);
       assert.deepEqual(found.map((item) => item.title), step.titles);
       assert.deepEqual(found.map((item) => item.on_behalf), step.behalf ?? step.titles.map(() => null));
+    } else if (step.drop) {
+      await source.deleteRow(entity, structuredClone(kept(step.drop)));
+    } else if (step.restore) {
+      await source.restoreRow(entity, { item: rows[step.restore] });
+    } else if (step.gone) {
+      const { rows: found } = await source.deletedRows(entity, 1, 20);
+      assert.deepEqual(found.map((row) => nameOf(row.item)), step.gone);
     } else if (step.pass) {
       await source.pass(entity, await row(), step.pass, null);
     } else if (step.delegate) {
@@ -69,7 +76,7 @@ for (const { title, steps } of FLOWS.cases) {
     for (const [index, step] of steps.entries()) {
       const place = `bước ${index + 1}: ${JSON.stringify(step)}`;
       if (step.refused === "PT404") {
-        await assert.rejects(perform(step), /Không tìm thấy dữ liệu này/, place);
+        await assert.rejects(perform(step), /Không tìm thấy dữ liệu (đã xóa )?này/, place);
       } else if (step.refused) {
         await assert.rejects(perform(step), (error) => assert.equal(error.data?.code, step.refused, `${place} ${error.message}`) ?? true);
       } else {

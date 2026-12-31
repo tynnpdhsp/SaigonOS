@@ -403,7 +403,24 @@
   width: auto;
 }
 
+.import-way {
+  max-width: 560px;
+  padding: 18px 24px 22px;
+}
+
+.import-way:empty {
+  display: none;
+}
+
+.sample {
+  min-width: 170px;
+}
+
 @media (max-width: 640px) {
+  .import-way {
+    padding: 16px;
+  }
+
   .line {
     padding: 16px 56px 16px 16px;
   }
@@ -516,6 +533,33 @@
   background: var(--head);
 }
 
+.row-action {
+  position: sticky;
+  right: 0;
+  background: var(--surface);
+}
+
+.linked {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.linked-short {
+  display: block;
+}
+
+.linked-short li,
+.linked-short .text-link {
+  display: inline;
+}
+
+.linked-short li:not(:last-child)::after {
+  content: ", ";
+}
+
 .late {
   color: var(--danger);
 }
@@ -552,4 +596,10 @@
 
 .comment-extra {
   margin-top: 16px;
+}
+
+.more-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
 }

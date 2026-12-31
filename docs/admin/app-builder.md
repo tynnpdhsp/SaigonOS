@@ -43,9 +43,9 @@ Bấm Thêm bảng, đặt tên bảng rồi bấm Thêm trường để chọn 
 | Chọn một, Chọn nhiều | Trạng thái, loại, nhãn. Mỗi lựa chọn có một màu |
 | Có hoặc không | Đã xử lý, còn sử dụng |
 | Ngày, Ngày và giờ, Giờ | Ngày mua, lúc bắt đầu, giờ mở cửa |
-| Người | Người duyệt, người phụ trách. Chọn được người có một vai trò của ứng dụng |
+| Người | Người duyệt, người phụ trách. Chọn một hoặc nhiều người, có thể giới hạn trong một vai trò |
 | File đính kèm | Ảnh, hợp đồng, biên bản. Nhận một hoặc nhiều file |
-| Liên kết bảng khác | Thiết bị thuộc phòng nào |
+| Liên kết bảng khác | Thiết bị thuộc phòng nào. Chọn một hoặc nhiều dòng của bảng kia |
 | Mã tự tăng | Số phiếu như `DN-2026-0001`, được cấp khi lưu hoặc khi tới một trạng thái. Số đếm lại mỗi năm được, kể cả khi mã không ghi năm như số văn bản `15/QĐ-VP` |
 | Công thức | Thành tiền, số ngày nghỉ |
 | Tính từ bảng khác | Tổng tiền các dòng, số lần mượn |
@@ -54,11 +54,12 @@ Bấm vào tên trường để mở phần cài đặt. Mỗi trường đặt 
 
 Trường làm tên của mỗi dòng là chữ hiện ở danh sách và khi bảng khác liên kết tới, ví dụ tên thiết bị.
 
-Phần Tùy chọn khác của mỗi trường có bốn cài đặt:
+Phần Tùy chọn khác của mỗi trường có năm cài đặt:
 
 - Bắt đầu một nhóm mới: trường này và các trường sau nằm trong một khung riêng trên form.
 - Chỉ hiện khi: trường chỉ hiện khi đạt điều kiện. Ví dụ, Lý do từ chối chỉ hiện khi Trạng thái là Từ chối.
 - Chỉ các vai trò sau được nhập và sửa. Ví dụ, chỉ Trưởng phòng đổi được trường Kết quả của đơn nghỉ.
+- Chỉ các vai trò sau được xem. Ví dụ, chỉ Kế toán thấy trường Lương. Vai trò khác không thấy trường này ở màn hình, file Excel, mẫu in và lịch sử, cũng không thấy các màn hình cần tới trường này.
 - Ô nhập rộng cả dòng của form.
 
 ## Tạo bảng từ Excel
@@ -112,6 +113,8 @@ Mỗi vai trò là một nhóm người dùng có cùng quyền, ví dụ Quản
 | Tự chọn | Chọn riêng cho từng việc xem, sửa, xóa, theo các nhóm dòng: mọi dòng, dòng của mình, dòng của người cùng đơn vị, dòng có tên mình ở một trường Người |
 
 Đơn vị của mỗi người được đặt ở trang [Người dùng](console.md#quản-lý-người-dùng) của console. Các quyền này được cơ sở dữ liệu kiểm tra, nên lời gọi API trực tiếp cũng phải tuân theo. File đính kèm có quyền theo dòng: ai xem được dòng thì mở được file của dòng.
+
+Dòng đã xóa được giữ 30 ngày. Người có quyền xóa dòng thì [khôi phục được](../apps/entities.md#xóa-và-khôi-phục) từ đường dẫn ở cuối danh sách.
 
 ## Quy trình
 
@@ -171,6 +174,19 @@ Phần Chỉ hiện các dòng đặt bộ lọc của màn hình. Bộ lọc nh
 
 Phần Trang chi tiết chia trang của mỗi dòng thành các thẻ, ví dụ Nội dung, Trao đổi và Quá trình.
 
+### Biểu mẫu công khai
+
+Biểu mẫu công khai để người chưa đăng nhập gửi dữ liệu vào một bảng, ví dụ người dân gửi phản ánh. Chọn bảng rồi bấm Mở biểu mẫu, sau đó đặt:
+
+- Tên biểu mẫu, đoạn hướng dẫn và lời cảm ơn.
+- Các trường người gửi điền. Trường người, trường liên kết, trường tự tính và trường giới hạn người nhập không dùng được ở đây.
+- Các trường xem được bằng mã tra cứu, ví dụ Trạng thái và Trả lời. Mã này hiện ra khi gửi xong.
+- Số lần gửi tối đa trong 10 phút từ một địa chỉ mạng.
+
+Bấm Xem thử biểu mẫu để điền thử như người gửi, rồi đổi vai trò để xem cán bộ nhận được gì. Sau khi phát hành, trang của ứng dụng trên console và cuối danh sách của bảng có đường dẫn để gửi cho mọi người. Bấm Đóng biểu mẫu và phát hành lại thì trang ngừng nhận, dữ liệu đã nhận được giữ nguyên. Trang [Biểu mẫu công khai](../apps/public-forms.md) trình bày các giới hạn chống gửi dồn dập.
+
+![Đặt biểu mẫu công khai của bảng Phản ánh](../assets/console/builder-public.png)
+
 ### Trang chủ
 
 Trang chủ gồm các khối xếp từ trên xuống:
@@ -206,7 +222,7 @@ Trang chi tiết của dòng có nút In. Người dùng in ra giấy A4, lưu t
 
 ## Xem thử
 
-Mục Xem thử mở đúng các màn hình sẽ phát hành, với dữ liệu mẫu. Ô Xem với vai trò cho biết mỗi vai trò thấy gì và làm được gì. Ô bên cạnh chọn một người trong vai trò đó, để thử bước cần nhiều người duyệt hoặc quyền theo đơn vị. Quy trình, thông báo và việc tự động đều chạy ở đây, trừ các việc theo ngày và theo lịch. Ô tiếp theo đổi sang cỡ màn hình điện thoại.
+Mục Xem thử mở đúng các màn hình sẽ phát hành, với dữ liệu mẫu. Ô Xem với vai trò cho biết mỗi vai trò thấy gì và làm được gì. Ô bên cạnh chọn một người trong vai trò đó, để thử bước cần nhiều người duyệt hoặc quyền theo đơn vị. Chọn Người chưa đăng nhập để mở biểu mẫu công khai. Quy trình, thông báo và việc tự động đều chạy ở đây, trừ các việc theo ngày và theo lịch. Ô tiếp theo đổi sang cỡ màn hình điện thoại.
 
 Dữ liệu ở đây nằm trong trình duyệt. Thêm, sửa, xóa ở đây không ảnh hưởng tới dữ liệu thật.
 

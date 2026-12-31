@@ -987,8 +987,26 @@ class Manifest(BaseModel):
 
     @field_validator("search")
     @classmethod
-    def search_tables_are_unique(cls, search: list[SearchTable]) -> list[SearchTable]:
+    def search_tables_are_unique(
+        cls, search: list[SearchTable], info: ValidationInfo
+    ) -> list[SearchTable]:
         errors = duplicates(search, "table", "duplicate_table", DUPLICATE_TABLE)
+        entities = {entity.name: entity for entity in info.data.get("entities") or []}
+        errors += [
+            InitErrorDetails(
+                type=PydanticCustomError(
+                    "field_viewers",
+                    'Cột "{column}" chỉ một số vai trò được xem nên không tìm kiếm được.',
+                    {"column": column},
+                ),
+                loc=(index, "columns", place),
+                input=column,
+            )
+            for index, table in enumerate(search)
+            for place, column in enumerate(table.columns)
+            if table.table in entities
+            and column in [field.name for field in entities[table.table].masked]
+        ]
         if errors:
             raise ValidationError.from_exception_data("search", errors)
         return search

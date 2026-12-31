@@ -11,11 +11,9 @@ from saigonos_core.entities import (
     PARENT,
     POSITION,
     SEARCH_FIELD,
-    SYSTEM_FIELDS,
     UNIT,
     Choice,
     Entity,
-    EntityAccess,
     EntityField,
     EntityRule,
 )
@@ -26,7 +24,6 @@ from saigonos_core.model_columns import (
     column_type,
     columns_of,
     literal,
-    name_column,
     quoted,
     rule_of,
     rules_of,
@@ -34,13 +31,14 @@ from saigonos_core.model_columns import (
     unique_index,
 )
 from saigonos_core.model_programs import RECALCULATING, Program, Programs, removal
-from saigonos_core.model_workflow import FlowPrograms, within
+from saigonos_core.model_rights import condition
 from saigonos_core.modeling import Key, Model
-from saigonos_core.workflows import DUE_AT, FLOW_COLUMNS, STATE, STATE_AT, Workflow
+from saigonos_core.workflows import DUE_AT, STATE, STATE_AT, Workflow
 
 WIDER = {("text", "long_text"), ("integer", "number")}
 RIGHTS = ("read", "create", "update", "delete")
 DERIVED = ("formula", "rollup")
+LISTED = ("people", "links")
 TYPE_FIXED = (
     "Trường {field} của bảng {table} đang có kiểu {old}, không đổi được sang {new}. "
     "Hãy thêm một trường mới."
@@ -51,6 +49,9 @@ TARGET_FIXED = (
 )
 PEOPLE_FIXED = (
     "Trường {field} của bảng {table} đang chọn nhiều người nên không đổi lại được thành một người."
+)
+LINKS_FIXED = (
+    "Trường {field} của bảng {table} đang chọn nhiều dòng nên không đổi lại được thành một dòng."
 )
 PART_FIXED = "Bảng {table} đã được cài đặt nên không đổi được bảng cha. Hãy thêm một bảng mới."
 TABLE_ADDED = "Thêm bảng {table} có {count} trường."
@@ -73,6 +74,9 @@ FLOW_DROPPED = "Bỏ quy trình của bảng {table}, trạng thái của các d
 LOOK_CHANGED = "Đổi cách hiển thị của bảng {table}."
 RULES_CHANGED = "Đổi quy tắc của bảng {table}."
 ACCESS_CHANGED = "Đổi quyền của bảng {table}."
+PUBLIC_ON = "Mở biểu mẫu công khai của bảng {table} tại {place}."
+PUBLIC_CHANGED = "Đổi biểu mẫu công khai của bảng {table}."
+PUBLIC_OFF = "Đóng biểu mẫu công khai của bảng {table}."
 SCREENS_CHANGED = "Đổi các màn hình và mẫu in của bảng {table}."
 
 NEEDS_DEFAULT = (
@@ -142,20 +146,6 @@ def mark(*parts: str) -> str:
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
 
 
-def scope(entity: Entity, rule: EntityAccess, row: str) -> str | None:
-    if rule.own:
-        return f"{row}owner = (SELECT core.uid())"
-    if rule.unit:
-        return f"{row}{UNIT} = (SELECT core.unit())"
-    if rule.person is not None:
-        field, column = entity.field(rule.person), f"{row}{quoted(rule.person)}"
-        many = field is not None and field.many
-        return (
-            f"(SELECT core.uid()) = ANY ({column})" if many else f"{column} = (SELECT core.uid())"
-        )
-    return None
-
-
 def state_rule(entity: Entity, flow: Workflow) -> str:
     known = ", ".join(quote(state.name) for state in flow.states)
     name = quoted(f"{entity.name}_state_known")
@@ -168,26 +158,6 @@ def flow_columns(flow: Workflow) -> list[str]:
         f"{STATE_AT} timestamptz NOT NULL DEFAULT clock_timestamp()",
         f"{DUE_AT} timestamptz",
     ]
-
-
-def condition(entity: Entity, right: str, row: str = "") -> str | None:
-    found = []
-    for rule in entity.access:
-        if right not in rule.rights:
-            continue
-        roles = " OR ".join(f"(SELECT core.has_role({quote(role)}))" for role in rule.roles)
-        if len(rule.roles) > 1:
-            roles = f"({roles})"
-        limit = scope(entity, rule, row)
-        found.append(f"({roles} AND {limit})" if limit else roles)
-    allowed = " OR ".join(found)
-    if allowed and entity.workflow is not None and right in ("update", "delete"):
-        open_states = [state.name for state in entity.workflow.states if state.editable]
-        if not open_states:
-            return None
-        table = row.removesuffix(".") or quoted(entity.name)
-        allowed = f"{within(open_states, table)} AND ({allowed})"
-    return allowed or None
 
 
 def reached(field: EntityField) -> str:
@@ -208,6 +178,8 @@ class Builder:
         self.tables: list[str] = []
         self.columns: list[str] = []
         self.links: list[str] = []
+        self.views: list[str] = []
+        self.standing: list[tuple[str, dict[str, Program]]] = []
         self.made: list[str] = []
         self.late: list[str] = []
         self.lines: list[str] = []
@@ -273,8 +245,17 @@ class Builder:
         if entity.automations:
             count = len(entity.automations)
             self.lines.append(AUTOMATIONS_SET.format(table=entity.title, count=count))
+        self.tell_public(None, entity)
         computed = {field.name: self.made_of(entity, field) for field in self.computed(entity)}
         return Stored(entity=entity, programs=self.renew(entity, {}, []), computed=computed)
+
+    def tell_public(self, old: Entity | None, entity: Entity) -> None:
+        before = old.public if old is not None else None
+        if before == entity.public:
+            return
+        place = f"/apps/{self.programs.schema.replace('_', '-')}/gui/{entity.name}"
+        text = PUBLIC_OFF if entity.public is None else PUBLIC_CHANGED if before else PUBLIC_ON
+        self.lines.append(text.format(table=entity.title, place=place))
 
     def state_index(self, entity: Entity) -> str:
         return (
@@ -350,6 +331,11 @@ class Builder:
         if field.entity is None:
             return
         table, column = quoted(entity.name), quoted(field.name)
+        if field.many:
+            self.links.append(
+                f"CREATE INDEX {rule_of(entity, field, 'idx')} ON {table} USING gin ({column})"
+            )
+            return
         self.links += [
             f"ALTER TABLE {table} ADD CONSTRAINT {rule_of(entity, field, 'ref')} "
             f"FOREIGN KEY ({column}) REFERENCES {quoted(field.entity)} (id)",
@@ -364,20 +350,34 @@ class Builder:
         kept_states: bool = False,
     ) -> dict[str, str]:
         wanted = self.programs.of(entity)
-        partly = bool(hidden) or kept_states
+        partly = bool(hidden or entity.masked) or kept_states
         wanted["rights"] = Program(tuple(self.rights(entity, partly)), late=True)
         marks = {name: mark(*program.create) for name, program in wanted.items()} | {UNIT: "1"}
         if entity.name in self.known and UNIT not in old:
             self.keep_units(entity)
         if entity.name in self.unguarded:
             old = {name: value for name, value in old.items() if name != "rights"}
-        for name in old:
-            if name not in ("rights", UNIT) and marks.get(name) != old[name]:
+        # Hàm waiting trả về kiểu của view nên view đổi thì bỏ hàm trước, tạo lại sau
+        remade = {"waiting"} if "view" in old and marks.get("view") != old["view"] else set()
+        for name in sorted(old, key=lambda item: item == "view"):
+            if name not in ("rights", UNIT) and (marks.get(name) != old[name] or name in remade):
                 self.dropped += removal(entity.name, name)
         for name, program in wanted.items():
-            if old.get(name) != marks[name]:
-                (self.late if program.late else self.made).extend(program.create)
+            if old.get(name) != marks[name] or name in remade:
+                place = self.views if name == "view" else self.late if program.late else self.made
+                place.extend(program.create)
+        if "view" in wanted and old.get("view") == marks["view"]:
+            both = {name: wanted[name] for name in ("waiting", "view") if name in wanted}
+            kept = {name: item for name, item in both.items() if old.get(name) == marks[name]}
+            self.standing.append((entity.name, kept))
         return marks
+
+    # PostgreSQL không cho đổi kiểu hay bỏ cột mà một view đang đọc
+    def stand_again(self) -> None:
+        for table, programs in self.standing if self.columns else []:
+            for name, program in programs.items():
+                self.dropped += removal(table, name)
+                (self.views if name == "view" else self.made).extend(program.create)
 
     def keep_units(self, entity: Entity) -> None:
         table = f"ALTER TABLE {quoted(entity.name)}"
@@ -391,10 +391,7 @@ class Builder:
     def allowed(self, entity: Entity) -> dict[str, str | None]:
         if entity.part_of is None:
             allowed = {right: condition(entity, right) for right in RIGHTS}
-            if entity.workflow is not None:
-                seeing = FlowPrograms(self.programs, entity, entity.workflow).seeing()
-                allowed["read"] = " OR ".join(filter(None, (allowed["read"], seeing)))
-            return allowed
+            return allowed | {"read": self.programs.reading(entity)}
         parent = self.model.entities[entity.part_of]
         row = f"whole.id = {quoted(entity.name)}.{PARENT}"
         seen = f"EXISTS (SELECT FROM {quoted(parent.name)} AS whole WHERE {row}"
@@ -412,12 +409,11 @@ class Builder:
         given = ", ".join(quoted(field.name) for field in entity.fields if not field.computed)
         inserted = ", ".join([*own, given])
         updated = ", ".join([*own[1:], given])
-        columns = [name for name in SYSTEM_FIELDS if name not in (PARENT, POSITION)] + own
-        for field in entity.fields:
-            columns += [quoted(field.name)]
-            columns += [name_column(field)] if field.type == "person" else []
-        if entity.workflow is not None:
-            columns += FLOW_COLUMNS
+        columns = [
+            name
+            for name, field in self.programs.columns(entity).items()
+            if field is None or not field.viewers
+        ]
         granted = {
             "read": f"SELECT ({', '.join(columns)})" if partly else "SELECT",
             "create": f"INSERT ({inserted})",
@@ -526,8 +522,9 @@ class Builder:
             if kind in before
         ]
         kinds = [column_type(self.model, entity, field) for field in (old, new)]
-        if old.type == "person" and old.many and not new.many:
-            self.problems.append(PEOPLE_FIXED.format(**names))
+        if old.many and not new.many and old.type != "file":
+            text = PEOPLE_FIXED if old.type == "person" else LINKS_FIXED
+            self.problems.append(text.format(**names))
             return False
         if old.type == "person" and new.many and not old.many:
             self.unguarded.add(entity.name)
@@ -538,6 +535,14 @@ class Builder:
                 f"USING CASE WHEN {cell} IS NOT NULL THEN ARRAY[{cell}] END",
             ]
             old = old.model_copy(update={"default": None})
+        elif old.type == "reference" and new.many and not old.many:
+            statements += [
+                f"{prefix} DROP CONSTRAINT {rule_of(entity, old, 'ref')}",
+                f"DROP INDEX {rule_of(entity, old, 'idx')}",
+                f"{column} TYPE {kinds[1]} "
+                f"USING CASE WHEN {cell} IS NOT NULL THEN ARRAY[{cell}] END",
+            ]
+            self.link(entity, new)
         elif kinds[0] != kinds[1]:
             statements.append(f"{column} TYPE {kinds[1]}")
         default = literal(new)
@@ -569,9 +574,10 @@ class Builder:
                     fields = [*(new.choices or []), *(Choice(value=v, title=v) for v in gone)]
                     rule = rules_of(new.model_copy(update={"choices": fields}))[kind]
                     text = CHOICE_IN_USE
-                self.count(entity, f"NOT ({rule})", text.format(**names), "problem")
+                if kind not in LISTED:
+                    self.count(entity, f"NOT ({rule})", text.format(**names), "problem")
         self.columns += [*statements, *self.indexed(entity, old, new, names)]
-        logic = {"show_when", "required", "editors", "role", "at"}
+        logic = {"show_when", "required", "editors", "viewers", "role", "at"}
         moved = bool(statements) or old.single != new.single
         return moved or old.model_dump(include=logic) != new.model_dump(include=logic)
 
@@ -642,6 +648,7 @@ class Builder:
             self.lines.append(text.format(table=entity.title))
         if old.entity.access != entity.access:
             self.lines.append(ACCESS_CHANGED.format(table=entity.title))
+        self.tell_public(None if old.hidden else old.entity, entity)
         screens = {"views", "tabs", "prints"}
         if old.entity.model_dump(include=screens) != entity.model_dump(include=screens):
             self.lines.append(SCREENS_CHANGED.format(table=entity.title))
@@ -683,7 +690,7 @@ class Builder:
     def hide(self, old: Stored) -> Stored:
         if old.hidden:
             return old
-        for name in old.programs:
+        for name in sorted(old.programs, key=lambda item: item == "view"):
             if name not in ("rights", UNIT):
                 self.dropped += removal(old.entity.name, name)
         self.late += revoked(old.entity.name, self.user)
@@ -753,7 +760,8 @@ class Builder:
     def statements(self) -> list[str]:
         self.count_rules()
         recalculated = self.recalculated()
-        steps = [*self.dropped, *self.tables, *self.columns, *self.links, *self.made]
+        self.stand_again()
+        steps = [*self.dropped, *self.tables, *self.columns, *self.links, *self.views, *self.made]
         steps += [*recalculated, *self.late]
         if recalculated or any(item.startswith("UPDATE") for item in self.columns):
             steps = ["SET CONSTRAINTS ALL IMMEDIATE", f"SET LOCAL {RECALCULATING} = ','", *steps]

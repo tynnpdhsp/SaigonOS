@@ -97,6 +97,11 @@ class AppService(BaseModel):
     ready: bool
 
 
+class AppForm(BaseModel):
+    title: str
+    url: str
+
+
 class AppInfo(BaseModel):
     name: str
     title: str
@@ -106,6 +111,7 @@ class AppInfo(BaseModel):
     removed_at: datetime | None
     ui: bool
     editable: bool
+    forms: list[AppForm]
     roles: list[AppRole]
     processes: list[str]
     services: list[AppService]
@@ -187,6 +193,15 @@ def declarative(manifest: dict[str, Any]) -> bool:
     return bool(manifest.get("entities")) and not any(manifest.get(key) for key in WRITTEN)
 
 
+# Trang biểu mẫu công khai chỉ có khi lõi sinh giao diện của ứng dụng
+def forms_of(name: str, manifest: dict[str, Any]) -> list[AppForm]:
+    return [
+        AppForm(title=entity["public"]["title"], url=f"/apps/{name}/gui/{entity['name']}")
+        for entity in manifest.get("entities", [])
+        if entity.get("public") and not manifest.get("ui")
+    ]
+
+
 def app_info(row: Record, base: Path, keys: frozenset[str]) -> AppInfo:
     manifest = json.loads(row["manifest"] or "{}")
     installed = row["applied_at"] is not None
@@ -199,6 +214,7 @@ def app_info(row: Record, base: Path, keys: frozenset[str]) -> AppInfo:
         removed_at=row["removed_at"],
         ui=installed and bool(manifest.get("ui") or manifest.get("entities")),
         editable=declarative(manifest),
+        forms=forms_of(row["name"], manifest) if installed else [],
         roles=[AppRole(**role) for role in manifest.get("roles", [])],
         processes=processes_of(base, row["name"], manifest.get("processes")) if installed else [],
         services=[

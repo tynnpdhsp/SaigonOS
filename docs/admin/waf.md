@@ -13,7 +13,7 @@ API Gateway chạy tường lửa ứng dụng web (WAF) [Coraza](https://coraza
 - Sau khi đăng nhập, Keycloak gửi tham số `iss` về trang của ứng dụng. Tham số này được bỏ qua khi giá trị đúng bằng issuer của realm `saigonos`. Tham số `iss` có giá trị khác vẫn được kiểm tra.
 - Chỉ các phương thức GET, HEAD, POST, OPTIONS, PUT, PATCH và DELETE được nhận.
 - Body của lời gọi tối đa 1 MB. Lời gọi có body lớn hơn nhận mã 413.
-- Nội dung file gửi tới `/core/files/{id}/content` và gói ứng dụng tải lên [console quản trị](console.md) không đi qua tường lửa mà được [quét mã độc](malware-scan.md).
+- Nội dung file gửi tới `/core/files/{id}/content`, file của [biểu mẫu công khai](../apps/public-forms.md) và gói ứng dụng tải lên [console quản trị](console.md) không đi qua tường lửa mà được [quét mã độc](malware-scan.md).
 - Các dòng của file Excel dùng để [tạo bảng mới](app-builder.md) được trình duyệt nén rồi gửi tới `/console/api/drafts/{id}/files` nên cũng không đi qua tường lửa. Khi phát hành, các dòng này nằm trong gói ứng dụng và được quét mã độc cùng gói.
 - Body của lời gọi tới [service bên ngoài](../apps/external-services.md) qua `/core/ext` không được kiểm tra, vì service `core` không đọc body này mà chỉ chuyển nguyên tới service bên ngoài. Nhờ đó, ảnh dạng data URL gửi tới service AI không bị chặn nhầm. Đường dẫn, query và header của các lời gọi này vẫn được kiểm tra. Body vẫn tối đa 1 MB.
 - Body của lời gọi lưu [bản nháp ứng dụng](app-builder.md) ở `/console/api/drafts` không được kiểm tra, vì chữ mà quản trị viên đặt cho bảng, trường và câu gợi ý có thể giống một câu lệnh. Lời gọi này vẫn cần role `admin` và mã OTP.

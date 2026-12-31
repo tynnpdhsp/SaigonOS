@@ -88,7 +88,8 @@ class Office:
         tables = ", ".join(f"{self.schema}.{entity['name']}" for entity in self.told["entities"])
         self.stack.sql(
             f"TRUNCATE {tables}; UPDATE core.delegations SET ended_at = now(); "
-            "DELETE FROM core.app_counters; DELETE FROM core.notifications"
+            "DELETE FROM core.app_counters; DELETE FROM core.notifications; "
+            "DELETE FROM core.deleted_rows"
         )
         self.rows = {}
 
@@ -147,6 +148,22 @@ class Office:
         path = f"{table}?id=eq.{row}&select=id"
         changed = self.call(who, "PATCH", path, self.given(step["change"]))
         assert changed == ([] if step.get("kept") else [{"id": row}])
+
+    def do_drop(self, who, step):
+        table, row = self.rows[step["drop"]]
+        gone = self.call(who, "DELETE", f"{table}?id=eq.{row}&select=id")
+        assert gone == [{"id": row}]
+
+    def do_restore(self, who, step):
+        table, row = self.rows[step["restore"]]
+        assert self.call(who, "POST", f"rpc/restore_{table}", {"item": row}) == row
+
+    def do_gone(self, who, step):
+        named = isinstance(step["gone"], str)
+        table = step["gone"] if named else self.told["entities"][0]["name"]
+        rows = self.call(who, "GET", f"rpc/deleted_{table}?select=item")
+        found = self.names([{"id": row["item"]} for row in rows])
+        assert found == sorted(step["rows"] if named else step["gone"])
 
     def do_turns(self, who, step):
         table, row = self.rows[step["turns"]]
@@ -216,8 +233,8 @@ class Office:
             assert refused == step.get("refused"), f"Bước {index} {step}"
 
 
-VERBS = ("add", "act", "change", "turns", "steps", "pass", "delegate", "waits", "sees")
-VERBS += ("has", "count", "told")
+VERBS = ("add", "act", "change", "drop", "restore", "gone", "turns", "steps", "pass")
+VERBS += ("delegate", "waits", "sees", "has", "count", "told")
 
 
 @pytest.fixture(scope="module")
@@ -268,6 +285,24 @@ def test_api_never_writes_the_state(office):
             office.call("anh", "PATCH", f"{table}?id=eq.{row}", {column: value})
     with pytest.raises(RefusedError, match="42501"):
         office.call("anh", "POST", table, {"noi_dung": "x", "so_tien": 1, "state": "da_duyet"})
+
+
+def test_watching_still_names_who_a_row_waits_for_after_a_field_is_dropped(office):
+    office.play(FLOWS["cases"][0]["steps"][:4])
+    table, row = office.rows["a"]
+    [entity] = office.told["entities"]
+    kept = [field for field in entity["fields"] if field["name"] != "so_phieu"]
+    office.install("1.1.0", [entity | {"fields": kept}])
+
+    waited = lambda who: office.call(who, "POST", f"rpc/waited_{table}", {"items": [row]})  # noqa: E731
+    try:
+        office.api.wait(office.people["bao"], f"{table}?select=id,state")
+        with pytest.raises(RefusedError, match="42501"):
+            office.call("bao", "GET", f"{table}?select=id,so_phieu")
+        assert waited("anh") == [{"id": row, "names": "Đỗ Gia Bảo"}]
+        assert waited("nam") == []
+    finally:
+        office.install("1.2.0", office.told["entities"])
 
 
 def test_people_talk_about_a_row_they_all_see(office):
@@ -324,7 +359,8 @@ def test_timed_automations_run_once_a_day(stack, loans):
 
 def test_admin_reads_the_log_retries_and_turns_an_automation_off(stack, loans, console):
     stack.sql("DELETE FROM core.automation_runs WHERE automation <> 'tong_hop'")
-    loans.play(LOANS["cases"][-1]["steps"])
+    [broken] = [case for case in LOANS["cases"] if case["title"].startswith("việc tự động bị lỗi")]
+    loans.play(broken["steps"])
     runs = f"apps/{loans.name}/automation-runs"
 
     [failed] = console.json("GET", f"{runs}?status=failed")

@@ -158,7 +158,7 @@ await fetch("/apps/nghi-phep/api/rpc/act_don_nghi", {
 
 `seen` là `updated_at` đã đọc. Khi dòng đã đổi từ lúc đó, API trả về 409. Các trường phải điền nằm trong `data`. Khi xử lý thay, `person` là mã của người ủy quyền. API trả về 403 khi người gọi không được bấm, 422 khi dòng chưa đạt điều kiện và 404 khi người gọi không xem được dòng.
 
-Bảng có thêm ba cột chỉ đọc: `state` là trạng thái, `state_at` là lúc tới trạng thái và `due_at` là hạn xử lý. Cột tính `waiting_for` cho biết đang chờ ai, dùng được trong `select`. Thực thể có quy trình không được có trường trùng bốn tên này.
+Bảng có thêm ba cột chỉ đọc: `state` là trạng thái, `state_at` là lúc tới trạng thái và `due_at` là hạn xử lý. Cột tính `waiting_for` cho biết đang chờ ai, dùng được trong `select`. Thực thể có quy trình không được có trường trùng bốn tên này. Khi bảng có trường đã bỏ, đọc `waiting_for` cần quyền trên cả trường đó nên API trả về 403. Hàm `waited_<thực thể>` không cần quyền này: gửi `items` là danh sách id, hàm trả về `id` và `names` của từng dòng mà người gọi xem được.
 
 Việc ủy quyền, tìm đồng nghiệp và trao đổi dùng [API của service core](../reference/api.md) ở `/core/delegations`, `/core/people` và `/core/rows/<thực thể>/<id>/comments`.
 

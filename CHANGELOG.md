@@ -7,6 +7,30 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.15.0] - 2026-12-31
+
+### Thêm
+
+- Biểu mẫu công khai với `public`: người chưa đăng nhập gửi dữ liệu và file vào một bảng tại `/apps/<ứng dụng>/gui/<thực thể>`, rồi tra cứu kết quả bằng mã. Số lần gửi được giới hạn theo địa chỉ mạng. Trang `docs/apps/public-forms.md` hướng dẫn cách dùng.
+- Trường liên kết chọn được nhiều dòng của bảng khác với `many`. Số liệu, bộ lọc và việc tự động đi theo mọi dòng được chọn. Dòng đang được chọn thì không xóa được.
+- Nhập Excel cập nhật được dòng đang có, tìm theo mã tự tăng hoặc một trường không trùng. Bảng có bảng con nhập được cả các dòng con. Dữ liệu đang có tải về được theo đúng dạng để sửa rồi nhập lại.
+- Khi nhập Excel, ô của trường chọn nhiều người và trường liên kết nhiều dòng nhận nhiều tên.
+- Trường chỉ một số role được xem với `viewers`, ví dụ lương hoặc số căn cước. Người khác nhận giá trị trống ở màn hình, lịch sử, số liệu, file Excel và mọi lời gọi API.
+- Dòng đã xóa của các bảng sinh từ `entities` được giữ 30 ngày cùng dòng con, file, bước xử lý và trao đổi. Người xóa được dòng thì khôi phục được, trên trang các dòng đã xóa hoặc bằng hàm `restore_<thực thể>`.
+
+### Thay đổi
+
+- Xóa một dòng thì file của dòng được giữ cho tới khi dòng bị xóa hẳn. Trước đây file bị xóa ngay.
+- Trên trang tạo ứng dụng, khi xóa vai trò duy nhất được sửa một trường, console yêu cầu chọn vai trò khác. Trước đây trường đó mở cho mọi người.
+- Khi nhập Excel hoặc xử lý nhiều dòng một lần, câu báo lỗi có tên của trường bị sai.
+
+### Sửa lỗi
+
+- Trang Theo dõi xử lý báo lỗi không có quyền khi bảng có trường đã bỏ. Lỗi có từ phiên bản 1.13.0.
+- Không cài đặt được khi bật chọn nhiều người cho một trường `person` đang dùng. Lỗi có từ phiên bản 1.13.0.
+- Danh sách không mở được khi người dùng đã chọn sắp xếp theo một trường rồi ứng dụng bỏ trường đó. Lỗi có từ phiên bản 1.14.0.
+- Chọn một lúc nhiều file hơn mức cho phép thì ô file nhận đủ số và báo phần chưa thêm. Trước đây form chỉ báo lỗi khi lưu.
+
 ## [1.14.0] - 2026-12-31
 
 ### Thêm
@@ -644,7 +668,8 @@ Phiên bản này không có file release riêng. Các thay đổi dưới đây
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.14.0...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.15.0...HEAD
+[1.15.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.15.0
 [1.14.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.14.0
 [1.13.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.13.0
 [1.12.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.12.0

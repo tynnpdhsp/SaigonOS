@@ -7,7 +7,7 @@ Các API của lõi đều nằm sau API Gateway. Lời gọi cần đăng nhậ
 |---|---|---|
 | `/api/` | REST API của PostgREST cho schema `api` của lõi | OpenAPI 2.0 ở chính địa chỉ này |
 | `/apps/<tên ứng dụng>/api/` | REST API của PostgREST cho schema của từng ứng dụng | OpenAPI 2.0 ở chính địa chỉ này, như ở trang [Dữ liệu và API](../apps/database.md) |
-| `/core/` | API của service `core` cho [file](../apps/files.md), [quy trình](../apps/workflow.md), [thông báo](../apps/notifications.md), [ủy quyền và trao đổi ở từng dòng](../apps/entity-workflow.md#api), token kênh của [cập nhật tức thời](../apps/realtime.md), [kết nối Telegram](../apps/notifications.md#kết-nối-telegram), cột và bộ lọc riêng của [từng màn hình](../apps/entity-screens.md#api), danh sách ứng dụng của người gọi ở `/core/me/apps` và lời gọi tới [service bên ngoài](../apps/external-services.md) | OpenAPI 3.1 ở địa chỉ `/core/openapi.json` |
+| `/core/` | API của service `core` cho [file](../apps/files.md), [quy trình](../apps/workflow.md), [thông báo](../apps/notifications.md), [ủy quyền và trao đổi ở từng dòng](../apps/entity-workflow.md#api), token kênh của [cập nhật tức thời](../apps/realtime.md), [kết nối Telegram](../apps/notifications.md#kết-nối-telegram), cột và bộ lọc riêng của [từng màn hình](../apps/entity-screens.md#api), [biểu mẫu công khai](../apps/public-forms.md#api), danh sách ứng dụng của người gọi ở `/core/me/apps` và lời gọi tới [service bên ngoài](../apps/external-services.md) | OpenAPI 3.1 ở địa chỉ `/core/openapi.json` |
 | `/realtime/connection/websocket` | WebSocket của Centrifugo | Trang [Cập nhật tức thời](../apps/realtime.md) |
 
 ## REST API của dữ liệu
@@ -18,7 +18,7 @@ Mỗi lời gọi tới `/api/` và `/apps/<tên ứng dụng>/api/` chạy tố
 
 ## API của service core
 
-Service `core` cung cấp các API mà PostgREST không đảm nhận, ví dụ tải file lên và bắt đầu quy trình. Tài liệu OpenAPI 3.1 ở địa chỉ `/core/openapi.json` không cần đăng nhập. Các API trong tài liệu cần access token, trừ `/core/health` và đường dẫn [tải file về](../apps/files.md#tải-file-về). Ví dụ, lời gọi `GET /core/me` trả về mã người dùng, đơn vị và role mà cơ sở dữ liệu nhận được từ access token của người gọi.
+Service `core` cung cấp các API mà PostgREST không đảm nhận, ví dụ tải file lên và bắt đầu quy trình. Tài liệu OpenAPI 3.1 ở địa chỉ `/core/openapi.json` không cần đăng nhập. Các API trong tài liệu cần access token, trừ `/core/health`, đường dẫn [tải file về](../apps/files.md#tải-file-về) và [biểu mẫu công khai](../apps/public-forms.md) ở `/core/public/`. Ví dụ, lời gọi `GET /core/me` trả về mã người dùng, đơn vị và role mà cơ sở dữ liệu nhận được từ access token của người gọi.
 
 Service `core` tự kiểm tra lại chữ ký, issuer, thời hạn, loại token và realm role `authenticated` của access token. Service chỉ nhận access token, không nhận ID token. Mỗi truy vấn chạy với role và nội dung access token của người gọi, giống PostgREST. Do đó, chính sách Row-Level Security (RLS) của các bảng áp dụng như nhau ở cả hai nơi.
 

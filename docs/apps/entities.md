@@ -63,6 +63,7 @@ Mỗi thực thể là một bảng trong schema của ứng dụng. Ví dụ sa
 | `views` | Không | Các [màn hình](entity-screens.md#màn-hình-của-thực-thể): danh sách, bảng Kanban, lịch, lưới ảnh, báo cáo |
 | `tabs` | Không | Các [thẻ của trang chi tiết](entity-screens.md#trang-chi-tiết) |
 | `prints` | Không | Các [mẫu in](entity-screens.md#mẫu-in) ra giấy A4 hoặc file Word |
+| `public` | Không | [Biểu mẫu công khai](public-forms.md) để người chưa đăng nhập gửi dữ liệu |
 
 Một ứng dụng có tối đa 40 thực thể.
 
@@ -80,7 +81,7 @@ Một ứng dụng có tối đa 40 thực thể.
 | `time` | Giờ trong ngày | |
 | `choice` | Một trong các lựa chọn khai ở `choices` | `choices`, bắt buộc |
 | `multi_choice` | Một hoặc nhiều lựa chọn khai ở `choices` | `choices`, bắt buộc |
-| `reference` | Một dòng của thực thể khác, hoặc của chính thực thể đó | `entity`, bắt buộc |
+| `reference` | Một hoặc [nhiều dòng](#liên-kết-nhiều-dòng) của thực thể khác, hoặc của chính thực thể đó | `entity`, bắt buộc, và `many` |
 | `person` | Một hoặc nhiều [người dùng của ứng dụng](#người-và-file) | `role`, `many` |
 | `file` | [File đính kèm](#người-và-file) | `many` |
 | `code` | [Mã tự tăng](entity-logic.md#mã-tự-tăng), ví dụ `DN-2026-0001` | `pattern`, bắt buộc, và `at` |
@@ -90,7 +91,7 @@ Một ứng dụng có tối đa 40 thực thể.
 Mỗi trường có tên cột `name` dài tối đa 26 ký tự, tên hiển thị `title` và các tùy chọn sau:
 
 - `required`: trường phải có giá trị.
-- `unique`: hai dòng không được có cùng giá trị. Tùy chọn này không dùng được với `long_text`, `boolean`, `multi_choice` và `file`. Trường `text` có tùy chọn này dài tối đa 500 ký tự.
+- `unique`: hai dòng không được có cùng giá trị. Tùy chọn này không dùng được với `long_text`, `boolean`, `multi_choice`, `file` và các trường có `many`. Trường `text` có tùy chọn này dài tối đa 500 ký tự.
 - `default`: giá trị mặc định, không dùng được với `reference`, `multi_choice` và `file`. Ngày viết theo dạng `2026-12-30`, ngày giờ viết kèm múi giờ như `2026-12-30T08:00:00+07:00`. Giá trị `today` là ngày nhập, `now` là thời điểm nhập. Với `person`, giá trị `me` là người nhập.
 - `format`: dạng của trường `text`, là `email`, `phone` hoặc `url`.
 - `unit`: đơn vị hiện sau số, ví dụ `đồng` hoặc `%`.
@@ -101,6 +102,7 @@ Mỗi trường có tên cột `name` dài tối đa 26 ký tự, tên hiển th
 - `wide`: ô nhập rộng cả dòng của form.
 - `show_when`: trường [chỉ hiện khi đạt điều kiện](entity-logic.md#trường-hiện-theo-điều-kiện).
 - `editors`: các role được nhập và sửa trường này, ví dụ chỉ trưởng phòng đổi được trường Kết quả. Người sửa được dòng nhưng không có role này thấy giá trị mà không sửa được.
+- `viewers`: [các role được xem trường này](#trường-chỉ-một-số-role-được-xem), ví dụ lương hoặc số căn cước.
 
 Ba kiểu `code`, `formula` và `rollup` do cơ sở dữ liệu tính. Người dùng không nhập được, và lời gọi API ghi vào các trường này bị từ chối.
 
@@ -123,6 +125,20 @@ Mỗi lựa chọn của kiểu `choice` và `multi_choice` có giá trị lưu 
 
 Các quy tắc trên được cơ sở dữ liệu kiểm tra, nên lời gọi API trực tiếp cũng phải tuân theo.
 
+## Liên kết nhiều dòng
+
+Trường `reference` trỏ tới một dòng. Khi `many` là `true`, trường nhận tối đa 50 dòng, ví dụ các thiết bị của một lần kiểm kê:
+
+```json
+{ "name": "cac_thiet_bi", "title": "Các thiết bị", "type": "reference", "entity": "thiet_bi", "many": true }
+```
+
+- API đọc và ghi trường này dưới dạng mảng các id, ví dụ `[3, 7]`. Lõi giữ thứ tự và bỏ các id trùng. Mảng trống được lưu thành `null`.
+- Mỗi id phải là một dòng có thật. Dòng đang được trỏ tới thì không xóa được.
+- Bộ lọc `cac_thiet_bi=cs.{3}` lấy các dòng đang trỏ tới thiết bị 3. Tên của các thiết bị được chọn lấy bằng một lời gọi riêng, ví dụ `thiet_bi?id=in.(3,7)&select=id,ten`.
+- `rollup` đếm và cộng được qua trường này. Công thức và điều kiện không đọc được trường của các dòng được chọn.
+- Trường đang trỏ tới một dòng đổi sang nhiều dòng được khi cài đặt lại, dữ liệu cũ được giữ nguyên. Chiều ngược lại thì không.
+
 ## Người và file
 
 Trường `person` lưu mã của một người dùng trong Keycloak. Người chọn được là người có ít nhất một role của ứng dụng. Khi khai `role`, chỉ người có role đó được chọn. Khi `many` là `true`, trường nhận nhiều người, ví dụ các thành viên của hội đồng:
@@ -140,8 +156,8 @@ Trường `file` nhận một file, hoặc tối đa 20 file khi `many` là `tru
 ```
 
 - Người dùng chỉ đính kèm được file do chính mình tải lên.
-- Ai xem được dòng thì tải được file của dòng. Người không xem được dòng thì không tải được, kể cả khi biết mã file.
-- Bỏ file khỏi trường hoặc xóa dòng thì file bị xóa.
+- Ai xem được dòng thì tải được file của dòng, trừ file ở trường [giới hạn người xem](#trường-chỉ-một-số-role-được-xem). Người không xem được thì không tải được, kể cả khi biết mã file.
+- Bỏ file khỏi trường thì file bị xóa. Xóa dòng thì file được giữ cho tới khi dòng [bị xóa hẳn](#xóa-và-khôi-phục).
 
 ## Quyền
 
@@ -157,6 +173,25 @@ Mỗi phần tử của `access` cấp các quyền trong `allow` cho các role 
 
 Lõi chuyển các quyền này thành chính sách RLS và lệnh `GRANT` cho role `<schema>_user`. Màn hình chỉ hiện các nút mà người dùng có quyền.
 
+### Trường chỉ một số role được xem
+
+Các quyền ở trên áp dụng cho cả dòng. Khi chỉ một trường cần giữ kín, khai các role được xem trường đó ở `viewers`:
+
+```json
+{ "name": "gia_mua", "title": "Giá mua", "type": "number", "unit": "đồng", "viewers": ["thiet-bi.quan-ly"] }
+```
+
+Người không có role này nhận giá trị trống ở danh sách, trang chi tiết, lịch sử, số liệu, file Excel và mọi lời gọi API. Màn hình, khối trang chủ và mẫu in cần tới trường này không hiện với họ. Việc giữ kín do cơ sở dữ liệu thực hiện.
+
+- Người không được xem vẫn nhập được trường này lúc thêm dòng, sau đó không xem và không sửa được. Để họ không nhập được cả lúc thêm, khai thêm `editors`.
+- API đọc bảng có trường như vậy qua view `<thực thể>_view`, ví dụ `thiet_bi_view?select=id,ten,gia_mua`. View có đủ các cột của bảng. Lời gọi đọc thẳng cột này ở bảng bị từ chối với mọi người. Lời gọi thêm, sửa và xóa vẫn dùng tên bảng.
+- Trường nhận giá trị từ trường này qua công thức, số liệu hoặc việc tự động phải có `viewers` không rộng hơn.
+- Trường này không làm được tên của dòng, hạn xử lý hoặc nội dung thông báo, và không dùng được để cấp quyền hay tìm kiếm.
+- Hàm [tìm kiếm toàn văn](search.md) `search_<thực thể>` để trống trường này với mọi người, kể cả người được xem. Khi cần giá trị, đọc lại dòng qua view.
+- Quy tắc và điều kiện của hành động chỉ so được trường này với một trường mà người khác không nhập được, kể cả khi so qua công thức hoặc trường tổng. Nếu không, họ dò ra giá trị bằng cách thử nhiều lần. Lõi báo lỗi và chỉ ra trường cần khai `editors`.
+- Khi trường có `unique` hoặc nằm trong quy tắc `unique`, `no_overlap`, người nhập trùng vẫn được báo là đã có dòng như vậy.
+- Audit log, hồ dữ liệu và bản sao lưu có đủ giá trị, vì chỉ quản trị viên của hệ thống đọc được.
+
 ## Màn hình
 
 Menu có một mục cho mỗi thực thể mà người dùng được xem hoặc được thêm. Thực thể có quy trình có thêm [các màn hình để xử lý và theo dõi](entity-workflow.md#màn-hình). Các màn hình của mỗi thực thể gồm:
@@ -164,14 +199,33 @@ Menu có một mục cho mỗi thực thể mà người dùng được xem ho�
 - Danh sách: 20 dòng mỗi trang, hiện trường `label` và tối đa 5 trường khác theo thứ tự khai báo. Bấm vào tên cột để sắp xếp. Danh sách lọc được theo 3 trường `choice` hoặc `boolean` đầu tiên và tìm được trong các trường `text`, gõ có dấu hay không dấu đều được.
 - Chi tiết: mọi trường của dòng, người tạo, thời điểm tạo và sửa, cùng các dòng của thực thể khác đang trỏ tới dòng này. File ảnh có hình thu nhỏ. Phần Lịch sử thay đổi ghi ai đã sửa trường nào, vào lúc nào, lấy từ [audit log](../admin/audit-log.md).
 - Thêm và sửa: mỗi trường có ô nhập theo kiểu của trường. Kết quả của công thức hiện ngay khi gõ. Ô của trường `reference` tìm dòng theo các trường `text` và hiện kèm trường `unique` của dòng, ví dụ mã thiết bị. Khi hai người cùng sửa một dòng, người lưu sau nhận thông báo và phải mở lại trang.
-- Nhập từ Excel: đọc file `.xlsx` hoặc `.csv` tối đa 5.000 dòng, ghép cột của file với trường theo tên, kiểm tra từng dòng rồi mới nhập. Dòng sai được bỏ qua, và danh sách các dòng này tải về được kèm lý do. Bảng có bảng con không có màn hình này.
+- [Nhập từ Excel](#nhập-từ-excel): thêm dòng mới hoặc cập nhật dòng đang có, tối đa 5.000 dòng mỗi lần.
 - Xuất Excel: tải về danh sách đang lọc, tối đa 10.000 dòng.
 
-File Excel được đọc và ghi ngay trên trình duyệt. Mỗi dòng nhập vào đi qua cùng các quy tắc và quyền như khi nhập ở form.
+File Excel được đọc và ghi ngay trên trình duyệt.
 
 ![Chi tiết một phòng cùng các thiết bị trong phòng](../assets/entities/detail.png)
 
 Để tự viết giao diện, thêm thư mục `ui` như ở trang [Giao diện](ui.md). Khi đó, lõi chỉ tạo bảng và API.
+
+## Nhập từ Excel
+
+Trang nhập đọc file `.xlsx` hoặc `.csv`, ghép cột của file với trường theo tên, kiểm tra từng dòng rồi mới nhập. Dòng sai được bỏ qua và tải về được kèm lý do. Mỗi dòng nhập vào đi qua cùng các quy tắc và quyền như khi nhập ở form.
+
+- Cập nhật dòng đang có: chọn trường dùng để nhận ra dòng, là trường `code` hoặc trường có `unique`. Ô trống giữ nguyên giá trị đang có. Dòng không tìm thấy được thêm mới khi trường này nhập được.
+- Bảng có bảng con: mỗi dòng con nằm trên một dòng của trang tính, cột của bảng con có tên dạng `Dòng hàng: Số lượng`. Các ô của dòng cha chỉ cần điền ở dòng đầu. Khi cập nhật, các dòng con trong file thay cho những dòng đang có.
+- Tải dữ liệu đang có: file tải về có cột đúng như trang nhập đọc, để sửa trong Excel rồi nhập lại.
+- Trường mà người nhập không được xem thì không nhập được từ Excel. Bảng con có trường như vậy cũng không nhập được, vì các dòng trong file thay cho những dòng đang có.
+
+Hàm `import_<thực thể>` của API nhận `key` là tên trường dùng để nhận ra dòng, hoặc `null` để chỉ thêm, và `items` gồm tối đa 500 dòng. Mỗi phần tử có `key` là giá trị của trường đó, `data` và `lines`. Dòng bị lỗi không ảnh hưởng tới dòng khác. Hàm trả về một mảng theo đúng thứ tự, mỗi phần tử có `done` là `added`, `changed` hoặc `same`, hoặc có `code` và `message` của lỗi:
+
+```js
+const reply = await fetch("/apps/thiet-bi/api/rpc/import_thiet_bi", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ key: "ma", items: [{ key: "TB-1", data: { tinh_trang: "hong" } }] }),
+});
+```
 
 ## Cột có sẵn và API
 
@@ -182,7 +236,7 @@ Lõi tạo sẵn các cột sau trong mỗi bảng. Trường của thực thể
 | `id` | Khóa chính, số tăng dần |
 | `owner`, `owner_name`, `owner_unit` | Mã, họ tên và đơn vị của người tạo |
 | `created_at`, `updated_at` | Thời điểm tạo và thời điểm sửa gần nhất |
-| `search_text` | Nội dung các trường `text` và `code`, họ tên ở các trường `person`, đã bỏ dấu và đổi thành chữ thường, dùng để tìm kiếm |
+| `search_text` | Nội dung các trường `text` và `code`, họ tên ở các trường `person`, trừ trường có `viewers`. Nội dung đã bỏ dấu và đổi thành chữ thường, dùng để tìm kiếm |
 | `parent`, `position` | Mã của dòng cha và thứ tự trong dòng cha, chỉ có ở bảng con |
 | `state`, `state_at`, `due_at` | Trạng thái, lúc tới trạng thái và hạn xử lý, chỉ có ở thực thể có [quy trình](entity-workflow.md) |
 
@@ -199,7 +253,26 @@ const reply = await fetch(`/apps/thiet-bi/api/thiet_bi?${query}`, { headers });
 
 API có thêm các hàm `people_<thực thể>_<trường>` để tìm người chọn được ở một trường `person`, và `history_<thực thể>` để đọc lịch sử của một dòng.
 
-Khóa ngoại của trường `reference` có tên `<thực thể>_<trường>_ref`. Lời gọi cần ghi rõ các cột trong `select`, vì `select=*` bị từ chối khi bảng có trường đã ẩn.
+Khóa ngoại của trường `reference` có tên `<thực thể>_<trường>_ref`. Lời gọi cần ghi rõ các cột trong `select`, vì `select=*` bị từ chối khi bảng có trường đã ẩn hoặc trường giới hạn người xem.
+
+## Xóa và khôi phục
+
+Dòng do người dùng xóa được giữ 30 ngày cùng các dòng con, file, bước xử lý và trao đổi. Cuối mỗi danh sách có đường dẫn tới trang các dòng đã xóa. Người xóa được một dòng thì thấy dòng đó ở trang này và khôi phục được.
+
+- Dòng khôi phục có đúng id, mã tự tăng, người tạo và các giá trị lúc xóa. Việc tự động và thông báo không chạy lại.
+- Khôi phục bị từ chối khi dữ liệu mà dòng liên kết tới cũng đã bị xóa, hoặc khi giá trị không được trùng đã có ở dòng khác.
+- Quá 30 ngày, dòng và file của dòng bị xóa hẳn.
+- Dòng do hệ thống xóa thì không được giữ, ví dụ dòng cũ đã [chuyển xuống hồ dữ liệu](archive.md).
+
+API có hai hàm. Hàm `deleted_<thực thể>` trả về các dòng đã xóa mà người gọi khôi phục được, gồm `item` là id, `title`, `owner_name`, `deleted_at` và `deleted_name` là người xóa. Hàm `restore_<thực thể>` nhận `item` và khôi phục dòng đó:
+
+```js
+await fetch("/apps/thiet-bi/api/rpc/restore_bao_hong", {
+  method: "POST",
+  headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ item: 12 }),
+});
+```
 
 ## Dữ liệu có sẵn
 
@@ -234,6 +307,7 @@ Kế hoạch cài đặt:
 | Bỏ một lựa chọn trong `choices` | Khi còn dòng đang chọn giá trị đó, lệnh cài đặt dừng. Để chuyển các dòng này sang lựa chọn khác, khai giá trị cũ ở `replaces` của lựa chọn thay thế |
 | Đổi `formula` hoặc `rollup` | Mọi dòng được tính lại |
 | Đổi `role`, `editors` | Dòng cũ được giữ nguyên. Lần nhập sau theo giá trị mới |
+| Đổi `viewers` | Có hiệu lực ngay với mọi dòng |
 | Đổi `workflow` | Dòng đang xử lý [đi tiếp theo quy trình mới](entity-workflow.md#thay-đổi-quy-trình) |
 | Đổi `rules` | Dòng cũ không đạt quy tắc `check` được giữ nguyên. Với `unique` và `no_overlap`, lệnh cài đặt dừng khi còn dòng không đạt |
 | Đổi kiểu | Chỉ đổi được `text` sang `long_text` và `integer` sang `number`. Với kiểu khác, hãy thêm một trường mới |
@@ -243,4 +317,4 @@ Mọi thay đổi của mô hình nằm trong một transaction. Mỗi lần đ�
 
 ## Dùng cùng file SQL
 
-Ứng dụng có `entities` vẫn dùng được các phần khác của bản khai báo. Các file trong thư mục `database` chạy sau khi mô hình đã được áp dụng, nên thêm được trigger, hàm và view cho các bảng của mô hình. File SQL không nên sửa cột, quy tắc và quyền do lõi tạo, vì lõi không biết các thay đổi này. View cần ghi rõ tên cột thay cho `SELECT *`. Lõi tạo lại cột `search_text` khi các trường `text` và `code` thay đổi, và việc này bị PostgreSQL từ chối khi có view đang dùng cột đó.
+Ứng dụng có `entities` vẫn dùng được các phần khác của bản khai báo. Các file trong thư mục `database` chạy sau khi mô hình đã được áp dụng, nên thêm được trigger, hàm và view cho các bảng của mô hình. File SQL không nên sửa cột, quy tắc và quyền do lõi tạo, vì lõi không biết các thay đổi này. View cần ghi rõ tên cột thay cho `SELECT *`. Lõi tạo lại cột `search_text` khi các trường `text` và `code` thay đổi, và việc này bị PostgreSQL từ chối khi có view đang dùng cột đó. Lõi cũng tạo lại view `<thực thể>_view` mỗi khi cột của mô hình thay đổi, nên view trong file SQL cần đọc từ bảng.

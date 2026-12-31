@@ -185,11 +185,20 @@ def test_file_follows_the_row_it_is_attached_to(stack, office):
         assert office.api.link_of(stranger, file).status == 404
     office.api.change(office.anh, "don", row, giay_to=[file])
     assert office.api.link_of(office.anh, extra).status == 404
+    files = f"SELECT count(*) FROM core.files WHERE id IN ('{file}', '{extra}')"
     office.api.call(office.anh, "DELETE", f"don?id=eq.{row}")
-    assert office.api.link_of(office.anh, file).status == 404
-    assert stack.sql(f"SELECT count(*) FROM core.files WHERE id IN ('{file}', '{extra}')") == [
-        ["0"]
-    ]
+    assert office.api.link_of(office.head, file).status == 404
+    assert stack.sql(files) == [["1"]]
+    back = office.api.call(office.anh, "POST", "rpc/restore_don", {"item": row})
+    assert (back.status, office.api.link_of(office.head, file).status) == (200, 200)
+
+    office.api.call(office.anh, "DELETE", f"don?id=eq.{row}")
+    stack.sql("UPDATE core.deleted_rows SET deleted_at = now() - interval '31 days'")
+    assert office.api.rows(office.anh, "rpc/deleted_don") == []
+    late = office.api.call(office.anh, "POST", "rpc/restore_don", {"item": row})
+    assert late.status == 404
+    stack.sql("SELECT core.drop_deleted_rows()")
+    assert stack.sql(f"{files} UNION ALL SELECT count(*) FROM core.deleted_rows") == [["0"], ["0"]]
 
 
 def test_only_own_finished_files_are_attached_and_only_as_many_as_allowed(office):
@@ -226,6 +235,16 @@ def test_history_shows_who_changed_what_to_those_who_see_the_row(office):
     assert history(office.other_head) == []
 
 
+def test_restored_row_keeps_its_whole_history(office):
+    row = request(office, office.anh, "2027-09-20", "2027-09-20", ly_do="Đi học")
+    office.api.change(office.anh, "don", row, ly_do="Đi thi")
+    office.api.call(office.anh, "DELETE", f"don?id=eq.{row}")
+    assert office.api.call(office.anh, "POST", "rpc/restore_don", {"item": row}).status == 200
+
+    found = json.loads(office.api.call(office.hr, "GET", f"rpc/history_don?item={row}").body)
+    assert [item["operation"] for item in found] == ["RESTORE", "DELETE", "UPDATE", "INSERT"]
+
+
 def test_person_who_left_stays_on_old_rows_but_is_no_longer_offered(stack, office):
     leaver = named(stack, stack.new_user("KT", STAFF), "Thanh Tâm", "Ngô")
     refresh(stack)
@@ -253,3 +272,23 @@ def test_table_of_older_core_learns_unit_of_its_owners(stack, office):
         "id": row,
         "owner_unit": "HC",
     }
+
+
+def test_field_for_one_person_takes_many_people_later(stack, office):
+    row = request(office, office.anh, "2027-12-01", "2027-12-01", ban_giao=office.dat.id)
+    gone = request(office, office.anh, "2027-12-06", "2027-12-06", ban_giao=office.dat.id)
+    office.api.call(office.anh, "DELETE", f"don?id=eq.{gone}")
+    manifest = office.folder / "saigonos-app.json"
+    data = json.loads(manifest.read_text(encoding="utf-8")) | {"version": "9.0.0"}
+    [field] = [item for item in data["entities"][0]["fields"] if item["name"] == "ban_giao"]
+    field["many"] = True
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+
+    install(stack, office.folder)
+
+    path = f"don?id=eq.{row}&ban_giao=cs.{{{office.dat.id}}}&select=ban_giao,ban_giao_name"
+    kept = {"ban_giao": [office.dat.id], "ban_giao_name": "Lê Quốc Đạt"}
+    assert office.api.wait(office.dat, path) == [kept]
+    back = office.api.call(office.anh, "POST", "rpc/restore_don", {"item": gone})
+    assert back.status == 200, back.body
+    assert office.api.row(office.anh, "don", gone, select="ban_giao,ban_giao_name") == kept

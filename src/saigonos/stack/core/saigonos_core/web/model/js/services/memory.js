@@ -2,15 +2,20 @@
 import { ApiError } from "../../../shared/js/services/api.js";
 import { plain } from "../../../shared/js/utils/names.js";
 import { holdsFilter } from "../utils/filters.js";
+import { same } from "../utils/figures.js";
 import { STATE } from "../utils/flow.js";
 import { tidy } from "../utils/formulas.js";
-import { alias, nameOf, WHOLE } from "../utils/model.js";
+import { alias, Entity, nameOf, WHOLE } from "../utils/model.js";
 import { ledger } from "../utils/ledger.js";
 import { dayOf, today } from "../utils/moments.js";
 import { span } from "../utils/periods.js";
+import { pointsAt } from "../utils/points.js";
 import { logOf } from "../utils/turns.js";
 
 const LOST = "Không tìm thấy dữ liệu này.";
+const NOT_KEPT = "Không tìm thấy dữ liệu đã xóa này. Dữ liệu đã được khôi phục hoặc đã quá 30 ngày.";
+const CHANGED = "Dữ liệu này vừa được sửa hoặc xóa ở nơi khác. Hãy mở lại trang rồi làm lại.";
+const NOT_FOUND = "Không tìm thấy dữ liệu có giá trị này";
 const NO_FILE = "File ở phần xem thử không có nội dung để mở.";
 const SEARCHED = new Set(["text", "code"]);
 const words = new Intl.Collator("vi", { numeric: false, sensitivity: "variant" });
@@ -23,17 +28,22 @@ function compare(first, second) {
   return typeof first === "string" ? words.compare(first, second) : Number(first) - Number(second);
 }
 
-export function memorySource(model, tables, changed, crowd = []) {
+// Màn hình chỉ biết các trường người dùng được xem, còn ở đây cần mọi trường để tính và kiểm tra như máy chủ
+const withFull = (model, source) =>
+  Object.fromEntries(Object.entries(source).map(([name, work]) => [name, (...given) => work(...given.map((item) => (item instanceof Entity ? model.entity(item.name) : item)))]));
+
+export function memorySource({ full: model }, tables, changed, crowd = []) {
   const rowsOf = (entity) => (tables[entity.name] ??= []);
   const book = ledger(model, tables, refuse, crowd);
   const events = new Map();
 
   function seen(entity, row) {
-    const copy = { ...row };
+    const blind = entity.fields.filter((field) => !entity.sees(field)).flatMap((field) => [field.name, nameOf(field)]);
+    const copy = { ...row, ...Object.fromEntries(blind.map((name) => [name, null])) };
     for (const field of entity.fields.filter((item) => item.entity)) {
       const target = model.entity(field.entity);
-      const found = target.can("read") ? rowsOf(target).find((item) => item.id === row[field.name]) : null;
-      copy[alias(field)] = found && target.can("read", found) ? found : null;
+      const found = [copy[field.name] ?? []].flat().map((id) => rowsOf(target).find((item) => item.id === id)).filter((item) => item && target.can("read", item));
+      copy[alias(field)] = target.can("read") && field.many ? found : (found[0] ?? null);
     }
     if (entity.whole) {
       copy[WHOLE] = rowsOf(entity.whole).find((item) => item.id === row.parent) ?? null;
@@ -141,7 +151,7 @@ export function memorySource(model, tables, changed, crowd = []) {
     }
   }
 
-  return {
+  const source = {
     async listRows(_, entity, { words: typed, filters, sort, page, size, waiting, watched }) {
       const kept = (row) => (!waiting || book.flow.waits(entity, row)) && (!watched || !entity.flow.state(row[STATE])?.end);
       const rowsFound = found(entity, typed, filters).filter(kept);
@@ -186,7 +196,8 @@ export function memorySource(model, tables, changed, crowd = []) {
     },
 
     async linesOf(_, entity, id) {
-      const found = visible(entity).filter((row) => row.parent === Number(id));
+      const parents = new Set([id].flat().map(Number));
+      const found = visible(entity).filter((row) => parents.has(row.parent));
       return found.sort((first, second) => first.position - second.position || first.id - second.id);
     },
 
@@ -266,7 +277,10 @@ export function memorySource(model, tables, changed, crowd = []) {
     async historyOf(entity, id) {
       const row = own(entity, "read", id);
       const first = { at: row.created_at, actor: row.owner_name, operation: "INSERT", changes: null };
-      const noted = events.get(`${entity.name}:${row.id}`) ?? [];
+      const hidden = new Set(entity.fields.filter((field) => !entity.sees(field)).flatMap((field) => [field.name, nameOf(field)]));
+      const noted = (events.get(`${entity.name}:${row.id}`) ?? [])
+        .map((event) => ({ ...event, changes: event.changes && Object.fromEntries(Object.entries(event.changes).filter(([name]) => !hidden.has(name))) }))
+        .filter(({ changes }) => !changes || Object.keys(changes).length > 0);
       return noted.at(-1)?.operation === "INSERT" ? noted : [...noted, first];
     },
 
@@ -278,8 +292,31 @@ export function memorySource(model, tables, changed, crowd = []) {
       throw new Error(NO_FILE);
     },
 
-    async addRows(entity, rows) {
-      save(() => rows.forEach((values) => book.add(entity, values)));
+    async importRows(entity, key, items) {
+      return items.map(({ key: value, data, lines }) => {
+        try {
+          const row = key !== null && value !== null ? visible(entity).find((item) => String(item[key]) === String(value)) : null;
+          if (row && !entity.can("update", row)) {
+            refuse(409, "PT409", CHANGED);
+          }
+          if (!row && key !== null && value !== null && !(key in data)) {
+            refuse(404, "PT404", NOT_FOUND);
+          }
+          const changed = !row || lines !== undefined || Object.entries(data).some(([name, given]) => name !== key && !same(entity.field(name), given, row[name]));
+          if (changed) {
+            save(() => {
+              const { id } = row ? book.change(entity, row.id, data) : book.add(entity, data);
+              saveLines(entity, id, lines ?? {});
+            });
+          }
+          return { done: row ? (changed ? "changed" : "same") : "added" };
+        } catch (error) {
+          if (!(error instanceof ApiError)) {
+            throw error;
+          }
+          return { code: error.data.code, message: error.message };
+        }
+      });
     },
 
     async createRow(entity, values, lines = {}) {
@@ -316,20 +353,45 @@ export function memorySource(model, tables, changed, crowd = []) {
 
     async deleteRow(entity, row) {
       const kept = own(entity, "delete", row.id);
+      const lines = Object.fromEntries(entity.lines.map((part) => [part.name, rowsOf(part).filter((item) => item.parent === kept.id)]));
       save(() => {
+        logOf(tables).deleted.unshift(structuredClone({ table: entity.name, row: kept, lines, deleted_at: new Date().toISOString(), deleted_name: model.person.name }));
         tables[entity.name] = rowsOf(entity).filter((item) => item !== kept);
         for (const part of entity.lines) {
           tables[part.name] = rowsOf(part).filter((item) => item.parent !== kept.id);
         }
         for (const other of model.entities) {
           for (const field of other.fields.filter((item) => item.entity === entity.name)) {
-            if (rowsOf(other).some((item) => item[field.name] === kept.id)) {
+            if (rowsOf(other).some((item) => pointsAt(item[field.name], kept.id))) {
               const rule = `${other.name}_${field.name}_ref`;
               refuse(409, "23503", `update or delete on table "${entity.name}" violates foreign key constraint "${rule}"`);
             }
           }
         }
       });
+      note(entity, kept, null);
+    },
+
+    async deletedRows(entity, page, size) {
+      const found = logOf(tables).deleted.filter((item) => item.table === entity.name && entity.can("delete", item.row));
+      const rows = found.slice((page - 1) * size, page * size).map(({ row, deleted_at: at, deleted_name: by }) => ({ item: row.id, title: entity.nameOf(row), owner_name: row.owner_name, deleted_at: at, deleted_name: by }));
+      return { rows, total: found.length };
+    },
+
+    async restoreRow(entity, { item: id }) {
+      const kept = logOf(tables).deleted.find(({ table, row }) => table === entity.name && row.id === id && entity.can("delete", row));
+      if (!kept) {
+        refuse(404, "PT404", NOT_KEPT);
+      }
+      save(() => {
+        const { row, lines } = structuredClone(kept);
+        book.restore(entity, row);
+        entity.lines.forEach((part) => lines[part.name].forEach((line) => book.restore(part, line)));
+        logOf(tables).deleted = logOf(tables).deleted.filter((other) => other !== kept);
+      });
+      events.get(`${entity.name}:${id}`)[0].operation = "RESTORE";
+      return id;
     },
   };
+  return withFull(model, source);
 }

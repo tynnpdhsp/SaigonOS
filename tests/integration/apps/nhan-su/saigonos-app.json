@@ -1,0 +1,138 @@
+{
+  "name": "nhan-su",
+  "title": "Hồ sơ nhân sự",
+  "version": "0.1.0",
+  "roles": [
+    { "name": "nhan-su.van-thu", "description": "Văn thư" },
+    { "name": "nhan-su.ke-toan", "description": "Kế toán" },
+    { "name": "nhan-su.quan-ly", "description": "Quản lý nhân sự" }
+  ],
+  "search": [{ "table": "nhan_vien", "columns": ["ho_ten"] }],
+  "entities": [
+    {
+      "name": "phong",
+      "title": "Phòng",
+      "fields": [
+        { "name": "ten", "title": "Tên phòng", "required": true },
+        {
+          "name": "quy_luong",
+          "title": "Quỹ lương",
+          "type": "rollup",
+          "rollup": { "table": "nhan_vien", "link": "phong", "take": "sum", "field": "luong" },
+          "viewers": ["nhan-su.ke-toan"]
+        }
+      ],
+      "access": [{ "roles": ["nhan-su.van-thu", "nhan-su.ke-toan"], "allow": ["read", "create", "update"] }]
+    },
+    {
+      "name": "nhan_vien",
+      "title": "Nhân viên",
+      "comments": true,
+      "fields": [
+        { "name": "ma", "title": "Mã nhân viên", "type": "code", "pattern": "NV-{number:3}" },
+        { "name": "ho_ten", "title": "Họ tên", "required": true },
+        { "name": "phong", "title": "Phòng", "type": "reference", "entity": "phong" },
+        { "name": "cap_tren", "title": "Cấp trên", "type": "reference", "entity": "nhan_vien" },
+        {
+          "name": "can_cuoc",
+          "title": "Số căn cước",
+          "unique": true,
+          "max_length": 12,
+          "viewers": ["nhan-su.quan-ly"]
+        },
+        {
+          "name": "luong",
+          "title": "Lương",
+          "type": "number",
+          "min": 0,
+          "unit": "đồng",
+          "viewers": ["nhan-su.ke-toan", "nhan-su.quan-ly"]
+        },
+        {
+          "name": "thuong",
+          "title": "Thưởng Tết",
+          "type": "formula",
+          "formula": "luong * 0.5",
+          "viewers": ["nhan-su.ke-toan"]
+        },
+        {
+          "name": "nguoi_ky",
+          "title": "Người ký hợp đồng",
+          "type": "person",
+          "viewers": ["nhan-su.ke-toan"]
+        },
+        {
+          "name": "hop_dong",
+          "title": "Hợp đồng",
+          "type": "file",
+          "many": true,
+          "viewers": ["nhan-su.ke-toan"]
+        }
+      ],
+      "access": [
+        { "roles": ["nhan-su.van-thu"], "allow": ["create", "update", "delete"] },
+        { "roles": ["nhan-su.ke-toan", "nhan-su.quan-ly"], "allow": ["update"] }
+      ]
+    },
+    {
+      "name": "phu_cap",
+      "title": "Phụ cấp",
+      "part_of": "nhan_vien",
+      "fields": [
+        { "name": "loai", "title": "Loại phụ cấp", "required": true },
+        {
+          "name": "so_tien",
+          "title": "Số tiền",
+          "type": "number",
+          "min": 0,
+          "viewers": ["nhan-su.ke-toan"]
+        }
+      ]
+    },
+    {
+      "name": "de_nghi",
+      "title": "Đề nghị nâng lương",
+      "fields": [
+        { "name": "ly_do", "title": "Lý do", "required": true },
+        { "name": "nhan_vien", "title": "Nhân viên", "type": "reference", "entity": "nhan_vien" },
+        { "name": "so_thang", "title": "Số tháng giữ bậc", "type": "integer", "min": 1 },
+        {
+          "name": "muc_moi",
+          "title": "Mức lương mới",
+          "type": "number",
+          "min": 0,
+          "viewers": ["nhan-su.ke-toan"]
+        }
+      ],
+      "workflow": {
+        "states": [
+          { "name": "soan", "title": "Đang soạn" },
+          { "name": "cho_duyet", "title": "Chờ duyệt" },
+          { "name": "da_duyet", "title": "Đã duyệt" }
+        ],
+        "actions": [
+          {
+            "name": "gui",
+            "title": "Gửi duyệt",
+            "from": ["soan"],
+            "to": "cho_duyet",
+            "by": [{ "own": true }],
+            "optional": ["so_thang", "muc_moi"]
+          },
+          {
+            "name": "duyet",
+            "title": "Duyệt",
+            "from": ["cho_duyet"],
+            "to": "da_duyet",
+            "by": [{ "roles": ["nhan-su.van-thu"] }],
+            "owner_too": true
+          }
+        ]
+      },
+      "access": [
+        { "roles": ["nhan-su.van-thu"], "allow": ["create", "update"] },
+        { "roles": ["nhan-su.ke-toan"], "allow": ["read"] }
+      ]
+    }
+  ]
+}

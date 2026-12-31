@@ -15,6 +15,8 @@ APPS = {
     "devices": ROOT / "examples" / "thiet-bi",
     "shop": ROOT / "tests" / "integration" / "apps" / "mua-sam",
     "leave": ROOT / "tests" / "integration" / "apps" / "don-nghi",
+    "staff": ROOT / "tests" / "integration" / "apps" / "nhan-su",
+    "reports": ROOT / "tests" / "integration" / "apps" / "phan-anh",
 }
 OPERANDS = {
     name: Operand(field["kind"], tuple(field.get("titles", {}).items()))

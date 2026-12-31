@@ -1187,3 +1187,7 @@ ol.conditions {
     grid-area: 1 / 2;
   }
 }
+
+.builder .public-path {
+  margin: 20px 0 12px;
+}

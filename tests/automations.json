@@ -29,7 +29,13 @@
           "editors": ["muon-do.quan-ly"]
         },
         { "name": "so_lan", "title": "Số lần đổi", "type": "integer", "default": 0 },
-        { "name": "giu", "title": "Người giữ", "type": "person" }
+        { "name": "giu", "title": "Người giữ", "type": "person" },
+        {
+          "name": "so_bien_ban",
+          "title": "Số biên bản",
+          "type": "rollup",
+          "rollup": { "table": "bien_ban", "link": "cac_do", "take": "count" }
+        }
       ],
       "access": [
         { "roles": ["muon-do.quan-ly", "muon-do.thu-kho"], "allow": ["read", "create", "update", "delete"] },
@@ -220,6 +226,30 @@
           "do": [{ "kind": "add", "table": "nhat_ky", "values": [{ "field": "noi_dung", "value": "lặp" }] }]
         }
       ]
+    },
+    {
+      "name": "bien_ban",
+      "title": "Biên bản",
+      "fields": [
+        { "name": "noi_dung", "title": "Nội dung", "type": "text", "required": true },
+        { "name": "cac_do", "title": "Các đồ dùng", "type": "reference", "entity": "do_dung", "many": true },
+        { "name": "hong", "title": "Bị hỏng", "type": "boolean", "default": false, "required": true }
+      ],
+      "access": [
+        { "roles": ["muon-do.quan-ly", "muon-do.thu-kho"], "allow": ["read", "create", "update", "delete"] }
+      ],
+      "automations": [
+        {
+          "name": "danh_dau_hong",
+          "title": "Đánh dấu các đồ hỏng",
+          "on": { "event": "create" },
+          "when": [{ "field": "hong", "value": true }, { "field": "cac_do", "op": "filled" }],
+          "do": [
+            { "kind": "set", "link": "cac_do", "values": [{ "field": "tinh_trang", "value": "hong" }] },
+            { "kind": "notify", "to": [{ "roles": ["muon-do.quan-ly"] }], "title": "Đồ hỏng: {cac_do}" }
+          ]
+        }
+      ]
     }
   ],
   "cases": [
@@ -296,6 +326,75 @@
         { "row": "p", "has": { "state": "moi", "ghi_chu": "sai" } },
         { "row": "man", "has": { "gia": 3000000 } },
         { "count": "nhat_ky", "is": 0 }
+      ]
+    },
+    {
+      "title": "một biên bản liên kết nhiều đồ dùng, số liệu và việc xóa đi theo",
+      "steps": [
+        { "as": "ql", "add": "do_dung", "values": { "ten": "Máy ảnh" }, "row": "anh" },
+        { "as": "ql", "add": "do_dung", "values": { "ten": "Loa, míc" }, "row": "loa" },
+        { "as": "ql", "add": "do_dung", "values": { "ten": "Bảng trắng" }, "row": "bang" },
+        {
+          "as": "kho",
+          "add": "bien_ban",
+          "values": { "noi_dung": "Kiểm kê", "cac_do": ["@loa", "@anh", "@loa"] },
+          "row": "b"
+        },
+        { "row": "b", "has": { "cac_do": ["@loa", "@anh"] } },
+        { "row": "anh", "has": { "so_bien_ban": 1 } },
+        { "row": "bang", "has": { "so_bien_ban": 0 } },
+        { "as": "ql", "drop": "anh", "refused": "23503" },
+        { "as": "kho", "row": "b", "change": { "cac_do": ["@bang", "@loa"] } },
+        { "row": "anh", "has": { "so_bien_ban": 0 } },
+        { "row": "bang", "has": { "so_bien_ban": 1 } },
+        { "as": "ql", "drop": "anh" },
+        { "as": "kho", "row": "b", "change": { "cac_do": [999999] }, "refused": "23503" },
+        { "as": "kho", "row": "b", "change": { "cac_do": [] } },
+        { "row": "b", "has": { "cac_do": null } },
+        { "row": "loa", "has": { "so_bien_ban": 0, "tinh_trang": "san" } }
+      ]
+    },
+    {
+      "title": "việc tự động đổi mọi dòng đang được liên kết",
+      "steps": [
+        { "as": "ql", "add": "do_dung", "values": { "ten": "Máy ảnh" }, "row": "anh" },
+        { "as": "ql", "add": "do_dung", "values": { "ten": "Loa, míc" }, "row": "loa" },
+        {
+          "as": "kho",
+          "add": "bien_ban",
+          "values": { "noi_dung": "Hỏng sau sự kiện", "cac_do": ["@loa", "@anh"], "hong": true },
+          "row": "b"
+        },
+        { "row": "anh", "has": { "tinh_trang": "hong" } },
+        { "row": "loa", "has": { "tinh_trang": "hong" } },
+        { "told": "ql", "title": "Đồ hỏng: Loa, míc, Máy ảnh" }
+      ]
+    },
+    {
+      "title": "khôi phục dòng thì số liệu trở lại, việc tự động không chạy lại, dòng được liên kết phải còn",
+      "steps": [
+        { "as": "ql", "add": "do_dung", "values": { "ten": "Máy ảnh" }, "row": "anh" },
+        { "as": "ql", "add": "do_dung", "values": { "ten": "Loa" }, "row": "loa" },
+        { "as": "kho", "add": "bien_ban", "values": { "noi_dung": "Kiểm kê", "cac_do": ["@loa"] }, "row": "b" },
+        { "as": "kho", "drop": "b" },
+        { "row": "loa", "has": { "so_bien_ban": 0 } },
+        { "as": "ql", "drop": "loa" },
+        { "as": "kho", "gone": "bien_ban", "rows": ["b"] },
+        { "as": "kho", "restore": "b", "refused": "23503" },
+        { "as": "ql", "restore": "loa" },
+        { "as": "kho", "restore": "b" },
+        { "row": "b", "has": { "cac_do": ["@loa"], "hong": false } },
+        { "row": "loa", "has": { "ten": "Loa", "so_bien_ban": 1 } },
+        {
+          "as": "kho",
+          "add": "bien_ban",
+          "values": { "noi_dung": "Hỏng sau sự kiện", "cac_do": ["@anh"], "hong": true },
+          "row": "c"
+        },
+        { "as": "ql", "row": "anh", "change": { "tinh_trang": "san" } },
+        { "as": "kho", "drop": "c" },
+        { "as": "kho", "restore": "c" },
+        { "row": "anh", "has": { "so_bien_ban": 1, "tinh_trang": "san" } }
       ]
     }
   ]
