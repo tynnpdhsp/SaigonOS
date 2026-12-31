@@ -5,11 +5,13 @@ import { button, link } from "../../../shared/js/components/link.js";
 import { notice } from "../../../shared/js/components/notice.js";
 import { panel } from "../../../shared/js/components/panel.js";
 import { details } from "../components/details.js";
+import { attached, MOST_FILES } from "../utils/attached.js";
 import { formPage } from "./form.js";
 
 const CODE = "ma-tra-cuu";
 const THANKS = "Nội dung của bạn đã được gửi.";
 const LOOK_UP = "Tra cứu kết quả";
+const TOO_MANY = `Mỗi lần gửi đính kèm được tối đa ${MOST_FILES} file.`;
 const SENT_AT = { name: "created_at", title: "Lúc gửi", type: "datetime" };
 
 export const pathOf = (form, page = null) => ["gui", form.name, page].filter(Boolean).join("/");
@@ -19,6 +21,9 @@ export async function sendPage({ model, entity, form, source, keep, go }) {
   const told = (text) => (status.textContent = text);
 
   async function store(values) {
+    if (attached(entity, values).length > MOST_FILES) {
+      throw new Error(TOO_MANY);
+    }
     try {
       keep(await source.send(entity, values, told));
       go(pathOf(form, "da-gui"));

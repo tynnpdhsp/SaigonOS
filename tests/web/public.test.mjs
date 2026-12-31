@@ -93,6 +93,24 @@ test("vé hết hạn thì xin vé mới rồi gửi lại cả file", async () 
   assert.equal(sent.at(-1).method, "POST");
 });
 
+test("đổi file sau khi bị báo lỗi thì dùng vé mới, vì vé cũ đã nhận đủ file", async () => {
+  const source = publicSource("phan-anh", "phan_anh");
+  await source.open();
+  const files = [];
+  for (const name of "abcdef") {
+    files.push(await source.uploadFile({ name: `${name}.png`, type: "image/png", size: 10, content: {} }));
+  }
+  answers = [...files.slice(1).map(({ id }) => answer(201, { id: `cu${id}` })), answer(400, { code: "23514", message: "Sai." })];
+  await assert.rejects(source.send(ENTITY, { hinh_anh: files.slice(0, 5) }, () => {}), (error) => error.data.code === "23514");
+
+  await source.send(ENTITY, { hinh_anh: files.slice(1) }, () => {});
+
+  assert.deepEqual(sent.map(({ method }) => method).join(" "), `GET ${"PUT ".repeat(5)}POST GET ${"PUT ".repeat(5)}POST`);
+  const [first, second] = sent.filter(({ method }) => method === "POST").map(({ body }) => JSON.parse(body).ticket);
+  assert.notEqual(first, second);
+  assert.ok(sent.slice(8, 13).every(({ headers }) => headers["X-SaigonOS-Ticket"] === second));
+});
+
 test("file quá lớn bị từ chối ngay khi chọn", async () => {
   const source = publicSource("phan-anh", "phan_anh");
 

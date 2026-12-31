@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { ApiError, call } from "../../../shared/js/services/api.js";
 import { size } from "../../../shared/js/utils/format.js";
+import { attached, MOST_FILES } from "../utils/attached.js";
 import { solve } from "../utils/puzzle.js";
 
 const LARGEST = 10 * 1024 * 1024;
@@ -20,8 +21,11 @@ export function publicSource(app, table) {
     return form;
   }
 
-  async function ready() {
-    if (!pass || Date.now() - pass.at > OLD) {
+  // Vé chỉ nhận đủ số file của một lần gửi, nên người gửi đổi file sau khi bị báo lỗi thì cần vé mới
+  const full = (chosen) => new Set([...chosen, ...[...files.keys()].filter((id) => files.get(id).ticket === pass.ticket)]).size > MOST_FILES;
+
+  async function ready(chosen) {
+    if (!pass || Date.now() - pass.at > OLD || full(chosen)) {
       await open();
     }
     return { ticket: pass.ticket, answer: await pass.answer };
@@ -39,16 +43,16 @@ export function publicSource(app, table) {
   }
 
   async function sendOnce(entity, values, told) {
-    const now = await ready();
-    const data = { ...values };
     const chosen = entity.fields.filter((field) => field.type === "file" && values[field.name]);
-    const total = chosen.reduce((sum, field) => sum + values[field.name].length, 0);
+    const ids = attached(entity, values).map((file) => file.id);
+    const now = await ready(ids);
+    const data = { ...values };
     let done = 0;
     for (const field of chosen) {
       data[field.name] = [];
       for (const file of values[field.name]) {
         done += 1;
-        told(`Đang gửi file ${done} trong ${total}…`);
+        told(`Đang gửi file ${done} trong ${ids.length}…`);
         data[field.name].push(await put(file, now));
       }
     }
