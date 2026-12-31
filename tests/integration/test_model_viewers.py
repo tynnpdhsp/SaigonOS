@@ -65,30 +65,30 @@ def lines_of(office, user, row):
 
 
 READS = {
-    "bảng gốc": ("nhan_vien", 403),
-    "một cột của bảng gốc": ("nhan_vien?select=luong", 403),
-    "lọc trên bảng gốc": ("nhan_vien?select=id&luong=gt.1", 403),
-    "sắp xếp trên bảng gốc": ("nhan_vien?select=id&order=luong", 403),
-    "đếm theo giá trị ở bảng gốc": ("nhan_vien?select=id&can_cuoc=eq.079202001234", 403),
-    "bảng con gốc": ("phu_cap?select=so_tien", 403),
-    "ghép từ bảng khác vào bảng gốc": (
+    "bang-goc": ("nhan_vien", 403),
+    "mot-cot-cua-bang-goc": ("nhan_vien?select=luong", 403),
+    "loc-tren-bang-goc": ("nhan_vien?select=id&luong=gt.1", 403),
+    "sap-xep-tren-bang-goc": ("nhan_vien?select=id&order=luong", 403),
+    "dem-theo-gia-tri-o-bang-goc": ("nhan_vien?select=id&can_cuoc=eq.079202001234", 403),
+    "bang-con-goc": ("phu_cap?select=so_tien", 403),
+    "ghep-tu-bang-khac-vao-bang-goc": (
         "phong?select=ten,nhan_vien!nhan_vien_phong_ref(luong)",
         403,
     ),
-    "tổng ở bảng khác": ("phong?select=quy_luong", 403),
+    "tong-o-bang-khac": ("phong?select=quy_luong", 403),
     "view": ("nhan_vien_view", 200),
-    "view của bảng con": ("phu_cap_view", 200),
-    "view của bảng có quy trình": ("de_nghi_view", 200),
-    "ghép giữa hai view": (
+    "view-cua-bang-con": ("phu_cap_view", 200),
+    "view-cua-bang-co-quy-trinh": ("de_nghi_view", 200),
+    "ghep-giua-hai-view": (
         "phong_view?select=*,nhan_vien_view!nhan_vien_phong_ref(*,phu_cap_view!phu_cap_parent_ref(*))",
         200,
     ),
-    "tìm kiếm": (f"rpc/search_nhan_vien?q={quote('Lê Thị Nhân')}", 200),
-    "lịch sử": ("rpc/history_nhan_vien?item={worker}", 200),
-    "việc đang chờ": ("rpc/waiting_de_nghi", 200),
-    "hành động": ("rpc/turns_de_nghi?item={wish}", 200),
-    "các bước": ("rpc/steps_de_nghi?item={wish}", 200),
-    "dữ liệu đã xóa": ("rpc/deleted_nhan_vien", 200),
+    "tim-kiem": (f"rpc/search_nhan_vien?q={quote('Lê Thị Nhân')}", 200),
+    "lich-su": ("rpc/history_nhan_vien?item={worker}", 200),
+    "viec-dang-cho": ("rpc/waiting_de_nghi", 200),
+    "hanh-dong": ("rpc/turns_de_nghi?item={wish}", 200),
+    "cac-buoc": ("rpc/steps_de_nghi?item={wish}", 200),
+    "du-lieu-da-xoa": ("rpc/deleted_nhan_vien", 200),
 }
 
 
@@ -105,15 +105,15 @@ def test_no_read_shows_a_restricted_value(office, case):
 
 
 FILTERS = {
-    "lớn hơn": ("nhan_vien_view", "luong=gt.1"),
-    "bằng đúng giá trị": ("nhan_vien_view", f"can_cuoc=eq.{CARD}"),
-    "có giá trị": ("nhan_vien_view", "luong=not.is.null"),
-    "công thức": ("nhan_vien_view", "thuong=gt.1"),
-    "họ tên người": ("nhan_vien_view", f"{SIGNER}=not.is.null"),
-    "bảng con": ("phu_cap_view", "so_tien=gt.1"),
-    "tổng của bảng khác": ("phong_view", "quy_luong=gt.1"),
-    "ghép rồi lọc": ("phong_view", "nhan_vien_view.luong=gt.1&select=id,nhan_vien_view!inner(id)"),
-    "kết quả tìm kiếm": (f"rpc/search_nhan_vien?q={quote('Lê Thị Nhân')}", "luong=gt.1"),
+    "lon-hon": ("nhan_vien_view", "luong=gt.1"),
+    "bang-dung-gia-tri": ("nhan_vien_view", f"can_cuoc=eq.{CARD}"),
+    "co-gia-tri": ("nhan_vien_view", "luong=not.is.null"),
+    "cong-thuc": ("nhan_vien_view", "thuong=gt.1"),
+    "ho-ten-nguoi": ("nhan_vien_view", f"{SIGNER}=not.is.null"),
+    "bang-con": ("phu_cap_view", "so_tien=gt.1"),
+    "tong-cua-bang-khac": ("phong_view", "quy_luong=gt.1"),
+    "ghep-roi-loc": ("phong_view", "nhan_vien_view.luong=gt.1&select=id,nhan_vien_view!inner(id)"),
+    "ket-qua-tim-kiem": (f"rpc/search_nhan_vien?q={quote('Lê Thị Nhân')}", "luong=gt.1"),
 }
 
 
