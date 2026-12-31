@@ -132,6 +132,7 @@ class FlowPrograms:
             "turns": self.turns(),
             "waiting": self.waiting(),
             "waiting_for": self.waiting_for(),
+            "waited": self.waited_for(),
             "steps": self.steps(),
             "pass": self.passing(),
             "flow": self.following(),
@@ -442,6 +443,15 @@ END"""
             f"    SELECT core.listed_names({self.waited('$1.id')})\n$program$"
         )
         return text, f"GRANT EXECUTE ON FUNCTION {name}({self.table}) TO {user}"
+
+    def waited_for(self) -> tuple[str, ...]:
+        body = (
+            f"    SELECT row.id, core.listed_names({self.waited('row.id')})\n"
+            f"    FROM {self.table} AS row\n"
+            f"    WHERE row.id = ANY (items) AND {self.called('seen')}(row.id)"
+        )
+        made = self.function("waited", "items bigint[]", "TABLE (id bigint, names text)", body)
+        return made, self.granted("waited", "bigint[]")
 
     def steps(self) -> tuple[str, ...]:
         columns = (

@@ -67,10 +67,18 @@ export function orderOf(model, entity, sort) {
   return [...parts, "id.desc"].join(",");
 }
 
+async function withWaited(entity, rows, signal) {
+  if (rows.length === 0) {
+    return rows;
+  }
+  const found = await api(`rpc/waited_${entity.name}`, { method: "POST", json: { items: rows.map((row) => row.id) }, signal });
+  const names = new Map(found.map((item) => [item.id, item.names]));
+  return rows.map((row) => ({ ...row, waiting_for: names.get(row.id) ?? null }));
+}
+
 export async function listRows(model, entity, { words, filters, sort, page, size, waiting, watched }, signal) {
   const query = queryOf(model, entity);
   if (watched) {
-    query.set("select", `${query.get("select")},waiting_for`);
     query.set(STATE, `not.in.(${entity.flow.states.filter((state) => state.end).map((state) => state.name).join(",")})`);
   }
   words.forEach((word) => query.append("search_text", `ilike.${pattern(word)}`));
@@ -80,7 +88,7 @@ export async function listRows(model, entity, { words, filters, sort, page, size
   query.set("offset", String((page - 1) * size));
   const path = `${BASE}api/${waiting ? `rpc/waiting_${entity.name}` : entity.name}?${query}`;
   const { reply, data } = await send(path, { headers: { Prefer: "count=exact" }, signal });
-  return { rows: data, total: Number(reply.headers.get("Content-Range")?.split("/")[1] ?? data.length) };
+  return { rows: watched ? await withWaited(entity, data, signal) : data, total: Number(reply.headers.get("Content-Range")?.split("/")[1] ?? data.length) };
 }
 
 export const figures = (entity, { words, filters, by, take }, signal) =>

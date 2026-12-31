@@ -270,6 +270,24 @@ def test_api_never_writes_the_state(office):
         office.call("anh", "POST", table, {"noi_dung": "x", "so_tien": 1, "state": "da_duyet"})
 
 
+def test_watching_still_names_who_a_row_waits_for_after_a_field_is_dropped(office):
+    office.play(FLOWS["cases"][0]["steps"][:4])
+    table, row = office.rows["a"]
+    [entity] = office.told["entities"]
+    kept = [field for field in entity["fields"] if field["name"] != "so_phieu"]
+    office.install("1.1.0", [entity | {"fields": kept}])
+
+    waited = lambda who: office.call(who, "POST", f"rpc/waited_{table}", {"items": [row]})  # noqa: E731
+    try:
+        office.api.wait(office.people["bao"], f"{table}?select=id,state")
+        with pytest.raises(RefusedError, match="42501"):
+            office.call("bao", "GET", f"{table}?select=id,so_phieu")
+        assert waited("anh") == [{"id": row, "names": "Đỗ Gia Bảo"}]
+        assert waited("nam") == []
+    finally:
+        office.install("1.2.0", office.told["entities"])
+
+
 def test_people_talk_about_a_row_they_all_see(office):
     office.play(FLOWS["cases"][0]["steps"][:4])
     table, row = office.rows["a"]

@@ -47,6 +47,7 @@ TAKES_OF = {
     "act": f"({ACT_TAKES})",
     "turns": "(bigint)",
     "waiting": "()",
+    "waited": "(bigint[])",
     "steps": "(bigint)",
     "pass": "(bigint, text, text)",
     "due": "(jsonb)",
