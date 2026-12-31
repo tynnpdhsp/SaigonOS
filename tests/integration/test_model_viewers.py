@@ -112,8 +112,10 @@ FILTERS = {
     "ho-ten-nguoi": ("nhan_vien_view", f"{SIGNER}=not.is.null"),
     "bang-con": ("phu_cap_view", "so_tien=gt.1"),
     "tong-cua-bang-khac": ("phong_view", "quy_luong=gt.1"),
-    "ghep-roi-loc": ("phong_view", "nhan_vien_view.luong=gt.1&select=id,nhan_vien_view!inner(id)"),
-    "ket-qua-tim-kiem": (f"rpc/search_nhan_vien?q={quote('Lê Thị Nhân')}", "luong=gt.1"),
+    "ghep-roi-loc": (
+        "phong_view",
+        "nguoi.luong=gt.1&select=id,nguoi:nhan_vien_view!inner(id)",
+    ),
 }
 
 
@@ -121,8 +123,22 @@ FILTERS = {
 def test_filters_treat_a_restricted_value_as_blank(office, case):
     path, limit = FILTERS[case]
     path = f"{path}{'&' if '?' in path else '?'}{limit}"
+    allowed = office.manager if CARD in limit else office.accountant
 
-    assert json.loads(office.api.call(office.clerk, "GET", path).body) == []
+    found = [
+        json.loads(office.api.call(user, "GET", path).body) for user in (office.clerk, allowed)
+    ]
+
+    assert [len(rows) for rows in found] == [0, 1], found
+
+
+def test_search_leaves_a_restricted_value_blank_for_everyone(office):
+    path = f"rpc/search_nhan_vien?q={quote('Lê Thị Nhân')}"
+
+    for user in (office.clerk, office.accountant):
+        [row] = json.loads(office.api.call(user, "GET", path).body)
+        assert (row["ho_ten"], row["luong"], row["can_cuoc"]) == ("Lê Thị Nhân", None, None)
+        assert json.loads(office.api.call(user, "GET", f"{path}&luong=gt.1").body) == []
 
 
 def test_figures_and_order_do_not_use_a_restricted_value(office):
