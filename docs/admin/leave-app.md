@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Tạo ứng dụng nghỉ phép
 
-Trang này hướng dẫn tạo một ứng dụng nghỉ phép dùng được thật, làm trong khoảng 30 phút và không viết mã. Nhân viên gửi đơn, trưởng phòng duyệt, đơn trên 3 ngày thì thêm giám đốc duyệt. Ứng dụng có lịch nghỉ, trang chủ có biểu đồ và đơn in ra giấy.
+Trang này hướng dẫn tạo một ứng dụng nghỉ phép dùng được thật, làm trong khoảng 30 phút và không viết code. Nhân viên gửi đơn, trưởng phòng duyệt, đơn trên 3 ngày thì thêm giám đốc duyệt. Ứng dụng có lịch nghỉ, trang chủ có biểu đồ và đơn in ra giấy.
 
 Cần có tài khoản quản trị vào được [console](console.md). Mọi thay đổi được tự lưu, và chỉ người soạn thấy cho tới khi phát hành. Làm sai thì bấm Hoàn tác ở góc trên.
 

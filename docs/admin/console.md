@@ -11,7 +11,7 @@ Console tuân theo [luật truy cập của trang quản trị](access-rules.md#
 
 ## Cài đặt và cập nhật ứng dụng từ gói
 
-Trang này nói về ứng dụng do lập trình viên viết và đóng gói. Ứng dụng không cần viết mã thì được tạo ngay trên console, như ở trang [Tạo ứng dụng trên console](app-builder.md).
+Trang này nói về ứng dụng do lập trình viên viết và đóng gói. Ứng dụng không cần viết code thì được tạo ngay trên console, như ở trang [Tạo ứng dụng trên console](app-builder.md).
 
 Ứng dụng được tải lên dưới dạng gói `.zip` hoặc `.tar.gz` của thư mục ứng dụng, tối đa 100 MB. File `saigonos-app.json` nằm ở thư mục gốc của gói hoặc trong một thư mục con duy nhất. Khi ứng dụng có bước build giao diện, build giao diện trước khi đóng gói. Các bước cài đặt gồm:
 

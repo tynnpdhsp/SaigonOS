@@ -47,7 +47,7 @@ export async function newPage({ signal, go }) {
     );
   return {
     title: "Tạo ứng dụng",
-    text: "Tạo ứng dụng bằng cách chọn và điền, không cần viết mã.",
+    text: "Tạo ứng dụng bằng cách chọn và điền, không cần viết code.",
     back: ["ung-dung", "Ứng dụng"],
     content: [
       problem,
