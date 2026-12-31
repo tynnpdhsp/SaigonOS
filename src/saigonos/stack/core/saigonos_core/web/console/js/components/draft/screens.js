@@ -7,6 +7,7 @@ import { focusOn } from "./focus.js";
 import { homePanel } from "./home.js";
 import { lookPanel, menuPanel } from "./look.js";
 import { placeNav, typeChoices } from "./pieces.js";
+import { publicFormPanel } from "./publicform.js";
 import { tabsPanel } from "./tabs.js";
 import { viewRow } from "./viewrow.js";
 
@@ -63,7 +64,9 @@ export function screensView({ editor, open }) {
             return [];
           }
           const count = entity.views?.length ?? 0;
-          return [{ key: String(index), name: entity.title || "Bảng chưa đặt tên", note: count > 0 ? `${count} màn hình` : "Một danh sách", wrong: editor.problemsUnder("entities", index, "views").length + editor.problemsUnder("entities", index, "tabs").length }];
+          const note = [count > 0 ? `${count} màn hình` : "Một danh sách", entity.public ? "có biểu mẫu công khai" : null].filter(Boolean).join(", ");
+          const wrong = ["views", "tabs", "public"].reduce((sum, part) => sum + editor.problemsUnder("entities", index, part).length, 0);
+          return [{ key: String(index), name: entity.title || "Bảng chưa đặt tên", note, wrong }];
         }),
       ],
     });
@@ -85,6 +88,7 @@ export function screensView({ editor, open }) {
         views.length < VIEW_LIMIT ? typeChoices("Thêm màn hình:", offered, (kind) => add(at, kind)) : null,
       ]),
       panel(`Trang chi tiết của ${title}`, tabsPanel({ editor, at, toggle, refresh })),
+      panel(`Biểu mẫu công khai của ${title}`, publicFormPanel({ editor, at, refresh, visit })),
     ];
   }
 

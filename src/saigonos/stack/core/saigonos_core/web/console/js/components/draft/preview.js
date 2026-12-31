@@ -12,6 +12,7 @@ import { problemList } from "./problems.js";
 const ROLE = "vai-tro-xem";
 const PERSON = "nguoi-xem";
 const SHOWN = 200;
+const VISITOR = { value: "", title: "Người chưa đăng nhập" };
 const SCREENS = [
   { value: "wide", title: "Máy tính" },
   { value: "narrow", title: "Điện thoại" },
@@ -41,9 +42,11 @@ export function previewView({ editor, signal, open }) {
     const sheets = await rowsFromSheets(editor, signal, SHOWN);
     const samples = { ...template?.samples, ...Object.fromEntries(sheets.map(({ name, rows }) => [name, rows])) };
     const logo = model.logo && (await logoOf(editor.id, model.logo, signal));
-    let role = editor.visit ? (viewerOf(model, editor.visit) ?? model.roles[0]) : model.roles[0];
-    let person = null;
+    // Biểu mẫu công khai được xem với tư cách người chưa đăng nhập, khi đó ô Người xem chọn biểu mẫu
     const { visit } = editor;
+    const forms = model.entities.filter((entity) => entity.form);
+    let role = visit?.form ? null : ((visit && viewerOf(model, visit)) ?? model.roles[0]);
+    let person = visit?.form ?? null;
     editor.visit = null;
     const people = h("select", { id: PERSON, class: "input", "aria-label": "Người xem", onchange: ({ target }) => reload(target.value) });
     const frame = h("iframe", { class: "preview", src: `${BASE}xem-thu/`, title: "Màn hình của ứng dụng" });
@@ -53,9 +56,9 @@ export function previewView({ editor, signal, open }) {
         return;
       }
       if (data.ready) {
-        frame.contentWindow.postMessage({ model, role, person, tables: editor.tables, samples, logo, visit }, location.origin);
+        frame.contentWindow.postMessage({ model, role, person, tables: editor.tables, samples, logo, visit: visit?.form ? null : visit }, location.origin);
       } else if (data.people) {
-        people.replaceChildren(...data.people.map((item) => h("option", { value: item.id, selected: item.id === data.person }, `${item.name}, ${item.unit}`)));
+        people.replaceChildren(...data.people.map((item) => h("option", { value: item.id, selected: item.id === data.person }, [item.name, item.unit].filter(Boolean).join(", "))));
       } else if (data.tables) {
         editor.tables = data.tables;
       }
@@ -74,8 +77,8 @@ export function previewView({ editor, signal, open }) {
           "div",
           { class: "toolbar preview-tools" },
           h("label", { for: ROLE }, "Xem với vai trò"),
-          selectInput(ROLE, role.name, model.roles.map((item) => ({ value: item.name, title: item.description })), (name) => {
-            role = model.roles.find((item) => item.name === name);
+          selectInput(ROLE, role?.name ?? "", [...model.roles.map((item) => ({ value: item.name, title: item.description })), ...(forms.length > 0 ? [VISITOR] : [])], (name) => {
+            role = model.roles.find((item) => item.name === name) ?? null;
             reload(null);
           }),
           people,

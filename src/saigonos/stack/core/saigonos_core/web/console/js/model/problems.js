@@ -42,6 +42,7 @@ const SAID = {
   "entities views where field": CHOOSE,
   "entities tabs title": "Hãy nhập chữ trên thẻ.",
   "entities tabs parts": "Hãy chọn ít nhất một phần.",
+  "entities public title": NAMELESS,
   "entities prints title": NAMELESS,
   "entities prints when field": CHOOSE,
   "entities prints blocks text": "Hãy nhập nội dung.",
@@ -63,7 +64,8 @@ const SAID = {
 export function said({ path, message }) {
   const [, reworded] = REWORDED.find(([start]) => message.startsWith(start)) ?? [];
   const blank = path.at(-1) === "formula" && message.startsWith("Giá trị không được để trống");
-  return reworded ?? (blank ? "Hãy nhập công thức." : (SAID[path.filter((part) => typeof part === "string").join(" ")] ?? message));
+  const plain = message.startsWith("Danh sách phải có ít nhất 1 ") ? "Hãy chọn ít nhất một mục." : message;
+  return reworded ?? (blank ? "Hãy nhập công thức." : (SAID[path.filter((part) => typeof part === "string").join(" ")] ?? plain));
 }
 
 function flowPlace(path, manifest, text) {
@@ -88,6 +90,9 @@ export function placeOf(problem, manifest) {
   const [area, index, part, position] = problem.path;
   if (area === "entities" && part in SCREEN_PARTS && manifest.entities[index]?.[part]) {
     return screenPlace(problem.path, manifest, said(problem));
+  }
+  if (area === "entities" && part === "public") {
+    return { tab: "man-hinh", entity: index, field: null, rule: null, step: null, where: `Biểu mẫu công khai của ${manifest.entities[index].title || index + 1}`, text: said(problem) };
   }
   if (area === "home") {
     const block = manifest.home?.[index];

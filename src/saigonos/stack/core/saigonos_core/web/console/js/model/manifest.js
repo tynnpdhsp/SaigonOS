@@ -133,7 +133,7 @@ export function putInside(manifest, entity, parent) {
     delete entity.comments;
     delete entity.automations;
     delete entity.rows_from;
-    ["views", "tabs", "prints"].forEach((key) => delete entity[key]);
+    ["views", "tabs", "prints", "public"].forEach((key) => delete entity[key]);
   } else {
     delete entity.part_of;
     entity.access = firstAccess(manifest);

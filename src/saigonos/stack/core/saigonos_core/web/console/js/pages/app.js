@@ -79,6 +79,7 @@ export async function appPage({ params: [name], signal, go }) {
           ["Trạng thái", app.installed ? tag("Đang dùng", "green") : tag("Đã gỡ", "gray")],
           app.installed ? ["Cập nhật lúc", moment(app.applied_at)] : ["Gỡ lúc", moment(app.removed_at)],
           ["Giao diện", app.ui ? `/apps/${name}/` : "Không có"],
+          ...(app.forms.length > 0 ? [["Biểu mẫu công khai", list(app.forms.map((form) => outside(form.url, form.title)))]] : []),
           ["API", app.installed ? `/apps/${name}/api/` : "Không có"],
           ["Quy trình", list(app.processes, "Không có")],
         ]),
