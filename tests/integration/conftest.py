@@ -31,6 +31,7 @@ OUTSIDE_SUBNETS = [f"198.51.100.{start}/28" for start in range(0, 256, 16)]
 PUBLIC_SUBNETS = {"IPv4": "192.0.2.0/28", "IPv6": "2001:db8:5a1:9::/64"}
 ROUTES = ("/auth/realms/saigonos/.well-known/openid-configuration", "/api/", "/core/health")
 ATTEMPT_TIMEOUT = 5
+COMMAND_TIMEOUT = 600
 REDIRECTS = {301, 302, 303, 307}
 TOTP_SECRET = re.compile(r'name="totpSecret" value="([^"]+)"')
 TEXT, CLOSE, PING, PONG = 1, 8, 9, 10
@@ -268,7 +269,14 @@ class Stack:
 
     def saigonos(self, *args):
         command = [sys.executable, "-m", "saigonos", *args, "--home", str(self.home)]
-        return subprocess.run(command, check=False, capture_output=True, text=True, timeout=600)
+        try:
+            return subprocess.run(
+                command, check=False, capture_output=True, text=True, timeout=COMMAND_TIMEOUT
+            )
+        except subprocess.TimeoutExpired:
+            states = self.compose("ps", "--all")
+            logs = self.compose("logs", "--tail", "50")
+        pytest.fail(f"saigonos {args[0]} chạy quá {COMMAND_TIMEOUT} giây\n{states}\n{logs}")
 
     def up(self):
         return self.ready(self.saigonos("up"))
