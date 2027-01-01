@@ -2,6 +2,7 @@
 import json
 import re
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
@@ -10,6 +11,7 @@ from saigonos.keys import SERVICE_KEYS
 from saigonos_core import rotation
 from saigonos_core.app_database import ApplyError
 from saigonos_core.app_keycloak import Reply
+from saigonos_core.console_keys import Rotation
 from saigonos_core.openbao import OpenBaoUnavailableError
 from saigonos_core.operaton import OperatonUnavailableError
 from saigonos_core.rotation import CHANGES, COMMAND, KEYS, SERVICES, Holders, rotate
@@ -118,8 +120,7 @@ def test_every_password_gets_new_random_value_known_by_its_holder(stored, holder
     assert len(set(fresh.values())) == len(KEYS)
     assert kept_by(holders) == {name: fresh[name] for name in CHANGES}
     assert holders.keycloak.password == fresh["KEYCLOAK_ADMIN_PASSWORD"]
-    assert lines[-1].startswith("Các service đang chạy lại để dùng mật khẩu mới: ")
-    assert "postgres," not in lines[-1]
+    assert lines[-1] == "Các service dùng mật khẩu vừa đổi đang chạy lại"
     assert not any(value in line for line in lines for value in fresh.values())
 
 
@@ -131,7 +132,7 @@ def test_one_password_changes_alone(stored, holders):
     assert [name for name in KEYS if value_of(stored, name) != f"cu-{name}"] == ["CORE_DB_PASSWORD"]
     assert lines == [
         "Đã đổi CORE_DB_PASSWORD: Service core đăng nhập PostgreSQL",
-        "Các service đang chạy lại để dùng mật khẩu mới: core",
+        "Các service dùng mật khẩu vừa đổi đang chạy lại",
     ]
 
 
@@ -241,3 +242,15 @@ def test_every_template_reads_known_passwords_and_every_password_is_used():
     for name, key in KEYS.items():
         users = {places.get(group, group) for group, found in templates.items() if name in found}
         assert users >= set(key.used_by) - {"keycloak"}, name
+
+
+def test_console_offers_cycles_that_database_and_core_accept():
+    stack = Path(saigonos.__file__).parent / "stack"
+    migration = stack / "config" / "postgres" / "migrations" / "0052_key_rotation.sql"
+    page = stack / "core" / "saigonos_core" / "web" / "console" / "js" / "model" / "keys.js"
+    allowed = re.search(r"every_days IN \(([\d, ]+)\)", migration.read_text(encoding="utf-8"))[1]
+    offered = re.findall(r'value: "(\d+)", title: "Tự đổi', page.read_text(encoding="utf-8"))
+    accepted = get_args(get_args(Rotation.model_fields["every_days"].annotation)[0])
+
+    assert [int(days) for days in offered] == [int(days) for days in allowed.split(",")]
+    assert [int(days) for days in offered] == list(accepted)

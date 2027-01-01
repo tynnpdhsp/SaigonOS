@@ -26,6 +26,8 @@ Mỗi ứng dụng chỉ dùng được khóa của chính mình. Khóa của �
 
 Mục "Mật khẩu giữa các service" của trang liệt kê từng mật khẩu, các service dùng nó và lần đổi gần nhất. Nút "Đổi" thay một mật khẩu bằng giá trị ngẫu nhiên mới. Nút "Đổi tất cả" thay mọi mật khẩu. Các service dùng mật khẩu vừa đổi tự chạy lại. Khi đổi tất cả, hệ thống gián đoạn khoảng một phút, nên đổi ngoài giờ làm việc.
 
+![Mục Mật khẩu giữa các service của console](../assets/console/console-passwords.png)
+
 Hệ thống tự đổi được mọi mật khẩu theo chu kỳ 30, 90, 180 hoặc 365 ngày. Khi tới hạn, việc đổi chạy lúc 3 giờ sáng. Nếu bị lỗi, hệ thống thử lại mỗi 15 phút cho tới 4 giờ, rồi thử tiếp vào đêm sau. Kết quả được ghi trong danh sách yêu cầu ở trang Ứng dụng.
 
 Trên máy chủ, các việc này được làm bằng những lệnh sau:

@@ -125,6 +125,21 @@ def test_only_admin_with_otp_logs_in_to_grafana_and_sees_sources_from_files(moni
     assert stack.grafana(cookies, "/api/user").status == 401
 
 
+def test_grafana_login_works_after_its_password_changes(monitoring_stack):
+    stack = monitoring_stack
+    grafana = stack.container("grafana")
+    before = stack.inspect(grafana, "{{.State.StartedAt}}")
+
+    changed = stack.saigonos("keys", "rotate", "--yes", "GRAFANA_CLIENT_SECRET")
+
+    assert changed.returncode == 0, changed.stdout + changed.stderr
+    wait_for(lambda: stack.inspect(grafana, "{{.State.StartedAt}}") != before)
+    wait_for(lambda: stack.inspect(grafana, "{{.State.Health.Status}}") == "healthy")
+    reply, cookies, _ = stack.grafana_login(stack.new_user(role="admin"))
+    assert reply.status == 200, reply.body
+    assert stack.grafana(cookies, "/api/user").status == 200
+
+
 def test_turning_monitoring_off_removes_its_services_route_and_client(monitoring_stack):
     stack = monitoring_stack
 

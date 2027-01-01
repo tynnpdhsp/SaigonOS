@@ -25,7 +25,7 @@ VALUES ($1, $2, 'rotate', $3, $4)
 """
 ALL_DONE = "UPDATE core.key_rotation SET rotated_at = now()"
 CHANGED = "Đã đổi {name}: {purpose}"
-RESTARTING = "Các service đang chạy lại để dùng mật khẩu mới: {services}"
+RESTARTING = "Các service dùng mật khẩu vừa đổi đang chạy lại"
 NO_OPENBAO = "Không dùng được OpenBao nên chưa đổi mật khẩu nào: {error}"
 NOT_SAVED = "Không lưu được {name} vào OpenBao nên giữ mật khẩu cũ: {error}"
 NOT_UNDONE = "Chưa đặt lại được mật khẩu cũ của {name}: {error}"
@@ -193,9 +193,7 @@ def rotate(
             break
         done.append((name, version))
         say(CHANGED.format(name=name, purpose=KEYS[name].purpose))
-    services = dict.fromkeys(service for name, _ in done for service in KEYS[name].used_by)
-    restarting = [service for service in services if service != "postgres"]
-    say(RESTARTING.format(services=", ".join(restarting)))
+    say(RESTARTING)
     return done
 
 
