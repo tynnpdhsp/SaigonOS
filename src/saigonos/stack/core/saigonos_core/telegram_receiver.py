@@ -116,7 +116,7 @@ class Receiver:
         self.started = False
         self.failures = 0
         self.problem: tuple[str, str] | None = None
-        self.groups: set[tuple[int, int | None]] = set()
+        self.groups: dict[tuple[int, int | None], str] = {}
 
     async def run(self) -> None:
         while True:
@@ -275,10 +275,11 @@ class Receiver:
         topic = None
         if message.get("is_topic_message") is True:
             topic = number(message.get("message_thread_id"))
-        if (chat_id, topic) in self.groups:
-            return
-        self.groups.add((chat_id, topic))
         title = text_of(chat.get("title"))
+        known = (chat_id, topic) in self.groups
+        self.groups[chat_id, topic] = title
+        if known:
+            return
         if topic is None:
             logger.warning('Bot Telegram nhận tin từ nhóm "%s". Mã nhóm là %s', title, chat_id)
             return

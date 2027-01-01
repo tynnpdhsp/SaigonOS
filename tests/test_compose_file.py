@@ -7,6 +7,7 @@ from itertools import takewhile
 import pytest
 
 from saigonos.home import MONITORING_PROFILE, OPTIONAL_SERVICES
+from saigonos.openbao import ROLES
 from saigonos_core.database import POOL_SIZE
 
 COMPOSE = (files("saigonos") / "stack" / "compose.yaml").read_text(encoding="utf-8")
@@ -112,11 +113,44 @@ def test_apps_service_uses_build_of_core_and_runs_only_when_called():
     assert "- ./apps:/apps:ro" in apps
 
 
-def test_only_core_reads_keys_of_external_services():
-    readers = [name for name, lines in services().items() if "env_file:" in lines]
+def users_of(text):
+    return [name for name, lines in services().items() if any(text in line for line in lines)]
 
-    assert readers == ["core"]
-    assert block("core", "env_file") == ["- ./app-keys.env"]
+
+def test_keys_that_admins_enter_are_only_in_openbao():
+    assert users_of("SMTP_") == users_of("TELEGRAM_BOT_TOKEN") == users_of("env_file:") == []
+    assert users_of("TELEGRAM_API_URL") == ["core"]
+
+
+def test_each_service_gets_only_its_own_login_of_openbao():
+    assert users_of("/unseal.key") == ["openbao"]
+    assert users_of("/setup.secret") == ["openbao", "secrets"]
+    assert users_of("/core.secret") == ["secrets", "core"]
+
+
+def test_openbao_is_reached_only_from_its_internal_network():
+    openbao = services()["openbao"]
+
+    assert "ports:" not in openbao
+    assert [name for name in services() if "- secrets" in block(name, "networks")] == [
+        "openbao",
+        "secrets",
+        "core",
+    ]
+    assert "  secrets:\n    internal: true\n" in COMPOSE.split("\nnetworks:\n", 1)[1]
+    for name in ("openbao", "secrets"):
+        assert "read_only: true" in services()[name]
+        assert 'cap_drop: ["ALL"]' in services()[name]
+        assert 'security_opt: ["no-new-privileges:true"]' in services()[name]
+
+
+def test_openbao_opens_its_store_with_key_file_and_every_policy_is_set_up():
+    config = files("saigonos") / "stack" / "config" / "openbao"
+    server = (config / "server.hcl").read_text(encoding="utf-8")
+    roles = {path.name.removesuffix(".hcl") for path in (config / "policies").iterdir()}
+
+    assert 'current_key = "file:///run/openbao/unseal.key"' in server
+    assert roles | {"setup"} == set(ROLES)
 
 
 def test_core_reads_local_networks_that_external_services_may_reach():
@@ -312,6 +346,8 @@ MONITORING = OPTIONAL_SERVICES[MONITORING_PROFILE]
 
 def block(name, key):
     lines = services()[name]
+    if f"{key}:" not in lines:
+        return []
     return list(takewhile(lambda line: line.startswith("- "), lines[lines.index(f"{key}:") + 1 :]))
 
 

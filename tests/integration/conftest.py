@@ -281,8 +281,15 @@ class Stack:
     def up(self):
         return self.ready(self.saigonos("up"))
 
-    def restore(self, bundle):
-        return self.ready(self.saigonos("restore", "--yes", str(bundle)))
+    def restore(self, bundle, *options):
+        return self.ready(self.saigonos("restore", "--yes", *map(str, options), str(bundle)))
+
+    def keystore(self, *command, given=None):
+        module = ("python", "-m", "saigonos_core.keystore")
+        text = None if given is None else json.dumps(given)
+        result = self.compose_result("exec", "-T", "core", *module, *command, input=text)
+        assert result.returncode == 0, result.stderr
+        return json.loads(result.stdout)
 
     def ready(self, result):
         if result.returncode == 0:

@@ -37,7 +37,7 @@ UNLINK = "DELETE FROM core.telegram_links WHERE sub = core.uid() RETURNING sub"
 NO_BOT = "Hệ thống chưa cấu hình bot Telegram"
 NOT_RECEIVING = (
     "Service core không đọc tin của bot Telegram nên chưa kết nối được. "
-    "Quản trị viên cần kiểm tra TELEGRAM_RECEIVE trong file .env"
+    "Quản trị viên cần bật việc đọc tin của bot trên console"
 )
 NO_NAME = "Không lấy được tên của bot từ Telegram"
 NOT_LINKED = "Tài khoản chưa kết nối Telegram"
@@ -87,7 +87,8 @@ def account_of(claims: dict[str, Any]) -> str:
 )
 async def link_status(request: Request, user: User) -> TelegramLink:
     state = request.app.state
-    available = state.telegram is not None and state.receiver is not None
+    channels = state.channels
+    available = channels.telegram is not None and channels.receiver is not None
     async with state.database.service_session(user) as connection:
         row = await connection.fetchrow(FIND)
     if row is None:
@@ -118,12 +119,12 @@ async def link_status(request: Request, user: User) -> TelegramLink:
 )
 async def create_link(request: Request, user: User) -> LinkUrl:
     state = request.app.state
-    if state.telegram is None:
+    if state.channels.telegram is None:
         raise HTTPException(503, NO_BOT)
-    if state.receiver is None:
+    if state.channels.receiver is None:
         raise HTTPException(503, NOT_RECEIVING)
     try:
-        bot = await run_in_threadpool(state.telegram.bot_name)
+        bot = await run_in_threadpool(state.channels.telegram.bot_name)
     except TelegramError as error:
         logger.warning("%s: %s", NO_NAME, error)
         raise HTTPException(502, f"{NO_NAME}: {error}") from None

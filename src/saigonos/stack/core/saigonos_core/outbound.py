@@ -2,8 +2,8 @@
 import asyncio
 import socket
 import ssl
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from dataclasses import dataclass
 from functools import cache
 from ipaddress import IPv4Address, IPv4Network, IPv6Address, IPv6Network, ip_address, ip_network
 from pathlib import Path
@@ -229,7 +229,6 @@ class Exchange:
 
 @dataclass(frozen=True)
 class Outbound:
-    keys: Mapping[str, str] = field(default_factory=dict, repr=False)
     networks: tuple[Network, ...] = ()
     routes: Path = ROUTES
     ipv6_routes: Path = IPV6_ROUTES

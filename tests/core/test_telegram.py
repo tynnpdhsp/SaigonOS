@@ -83,7 +83,7 @@ REPLIES = {
         Outcome(
             FAILED,
             "Telegram trả về mã 400: Bad Request: group chat was upgraded to a supergroup chat. "
-            "Nhóm đã được chuyển thành supergroup. Hãy đổi TELEGRAM_CHAT_ID thành -1009876543210",
+            "Nhóm đã được chuyển thành supergroup. Hãy đổi mã nhóm thành -1009876543210",
         ),
     ),
     "401": (
@@ -103,21 +103,21 @@ REPLIES = {
     "302": ((302, b""), Outcome(UNKNOWN, "Telegram trả về mã 302")),
 }
 INVALID_SETTINGS = {
-    "thieu-token": (("", CHAT, ""), "thiếu TELEGRAM_BOT_TOKEN"),
-    "chi-co-chu-de": (("", "", "7"), "thiếu TELEGRAM_BOT_TOKEN"),
-    "chu-de-thieu-nhom": ((TOKEN, "", "7"), "thiếu TELEGRAM_CHAT_ID"),
-    "token-khong-co-hai-cham": (("123456789", CHAT, ""), "TELEGRAM_BOT_TOKEN không có dạng"),
-    "token-thieu-so": ((":AAH", CHAT, ""), "TELEGRAM_BOT_TOKEN không có dạng"),
-    "token-thieu-chuoi": (("123456789:", CHAT, ""), "TELEGRAM_BOT_TOKEN không có dạng"),
-    "token-co-khoang-trang": (("123456789:AA H", CHAT, ""), "TELEGRAM_BOT_TOKEN không có dạng"),
-    "token-co-gach-cheo": (("123456789:AA/H", CHAT, ""), "TELEGRAM_BOT_TOKEN không có dạng"),
-    "nhom-la-chu": ((TOKEN, "nhom", ""), "TELEGRAM_CHAT_ID phải là mã nhóm"),
-    "nhom-chi-co-dau-tru": ((TOKEN, "-", ""), "TELEGRAM_CHAT_ID phải là mã nhóm"),
-    "nhom-co-chu": ((TOKEN, "-100123a", ""), "TELEGRAM_CHAT_ID phải là mã nhóm"),
-    "nhom-chi-co-a-con": ((TOKEN, "@", ""), "TELEGRAM_CHAT_ID phải là mã nhóm"),
-    "chu-de-0": ((TOKEN, CHAT, "0"), "TELEGRAM_TOPIC_ID phải là số nguyên dương"),
-    "chu-de-am": ((TOKEN, CHAT, "-7"), "TELEGRAM_TOPIC_ID phải là số nguyên dương"),
-    "chu-de-la-chu": ((TOKEN, CHAT, "chung"), "TELEGRAM_TOPIC_ID phải là số nguyên dương"),
+    "thieu-token": (("", CHAT, ""), "thiếu token của bot"),
+    "chi-co-chu-de": (("", "", "7"), "thiếu token của bot"),
+    "chu-de-thieu-nhom": ((TOKEN, "", "7"), "thiếu mã nhóm"),
+    "token-khong-co-hai-cham": (("123456789", CHAT, ""), "token của bot không có dạng"),
+    "token-thieu-so": ((":AAH", CHAT, ""), "token của bot không có dạng"),
+    "token-thieu-chuoi": (("123456789:", CHAT, ""), "token của bot không có dạng"),
+    "token-co-khoang-trang": (("123456789:AA H", CHAT, ""), "token của bot không có dạng"),
+    "token-co-gach-cheo": (("123456789:AA/H", CHAT, ""), "token của bot không có dạng"),
+    "nhom-la-chu": ((TOKEN, "nhom", ""), "mã nhóm phải là số"),
+    "nhom-chi-co-dau-tru": ((TOKEN, "-", ""), "mã nhóm phải là số"),
+    "nhom-co-chu": ((TOKEN, "-100123a", ""), "mã nhóm phải là số"),
+    "nhom-chi-co-a-con": ((TOKEN, "@", ""), "mã nhóm phải là số"),
+    "chu-de-0": ((TOKEN, CHAT, "0"), "mã chủ đề phải là số nguyên dương"),
+    "chu-de-am": ((TOKEN, CHAT, "-7"), "mã chủ đề phải là số nguyên dương"),
+    "chu-de-la-chu": ((TOKEN, CHAT, "chung"), "mã chủ đề phải là số nguyên dương"),
 }
 INVALID_API_URLS = {
     "giao-thuc-khac": "ftp://api.telegram.org",
@@ -550,6 +550,6 @@ def test_receive_setting_is_true_unless_false(value, receive):
 @pytest.mark.parametrize("value", ["1", "khong", "no"])
 def test_invalid_receive_setting_is_refused(value):
     with pytest.raises(
-        TelegramSettingsError, match="TELEGRAM_RECEIVE chỉ nhận giá trị true hoặc false"
+        TelegramSettingsError, match="việc đọc tin của bot chỉ nhận giá trị true hoặc false"
     ):
         receive_of(value)

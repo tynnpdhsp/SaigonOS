@@ -15,7 +15,9 @@ from saigonos_core.api import UNAUTHORIZED, UNAVAILABLE, Message, User
 from saigonos_core.callers import Caller
 from saigonos_core.database import UNAVAILABLE as DATABASE_ERRORS
 from saigonos_core.database import Database
+from saigonos_core.keystore import KeyStore
 from saigonos_core.manifest import NAME_LENGTH, NAME_PATTERN, ExternalService
+from saigonos_core.openbao import OpenBaoError
 from saigonos_core.outbound import Exchange, Outbound, OutboundError, Target, target_of
 from saigonos_core.outcome import describe
 
@@ -56,6 +58,7 @@ FINISH = """
 UPDATE core.external_calls SET finished_at = now(), status = $2, received = $3, outcome = $4
 WHERE id = $1 AND finished_at IS NULL
 """
+NO_STORE = "Chưa đọc được khóa vì OpenBao chưa sẵn sàng. Hãy thử lại sau ít phút"
 TOO_LARGE = f"Nội dung của lời gọi lớn hơn {BODY_LIMIT // 1048576} MB"
 DESCRIPTION = (
     "Service core kiểm tra lời gọi theo bản khai báo của ứng dụng, gắn khóa của service bên "
@@ -170,6 +173,19 @@ async def declared_service(
     return ExternalService.model_validate(entry)
 
 
+async def key_of(keys: KeyStore, app: str, service: ExternalService) -> str:
+    try:
+        key = await keys.app_key(app, service.key)
+    except OpenBaoError as error:
+        logger.error("Không đọc được khóa của service %s/%s: %s", app, service.name, error)
+        raise HTTPException(503, NO_STORE) from None
+    if not key:
+        raise HTTPException(
+            503, f"Service {service.name} đang tắt vì chưa có khóa {service.key} trên console"
+        )
+    return key
+
+
 async def reserve(connection: Connection, app: str, service: ExternalService, caller: str) -> None:
     await connection.execute(LOCK, f"{app}/{service.name}/{caller}")
     recent = await connection.fetchrow(RECENT, app, service.name, caller)
@@ -267,7 +283,7 @@ class Relay(Response):
         if reply.status_code == 401:
             detail = (
                 f"Service {name} từ chối khóa {self.service.key}. "
-                "Quản trị viên cần kiểm tra khóa trong file .env"
+                "Quản trị viên cần kiểm tra khóa này trên console"
             )
             await self.refuse(send, 502, detail)
             return
@@ -319,11 +335,7 @@ async def call_service(
             raise HTTPException(
                 403, f"Service {service} không cho gọi {request.method} {call_path}"
             )
-        key = outbound.keys.get(declared.key, "")
-        if not key:
-            raise HTTPException(
-                503, f"Service {service} đang tắt vì file .env chưa có khóa {declared.key}"
-            )
+        key = await key_of(request.app.state.keys, app, declared)
         await reserve(connection, app, declared, caller)
         record = await connection.fetchval(
             START, app, service, caller, request.method, call_path, len(body)

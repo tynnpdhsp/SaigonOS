@@ -16,8 +16,8 @@ from pathlib import Path
 from tempfile import mkdtemp
 from typing import BinaryIO, NamedTuple
 
-from saigonos import __version__, compose
-from saigonos.home import APPS_FOLDER, init_home
+from saigonos import __version__, compose, openbao
+from saigonos.home import APPS_FOLDER, init_home, parse_env
 
 MANIFEST = "manifest.json"
 SUMS = "SHA256SUMS"
@@ -25,18 +25,20 @@ ENV = "env"
 DATABASE = "postgres.sql"
 FILES = "seaweedfs.tar"
 APPS = "apps.tar"
+OPENBAO = "openbao.tar"
 PACKAGES = "./.packages"
 CADDY = "caddy.tar"
 CADDY_FOLDER = Path("data") / "caddy"
 SEAWEEDFS = "seaweedfs"
+VAULT = "openbao"
 COMPRESS_LEVEL = 6
 CHUNK_SIZE = 1024 * 1024
 HEALTH_WAIT = 90
 HEALTH_POLL = 2
 GZIP_HEADER = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"
 REQUIRED = (ENV, DATABASE, FILES, APPS)
-KNOWN = {MANIFEST, SUMS, *REQUIRED, CADDY}
-RESET_VOLUMES = ("postgres-data", "seaweedfs-data", "etcd-data")
+KNOWN = {MANIFEST, SUMS, *REQUIRED, OPENBAO, CADDY}
+RESET_VOLUMES = ("postgres-data", "seaweedfs-data", "openbao-data", "etcd-data")
 EXPECTED_ERRORS = {"current user cannot be dropped", 'role "postgres" already exists'}
 
 
@@ -114,8 +116,19 @@ def wait_healthy(home: Path, service: str) -> None:
         time.sleep(HEALTH_POLL)
 
 
+def copy_data(home: Path, service: str, target: Path) -> None:
+    compose.capture(home, "pause", service)
+    try:
+        compose.to_file(
+            home, target, "run", "--rm", "-T", "backup", "-C", f"/{service}", "-cf", "-", "."
+        )
+    finally:
+        compose.capture(home, "unpause", service)
+    wait_healthy(home, service)
+
+
 def collect(home: Path, work: Path) -> dict[str, Path]:
-    parts = {ENV: work / ENV, DATABASE: work / DATABASE, FILES: work / FILES, APPS: work / APPS}
+    parts = {name: work / name for name in (ENV, DATABASE, FILES, APPS, OPENBAO)}
     shutil.copyfile(home / ".env", parts[ENV])
     pack_apps(home / APPS_FOLDER, parts[APPS])
     compose.to_file(
@@ -129,14 +142,8 @@ def collect(home: Path, work: Path) -> dict[str, Path]:
         "--clean",
         "--if-exists",
     )
-    compose.capture(home, "pause", SEAWEEDFS)
-    try:
-        compose.to_file(
-            home, parts[FILES], "run", "--rm", "-T", "backup", "-C", "/seaweedfs", "-cf", "-", "."
-        )
-    finally:
-        compose.capture(home, "unpause", SEAWEEDFS)
-    wait_healthy(home, SEAWEEDFS)
+    copy_data(home, VAULT, parts[OPENBAO])
+    copy_data(home, SEAWEEDFS, parts[FILES])
     caddy = home / CADDY_FOLDER
     if caddy.is_dir():
         parts[CADDY] = work / CADDY
@@ -262,9 +269,11 @@ def load_data(home: Path, work: Path) -> None:
     ]
     if unexpected:
         raise BundleError(f"PostgreSQL báo lỗi khi nạp cơ sở dữ liệu: {unexpected[0]}")
-    compose.from_file(
-        home, work / FILES, "run", "--rm", "-T", "backup", "-C", "/seaweedfs", "-xf", "-"
-    )
+    for service, name in ((SEAWEEDFS, FILES), (VAULT, OPENBAO)):
+        if (work / name).is_file():
+            compose.from_file(
+                home, work / name, "run", "--rm", "-T", "backup", "-C", f"/{service}", "-xf", "-"
+            )
     if (work / CADDY).is_file():
         caddy = home / CADDY_FOLDER
         caddy.mkdir(parents=True, exist_ok=True)
@@ -282,6 +291,24 @@ def load_data(home: Path, work: Path) -> None:
             "-xf",
             "-",
         )
+
+
+def take_key(home: Path, work: Path, given: Path | None) -> None:
+    lines = (work / ENV).read_text(encoding="utf-8").splitlines()
+    expected = parse_env(lines).get(openbao.KEY_ID)
+    if expected is None:
+        return
+    openbao.check_key(given or home / openbao.UNSEAL_KEY, expected)
+    if given is not None:
+        openbao.put_key(home, given)
+
+
+def drop_key(home: Path, work: Path) -> None:
+    lines = (work / ENV).read_text(encoding="utf-8").splitlines()
+    kept = [line for line in lines if line.partition("=")[0].strip() != openbao.KEY_ID]
+    (work / ENV).write_text("\n".join(kept) + "\n", encoding="utf-8")
+    (work / OPENBAO).unlink(missing_ok=True)
+    (home / openbao.UNSEAL_KEY).unlink(missing_ok=True)
 
 
 def restore_data(home: Path, work: Path) -> None:

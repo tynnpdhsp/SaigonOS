@@ -95,6 +95,7 @@ def test_working_system_lists_every_service(pages, storage, clamav):
         "installer",
         "keycloak",
         "opa",
+        "openbao",
         "operaton",
         "postgres",
         "postgrest",
@@ -124,7 +125,7 @@ def test_service_that_does_not_answer_comes_first(pages, storage, clamav):
     ]
     assert states(found)["operaton"] == (False, "không trả lời")
     assert states(found)["installer"] == (False, "không báo trạng thái trong 90 giây qua")
-    assert sum(service.ok for service in found.services) == 8
+    assert sum(service.ok for service in found.services) == 9
 
 
 def test_refused_connection_and_unknown_signatures(pages, storage, clamav, monkeypatch, closed_url):

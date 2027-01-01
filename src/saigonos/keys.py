@@ -1,12 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
+import json
 import re
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
+from saigonos import compose
 from saigonos.apps import AppFolderError, app_folders, read_manifest
-from saigonos.home import APPS_FOLDER, KEY_FILE, parse_env, read_env_lines, write_private
+from saigonos.home import APPS_FOLDER, parse_env, read_env_lines, write_private
 
-CORE_PREFIX = "APP_KEY_"
+IN_CORE = ("exec", "-T", "core")
+BEFORE_CORE = ("run", "--rm", "-T", "core")
+KEYSTORE = ("python", "-m", "saigonos_core.keystore")
+CHANNEL_SETTINGS = (
+    "TELEGRAM_BOT_TOKEN",
+    "TELEGRAM_CHAT_ID",
+    "TELEGRAM_TOPIC_ID",
+    "TELEGRAM_RECEIVE",
+    "SMTP_HOST",
+    "SMTP_PORT",
+    "SMTP_SECURITY",
+    "SMTP_USERNAME",
+    "SMTP_PASSWORD",
+    "SMTP_FROM",
+    "SMTP_FROM_NAME",
+)
+QUOTED = re.compile(r"""'([^']*)'|"((?:\\.|[^"\\])*)\"""")
+COMMENT = re.compile(r"\s+#")
+ESCAPED = re.compile(r"\\(.)")
+ESCAPES = {"n": "\n", "r": "\r", "t": "\t"}
 KEY = re.compile(r"[A-Z][A-Z0-9_]*")
 RESERVED_PREFIXES = (
     "APISIX_",
@@ -24,13 +45,17 @@ RESERVED_PREFIXES = (
     "SMTP_",
     "TELEGRAM_",
 )
-EMPTY = frozenset({"", '""', "''"})
 
 
 class DeclaredKey(NamedTuple):
     app: str
     service: str
     key: str
+
+
+class Moved(NamedTuple):
+    saved: list[str]
+    problems: list[str]
 
 
 def allowed(app: str, key: str) -> bool:
@@ -61,25 +86,62 @@ def declared_keys(apps: Path) -> list[DeclaredKey]:
     return found
 
 
-def is_set(value: str | None) -> bool:
-    return value is not None and value not in EMPTY
+# Đọc giá trị theo cách Docker Compose đọc file .env
+def env_value(raw: str) -> str:
+    text = raw.strip()
+    quoted = QUOTED.match(text)
+    if quoted is None:
+        return COMMENT.split(text, maxsplit=1)[0]
+    if quoted[1] is not None:
+        return quoted[1]
+    return ESCAPED.sub(lambda match: ESCAPES.get(match[1], match[1]), quoted[2])
 
 
-def key_file_text(home: Path) -> str:
-    env = parse_env(read_env_lines(home))
-    keys = dict.fromkeys(item.key for item in declared_keys(home / APPS_FOLDER))
-    return "".join(f"{CORE_PREFIX}{key}={env[key]}\n" for key in keys if is_set(env.get(key)))
+def read_values(home: Path) -> dict[str, str]:
+    return {name: env_value(raw) for name, raw in parse_env(read_env_lines(home)).items()}
 
 
-def write_keys(home: Path) -> None:
-    path = home / KEY_FILE
-    text = key_file_text(home)
-    if path.is_file() and path.read_text(encoding="utf-8") == text:
-        return
-    write_private(path, text)
+def waiting(home: Path) -> dict[str, Any]:
+    env = read_values(home)
+    keys = {
+        (item.app, item.key): {"app": item.app, "key": item.key, "value": env[item.key]}
+        for item in declared_keys(home / APPS_FOLDER)
+        if env.get(item.key)
+    }
+    settings = {name: env[name] for name in CHANNEL_SETTINGS if env.get(name)}
+    return {"keys": list(keys.values()), "settings": settings}
 
 
-def loaded_keys(home: Path) -> dict[str, str]:
-    path = home / KEY_FILE
-    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
-    return {name.removeprefix(CORE_PREFIX): value for name, value in parse_env(lines).items()}
+def drop_lines(home: Path, moved: dict[str, str]) -> None:
+    current = read_values(home)
+    done = {name for name, value in moved.items() if current.get(name) == value}
+    kept = [
+        line
+        for line in read_env_lines(home)
+        if "=" not in line or line.partition("=")[0].strip() not in done
+    ]
+    write_private(home / ".env", "\n".join(kept) + "\n")
+
+
+def move_keys(home: Path, where: tuple[str, ...] = IN_CORE) -> Moved:
+    found = waiting(home)
+    if not found["keys"] and not found["settings"]:
+        return Moved([], [])
+    answer = json.loads(compose.ask(home, json.dumps(found), *where, *KEYSTORE, "import"))
+    values = found["settings"] | {item["key"]: item["value"] for item in found["keys"]}
+    moved = {name: values[name] for name in answer["saved"]}
+    if moved:
+        drop_lines(home, moved)
+    return Moved(list(moved), answer["problems"])
+
+
+def overview(home: Path) -> dict[str, Any] | None:
+    try:
+        answer = json.loads(compose.capture(home, *IN_CORE, *KEYSTORE, "status"))
+    except (compose.ComposeError, ValueError):
+        return None
+    return answer if isinstance(answer, dict) else None
+
+
+def forget_keys(home: Path, app: str) -> None:
+    compose.capture(home, *IN_CORE, *KEYSTORE, "forget", app)

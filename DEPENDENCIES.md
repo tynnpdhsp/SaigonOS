@@ -55,6 +55,7 @@ Cột giấy phép ghi giấy phép của phần mềm chính trong image. Giấ
 | grafana/alloy | v1.22.0 | Apache-2.0 | Đọc log của các container và gửi tới Loki khi giám sát được bật | https://github.com/grafana/alloy/tree/v1.22.0 |
 | grafana/grafana | 13.3.1 | AGPL-3.0-only | Hiển thị bảng theo dõi, metrics và log khi giám sát được bật | https://github.com/grafana/grafana/tree/v13.3.1 |
 | grafana/loki | 3.7.10 | AGPL-3.0-only | Lưu log của các service khi giám sát được bật | https://github.com/grafana/loki/tree/v3.7.10 |
+| openbao/openbao | 2.7.4 | MPL-2.0 | Lưu khóa của service bên ngoài, token của Telegram và mật khẩu SMTP dưới dạng mã hóa | https://github.com/openbao/openbao/tree/v2.7.4 |
 | openpolicyagent/opa | 1.22.4 | Apache-2.0 | Kiểm tra luật truy cập chung trước khi API Gateway chuyển lời gọi đi | https://github.com/open-policy-agent/opa/tree/v1.22.4 |
 | operaton/operaton | 2.2.1 | Apache-2.0 | Chạy các quy trình BPMN, có Cockpit, Tasklist và Admin | https://github.com/operaton/operaton/tree/v2.2.1 |
 | postgres | 18.6-alpine | PostgreSQL | Lưu dữ liệu của Keycloak và của các ứng dụng | https://github.com/postgres/postgres/tree/REL_18_6 |
@@ -111,7 +112,7 @@ Các công cụ này chỉ dùng khi phát triển và khi chạy CI. Chúng kh�
 
 - Mỗi thư viện và phần mềm giữ nguyên giấy phép gốc.
 - Thư viện đi kèm sản phẩm và thư viện của service `core` chỉ được dùng các giấy phép Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, MIT, MIT-0 và PSF-2.0.
-- Phần mềm chạy trong container và plugin của API Gateway chỉ được dùng các giấy phép AGPL-3.0-only, Apache-2.0, GPL-2.0-only, MIT, PostgreSQL và Python-2.0.1. Các giấy phép này đều được OSI công nhận.
+- Phần mềm chạy trong container và plugin của API Gateway chỉ được dùng các giấy phép AGPL-3.0-only, Apache-2.0, GPL-2.0-only, MIT, MPL-2.0, PostgreSQL và Python-2.0.1. Các giấy phép này đều được OSI công nhận.
 - Font chỉ được dùng giấy phép OFL-1.1. Giấy phép này được OSI công nhận.
 - Phần mềm theo giấy phép GPL-2.0-only và AGPL-3.0-only chỉ được chạy trong container riêng từ image gốc. SaigonOS không sửa mã nguồn của các phần mềm này, chỉ trao đổi với chúng qua kết nối mạng và không phân phối lại image. Do đó, các giấy phép này không ảnh hưởng đến giấy phép Apache-2.0 của SaigonOS. Mã nguồn của đúng phiên bản đang dùng nằm ở cột nguồn.
 - Công cụ phát triển được dùng thêm CC-BY-SA-4.0, CC0-1.0 và GPL-3.0-or-later. Các công cụ này không được phân phối cùng SaigonOS nên không ảnh hưởng đến giấy phép Apache-2.0 của dự án.

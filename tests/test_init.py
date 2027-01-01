@@ -16,6 +16,7 @@ from saigonos.home import (
     copy_tree,
     origin_pattern,
 )
+from saigonos.openbao import KEY_ID, UNSEAL_KEY, key_id
 
 STACK = files("saigonos").joinpath("stack")
 SETTING_KEYS = [
@@ -30,6 +31,7 @@ SETTING_KEYS = [
     "SAIGONOS_MAX_FILE_SIZE",
     "SAIGONOS_OWNER",
     *SECRET_KEYS,
+    "OPENBAO_KEY_ID",
 ]
 HTTPS_URL = "https://dx.example.com"
 
@@ -156,7 +158,8 @@ def test_env_defines_exactly_the_variables_required_by_compose(home):
     init("--home", home)
 
     compose = (home / "compose.yaml").read_text(encoding="utf-8")
-    assert set(re.findall(r"\$\{(\w+):\?\}", compose)) == set(read_env(home))
+    required = set(re.findall(r"\$\{(\w+):\?\}", compose))
+    assert required | {KEY_ID} == set(read_env(home))
 
 
 def test_env_has_account_that_owns_work_folder(home):
@@ -171,11 +174,12 @@ def test_env_has_account_that_owns_work_folder(home):
 def test_env_is_private_and_config_is_readable_under_strict_umask(home, strict_umask):
     init("--home", home)
 
-    paths = [path for path in home.rglob("*") if path.name not in {".env", "app-keys.env"}]
+    private = home / "openbao"
+    paths = [path for path in home.rglob("*") if path.name != ".env" and path.parent != private]
     assert mode(home / ".env") == 0o600
-    assert mode(home / "app-keys.env") == 0o600
-    assert mode(home / "backups") == 0o700
-    folders = [path for path in paths if path.is_dir() and path.name != "backups"]
+    assert mode(home / "backups") == mode(private) == 0o700
+    assert {mode(path) for path in private.iterdir()} == {0o444}
+    folders = [path for path in paths if path.is_dir() and path.name not in {"backups", "openbao"}]
     assert {mode(path) for path in folders} == {0o755}
     assert {mode(path) for path in paths if path.is_file()} == {0o644}
 
@@ -588,7 +592,7 @@ def test_caddy_option_enables_compose_profile(home):
     result = init("--home", home, "--url", HTTPS_URL, "--caddy")
 
     assert result.exit_code == 0
-    assert list(read_env(home)) == [*SETTING_KEYS, "COMPOSE_PROFILES"]
+    assert set(read_env(home)) == {*SETTING_KEYS, "COMPOSE_PROFILES"}
     assert read_env(home)["COMPOSE_PROFILES"] == "caddy"
     assert "Caddy: bật\n" in result.output
 
@@ -628,7 +632,7 @@ def test_monitoring_option_enables_compose_profile(home):
     result = init("--home", home, "--monitoring")
 
     assert result.exit_code == 0
-    assert list(read_env(home)) == [*SETTING_KEYS, "COMPOSE_PROFILES"]
+    assert set(read_env(home)) == {*SETTING_KEYS, "COMPOSE_PROFILES"}
     assert read_env(home)["COMPOSE_PROFILES"] == "monitoring"
     assert "Giám sát: bật\n" in result.output
 
@@ -845,3 +849,69 @@ def test_unwritable_home_is_reported(tmp_path):
 
     assert result.exit_code == 1
     assert "Không ghi được vào" in result.output
+
+
+def key_of(home):
+    return (home / UNSEAL_KEY).read_text(encoding="ascii")
+
+
+def test_init_creates_unseal_key_and_asks_to_keep_a_copy(home):
+    result = init("--home", home)
+
+    key = key_of(home)
+    assert re.fullmatch("[0-9a-f]{64}", key)
+    assert read_env(home)[KEY_ID] == key_id(key)
+    assert key not in (home / ".env").read_text(encoding="utf-8") + result.output
+    assert (
+        f"Đã tạo file khóa mở OpenBao {home / UNSEAL_KEY}. Hãy giữ riêng một bản" in result.output
+    )
+    secrets = {(home / "openbao" / f"{role}.secret").read_text() for role in ("setup", "core")}
+    assert len(secrets | {key}) == 3
+
+
+def test_init_again_keeps_unseal_key_and_login_secrets(home):
+    init("--home", home)
+    before = {path.name: path.read_bytes() for path in (home / "openbao").iterdir()}
+
+    result = init("--home", home)
+
+    assert {path.name: path.read_bytes() for path in (home / "openbao").iterdir()} == before
+    assert "Đã tạo file khóa" not in result.output
+
+
+def test_login_secrets_come_back_from_unseal_key_alone(home):
+    init("--home", home)
+    before = {path.name: path.read_bytes() for path in (home / "openbao").iterdir()}
+    for name in ("setup.secret", "core.secret"):
+        (home / "openbao" / name).unlink()
+    (home / UNSEAL_KEY).chmod(0o644)
+    (home / UNSEAL_KEY).write_text(key_of(home) + "\n", encoding="ascii")
+
+    assert init("--home", home).exit_code == 0
+
+    assert {path.name: path.read_bytes() for path in (home / "openbao").iterdir()} == before
+
+
+@pytest.mark.parametrize(
+    ("text", "detail"),
+    [
+        (None, "Không có file khóa mở OpenBao"),
+        ("f" * 64, "không phải khóa của hệ thống này"),
+        ("khong-phai-khoa", "không phải file khóa mở OpenBao"),
+        ("khóa", "không phải file khóa mở OpenBao"),
+    ],
+    ids=["mat-file", "khoa-khac", "khong-phai-khoa", "co-dau"],
+)
+def test_init_refuses_missing_or_other_unseal_key(home, text, detail):
+    init("--home", home)
+    env = (home / ".env").read_bytes()
+    (home / UNSEAL_KEY).unlink()
+    if text is not None:
+        (home / UNSEAL_KEY).write_text(text, encoding="utf-8")
+
+    result = init("--home", home)
+
+    assert result.exit_code == 2
+    assert detail in result.output
+    assert (home / ".env").read_bytes() == env
+    assert (home / UNSEAL_KEY).exists() == (text is not None)

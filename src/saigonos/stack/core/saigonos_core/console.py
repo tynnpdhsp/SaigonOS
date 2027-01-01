@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
 import logging
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import SpooledTemporaryFile
@@ -19,7 +20,9 @@ from saigonos_core.api import User, bearer
 from saigonos_core.bpmn import bpmn_files
 from saigonos_core.callers import Caller, administers
 from saigonos_core.clamav import ClamAVUnavailableError, ScanError
+from saigonos_core.keystore import KeyStore
 from saigonos_core.manifest import NAME_LENGTH, NAME_PATTERN, WRITTEN
+from saigonos_core.openbao import OpenBaoError
 from saigonos_core.processes import process_titles
 from saigonos_core.system import INSTALLER_SILENCE, STATE, System, system_of
 
@@ -202,7 +205,18 @@ def forms_of(name: str, manifest: dict[str, Any]) -> list[AppForm]:
     ]
 
 
-def app_info(row: Record, base: Path, keys: frozenset[str]) -> AppInfo:
+async def ready_keys(keys: KeyStore, rows: list[Record]) -> AsyncIterator[tuple[str, str]]:
+    for row in rows:
+        for service in json.loads(row["manifest"] or "{}").get("services", []):
+            try:
+                if service.get("key") and await keys.app_key(row["name"], service["key"]):
+                    yield row["name"], service["key"]
+            except OpenBaoError as error:
+                logger.warning("Không đọc được khóa của các ứng dụng: %s", error)
+                return
+
+
+def app_info(row: Record, base: Path, keys: frozenset[tuple[str, str]]) -> AppInfo:
     manifest = json.loads(row["manifest"] or "{}")
     installed = row["applied_at"] is not None
     return AppInfo(
@@ -222,7 +236,7 @@ def app_info(row: Record, base: Path, keys: frozenset[str]) -> AppInfo:
                 name=service["name"],
                 url=service["url"],
                 key=service.get("key"),
-                ready=service.get("key") is None or service["key"] in keys,
+                ready=service.get("key") is None or (row["name"], service["key"]) in keys,
             )
             for service in manifest.get("services", [])
         ],
@@ -246,7 +260,7 @@ async def list_apps(request: Request, admin: Admin) -> list[AppInfo]:
     state = request.app.state
     async with state.database.service_session(admin) as connection:
         rows = await connection.fetch(APPS)
-    keys = frozenset(state.settings.app_keys)
+    keys = frozenset([item async for item in ready_keys(state.keys, rows)])
     return await run_in_threadpool(
         lambda: [app_info(row, state.apps_folder, keys) for row in rows if row["title"]]
     )

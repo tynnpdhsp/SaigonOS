@@ -116,19 +116,16 @@ DROPS = {
         Outcome(UNKNOWN, f"Mất kết nối khi chờ máy chủ SMTP trả lời: {LOST}"),
     ),
 }
-HOST_RULE = (
-    "SMTP_HOST chỉ gồm tên hoặc địa chỉ IP của máy chủ SMTP, ví dụ smtp.gmail.com. "
-    "Cổng được đặt bằng SMTP_PORT"
-)
-PORT_RULE = "SMTP_PORT phải là số từ 1 đến 65535"
+HOST_RULE = "máy chủ SMTP chỉ gồm tên hoặc địa chỉ IP, ví dụ smtp.gmail.com. Cổng được ghi riêng"
+PORT_RULE = "cổng phải là số từ 1 đến 65535"
 INVALID_SETTINGS = {
-    "thieu-may-chu": ({"host": ""}, "thiếu SMTP_HOST"),
+    "thieu-may-chu": ({"host": ""}, "thiếu máy chủ SMTP"),
     "chi-co-mat-khau": (
         dict.fromkeys(("host", "username", "sender"), ""),
-        "thiếu SMTP_HOST",
+        "thiếu máy chủ SMTP",
     ),
-    "thieu-dia-chi-gui": ({"sender": ""}, "thiếu SMTP_FROM"),
-    "che-do-la": ({"security": "ssl"}, "SMTP_SECURITY phải là starttls, tls hoặc none"),
+    "thieu-dia-chi-gui": ({"sender": ""}, "thiếu địa chỉ người gửi"),
+    "che-do-la": ({"security": "ssl"}, "kiểu mã hóa phải là starttls, tls hoặc none"),
     "cong-la-chu": ({"port": "abc"}, PORT_RULE),
     "cong-0": ({"port": "0"}, PORT_RULE),
     "cong-qua-lon": ({"port": "65536"}, PORT_RULE),
@@ -136,17 +133,17 @@ INVALID_SETTINGS = {
     "may-chu-kem-giao-thuc": ({"host": "smtp://smtp.gmail.com"}, HOST_RULE),
     "dia-chi-gui-kem-ten": (
         {"sender": "SaigonOS <thong-bao@example.com>"},
-        "SMTP_FROM phải là một địa chỉ email, ví dụ thong-bao@example.com",
+        "người gửi phải là một địa chỉ email, ví dụ thong-bao@example.com",
     ),
     "ten-gui-xuong-dong": (
         {"name": "SaigonOS\nBcc: khac@example.com"},
-        "SMTP_FROM_NAME không được chứa ký tự điều khiển",
+        "tên người gửi không được chứa ký tự điều khiển",
     ),
-    "thieu-mat-khau": ({"password": ""}, "thiếu SMTP_PASSWORD"),
-    "thieu-tai-khoan": ({"username": ""}, "thiếu SMTP_USERNAME"),
+    "thieu-mat-khau": ({"password": ""}, "thiếu mật khẩu"),
+    "thieu-tai-khoan": ({"username": ""}, "thiếu tài khoản"),
     "mat-khau-khong-ma-hoa": (
         {"security": "none"},
-        "mật khẩu không được gửi khi SMTP_SECURITY là none. Hãy dùng starttls hoặc tls",
+        "mật khẩu không được gửi qua kết nối không mã hóa. Hãy dùng starttls hoặc tls",
     ),
 }
 DEFAULTS = {

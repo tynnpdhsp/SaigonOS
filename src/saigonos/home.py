@@ -9,6 +9,8 @@ from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 from urllib.parse import urlsplit
 
+from saigonos import openbao
+
 DEFAULT_HTTP_HOST = "127.0.0.1"
 DEFAULT_HTTP_PORT = 9080
 DEFAULT_ADMIN_PORT = 9180
@@ -41,7 +43,7 @@ SHIPPED_FILE = Path(".shipped-files")
 PROCESS_FOLDER = Path("config", "operaton", "processes")
 APPS_FOLDER = Path("apps")
 BACKUP_FOLDER = Path("backups")
-KEY_FILE = Path("app-keys.env")
+OLD_KEY_FILE = Path("app-keys.env")
 OWNER_KEY = "SAIGONOS_OWNER"
 WORK_FOLDERS = {PROCESS_FOLDER: 0o755, APPS_FOLDER: 0o755, BACKUP_FOLDER: 0o700}
 SECRET_KEYS = (
@@ -77,6 +79,7 @@ class Initialized(NamedTuple):
     caddy: bool
     monitoring: bool
     default_app: str
+    new_key: bool
 
 
 class SettingsError(Exception):
@@ -312,12 +315,18 @@ def init_home(
     used.append((values["SAIGONOS_SEAWEEDFS_PORT"], "cổng của SeaweedFS"))
     check_port(values["SAIGONOS_CENTRIFUGO_PORT"], "Centrifugo", "--centrifugo-port", used)
 
+    try:
+        unseal_key = openbao.check_key(home / openbao.UNSEAL_KEY, current.get(openbao.KEY_ID))
+    except openbao.UnsealKeyError as error:
+        raise SettingsError(str(error)) from error
     home.mkdir(parents=True, exist_ok=True)
+    values[openbao.KEY_ID] = openbao.prepare(home, current.get(openbao.KEY_ID))
     for key, value in values.items():
         if current.get(key) != value:
             set_value(lines, key, value)
     write_private(home / ".env", "\n".join(lines) + "\n")
 
+    (home / OLD_KEY_FILE).unlink(missing_ok=True)
     before = shipped_before(home)
     drop_old_files(home, before, copy_tree(files("saigonos").joinpath("stack"), home))
     for folder, mode in WORK_FOLDERS.items():
@@ -331,4 +340,5 @@ def init_home(
         caddy=CADDY_PROFILE in profiles,
         monitoring=MONITORING_PROFILE in profiles,
         default_app=values.get(DEFAULT_APP_KEY, current.get(DEFAULT_APP_KEY, "")),
+        new_key=unseal_key is None,
     )

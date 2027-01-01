@@ -20,6 +20,7 @@ from saigonos_core.external import (
     BODY_LIMIT,
     FINISH,
     LOCK,
+    NO_STORE,
     RECENT,
     START,
     Relay,
@@ -29,6 +30,7 @@ from saigonos_core.external import (
 )
 from saigonos_core.main import create_app
 from saigonos_core.manifest import ExternalService
+from saigonos_core.openbao import OpenBaoUnavailableError
 from saigonos_core.outbound import Outbound
 
 APP_NAME = "phong-may"
@@ -263,9 +265,7 @@ def calls():
 
 
 def outbound_of(network, tmp_path, **options):
-    keys = options.pop("keys", {KEY: SECRET, "PHONG_MAY_SEARCH_KEY": "khoa-tim-kiem"})
     return Outbound(
-        keys,
         routes=tmp_path / "khong-co",
         ipv6_routes=tmp_path / "khong-co",
         resolver=network.resolve,
@@ -280,8 +280,18 @@ def outbound(network, tmp_path):
 
 
 @pytest.fixture
-def client(settings, calls, scans, steps, deliveries, outbound):
-    app = create_app(settings, calls, scans=scans, steps=steps, deliveries=deliveries)
+def client(settings, calls, scans, steps, deliveries, outbound, vault, keys, channels):
+    vault.write(f"apps/{APP_NAME}/{KEY}", {"value": SECRET})
+    vault.write(f"apps/{APP_NAME}/PHONG_MAY_SEARCH_KEY", {"value": "khoa-tim-kiem"})
+    app = create_app(
+        settings,
+        calls,
+        scans=scans,
+        steps=steps,
+        deliveries=deliveries,
+        keys=keys,
+        channels=channels,
+    )
     app.state.outbound = outbound
     with TestClient(app) as test_client:
         yield test_client
@@ -434,15 +444,42 @@ def test_call_that_is_not_declared_is_refused(client, teacher, calls, service, m
     assert service.requests == []
 
 
-def test_service_without_key_is_off(client, teacher, calls, service, network, tmp_path):
-    client.app.state.outbound = outbound_of(network, tmp_path, keys={})
+def test_service_without_key_is_off(client, teacher, calls, service, vault):
+    vault.delete(f"apps/{APP_NAME}/{KEY}")
 
     reply = ask(client, teacher)
 
     assert reply.status_code == 503
-    assert reply.json() == {"detail": f"Service ai đang tắt vì file .env chưa có khóa {KEY}"}
+    assert reply.json() == {"detail": f"Service ai đang tắt vì chưa có khóa {KEY} trên console"}
     assert calls.rows == []
     assert service.requests == []
+
+
+def test_key_of_same_name_in_other_app_is_not_used(client, teacher, service, vault):
+    vault.forget(f"apps/{APP_NAME}/{KEY}")
+    vault.write(f"apps/kpi/{KEY}", {"value": "khoa-cua-kpi"})
+
+    assert ask(client, teacher).status_code == 503
+    assert service.requests == []
+
+
+def test_call_waits_for_openbao_that_has_not_started(client, teacher, calls, service, vault):
+    vault.problem = OpenBaoUnavailableError("Không gọi được OpenBao")
+
+    reply = ask(client, teacher)
+
+    assert (reply.status_code, reply.json()) == (503, {"detail": NO_STORE})
+    assert calls.rows == []
+    assert service.requests == []
+
+
+def test_key_already_read_is_used_while_openbao_is_down(client, teacher, service, vault, keys):
+    ask(client, teacher)
+    vault.problem = OpenBaoUnavailableError("Không gọi được OpenBao")
+    keys.expire()
+
+    assert ask(client, teacher).status_code == 200
+    assert len(service.requests) == 2
 
 
 def test_call_is_forwarded_with_key_and_only_headers_of_content(client, teacher, service, network):
@@ -545,7 +582,7 @@ def test_key_refused_by_service_is_bad_gateway_not_logout(client, teacher, servi
 
     assert reply.status_code == 502
     assert reply.json() == {
-        "detail": f"Service ai từ chối khóa {KEY}. Quản trị viên cần kiểm tra khóa trong file .env"
+        "detail": f"Service ai từ chối khóa {KEY}. Quản trị viên cần kiểm tra khóa này trên console"
     }
     assert "WWW-Authenticate" not in reply.headers
     assert fields_of(calls.rows[0], status=502, outcome="failed")

@@ -40,6 +40,7 @@ IMAGE_LICENSES = {
     "Apache-2.0",
     "GPL-2.0-only",
     "MIT",
+    "MPL-2.0",
     "PostgreSQL",
     "Python-2.0.1",
 }
@@ -119,6 +120,11 @@ IMAGES = {
         "AGPL-3.0-only",
         "Lưu log của các service khi giám sát được bật",
         "https://github.com/grafana/loki/tree/v3.7.10",
+    ),
+    "openbao/openbao:2.7.4": Image(
+        "MPL-2.0",
+        "Lưu khóa của service bên ngoài, token của Telegram và mật khẩu SMTP dưới dạng mã hóa",
+        "https://github.com/openbao/openbao/tree/v2.7.4",
     ),
     "openpolicyagent/opa:1.22.4": Image(
         "Apache-2.0",

@@ -452,6 +452,54 @@ services:
       start_period: 600s
       start_interval: 2s
 
+  openbao:
+    image: openbao/openbao:2.7.4
+    restart: unless-stopped
+    dns_search: .
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    ulimits:
+      core: 0
+    entrypoint: ["bao", "server", "-config=/config/server.hcl"]
+    environment:
+      TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
+    networks:
+      - secrets
+    volumes:
+      - openbao-data:/openbao/file
+      - ./config/openbao:/config:ro
+      - ./openbao/unseal.key:/run/openbao/unseal.key:ro
+      - ./openbao/setup.secret:/run/openbao/setup.secret:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8200/v1/sys/health"]
+      interval: 30s
+      timeout: 30s
+      retries: 3
+      start_period: 600s
+      start_interval: 2s
+
+  secrets:
+    image: openbao/openbao:2.7.4
+    restart: "no"
+    dns_search: .
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      openbao:
+        condition: service_healthy
+    environment:
+      TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
+      BAO_ADDR: http://openbao:8200
+    networks:
+      - secrets
+    volumes:
+      - ./config/openbao:/config:ro
+      - ./openbao/setup.secret:/run/openbao/setup.secret:ro
+      - ./openbao/core.secret:/run/openbao/core.secret:ro
+    entrypoint: ["sh", "/config/setup.sh"]
+
   core:
     build: ./core
     pull_policy: build
@@ -465,6 +513,8 @@ services:
       seaweedfs:
         condition: service_healthy
       processes:
+        condition: service_completed_successfully
+      secrets:
         condition: service_completed_successfully
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
@@ -487,28 +537,18 @@ services:
       SUBSCRIPTION_KEY: ${CENTRIFUGO_SUBSCRIPTION_KEY:?}
       SAIGONOS_URL: ${SAIGONOS_URL:?}
       TELEGRAM_API_URL: ${TELEGRAM_API_URL:-https://api.telegram.org}
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
-      TELEGRAM_TOPIC_ID: ${TELEGRAM_TOPIC_ID:-}
-      TELEGRAM_RECEIVE: ${TELEGRAM_RECEIVE:-}
-      SMTP_HOST: ${SMTP_HOST:-}
-      SMTP_PORT: ${SMTP_PORT:-}
-      SMTP_SECURITY: ${SMTP_SECURITY:-}
-      SMTP_USERNAME: ${SMTP_USERNAME:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_FROM: ${SMTP_FROM:-}
-      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-}
+      OPENBAO_URL: http://openbao:8200
       LAKE_TIMEZONE: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       SERVICE_NETWORKS: ${SAIGONOS_SERVICE_NETWORKS:-}
       SAIGONOS_PROFILES: ${COMPOSE_PROFILES:-}
-    env_file:
-      - ./app-keys.env
     volumes:
       - ./apps:/apps:ro
+      - ./openbao/core.secret:/run/openbao/core.secret:ro
     networks:
       - default
       - storage
       - scan
+      - secrets
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 30s
@@ -915,6 +955,7 @@ services:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
     volumes:
       - seaweedfs-data:/seaweedfs
+      - openbao-data:/openbao
     entrypoint: ["tar"]
 
   apps:
@@ -949,6 +990,7 @@ volumes:
   jwks:
   seaweedfs-data:
   clamav-data:
+  openbao-data:
   prometheus-data:
   probe:
   loki-data:
@@ -958,6 +1000,8 @@ volumes:
 networks:
   storage:
   scan:
+    internal: true
+  secrets:
     internal: true
   policy:
     internal: true

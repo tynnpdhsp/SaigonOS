@@ -414,7 +414,7 @@ def test_without_telegram_pending_deliveries_are_skipped(database, clock, caplog
 
 
 def test_bot_without_group_skips_group_messages_with_missing_setting(database, clock, caplog):
-    missing = "Chưa cấu hình TELEGRAM_CHAT_ID"
+    missing = "Chưa có mã nhóm Telegram"
     worker = Deliveries(database, SITE, TELEGRAM, clock=clock, missing=missing)
     row = database.add()
 
@@ -428,9 +428,7 @@ def test_bot_without_group_skips_group_messages_with_missing_setting(database, c
 def test_invalid_settings_are_logged_at_start_and_kept_with_skipped_deliveries(
     database, clock, caplog
 ):
-    worker = Deliveries(
-        database, SITE, TELEGRAM, problem="thiếu TELEGRAM_CHAT_ID", clock=clock, poll=0.01
-    )
+    worker = Deliveries(database, SITE, TELEGRAM, problem="thiếu mã nhóm", clock=clock, poll=0.01)
     row = database.add()
 
     async def main():
@@ -440,7 +438,7 @@ def test_invalid_settings_are_logged_at_start_and_kept_with_skipped_deliveries(
 
     asyncio.run(main())
 
-    reason = "Cấu hình Telegram chưa đúng: thiếu TELEGRAM_CHAT_ID"
+    reason = "Cấu hình Telegram chưa đúng: thiếu mã nhóm"
     assert row["error"] == reason
     assert messages_of(caplog, logging.ERROR) == [f"{reason}. Tin Telegram sẽ không được gửi"]
     assert messages_of(caplog) == [f"{reason} nên tin Telegram 1 không được gửi"]
@@ -617,7 +615,9 @@ def test_without_smtp_pending_emails_are_skipped(database, clock, caplog):
 
 
 def test_invalid_smtp_settings_are_logged_and_kept_with_skipped_emails(database, clock, caplog):
-    worker = Deliveries(database, SITE, EMAIL, problem="thiếu SMTP_FROM", clock=clock, poll=0.01)
+    worker = Deliveries(
+        database, SITE, EMAIL, problem="thiếu địa chỉ người gửi", clock=clock, poll=0.01
+    )
     row = email_row(database)
 
     async def main():
@@ -627,7 +627,7 @@ def test_invalid_smtp_settings_are_logged_and_kept_with_skipped_emails(database,
 
     asyncio.run(main())
 
-    reason = "Cấu hình SMTP chưa đúng: thiếu SMTP_FROM"
+    reason = "Cấu hình SMTP chưa đúng: thiếu địa chỉ người gửi"
     assert row["error"] == reason
     assert messages_of(caplog, logging.ERROR) == [f"{reason}. Email sẽ không được gửi"]
 
