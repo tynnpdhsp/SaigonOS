@@ -1,4 +1,4 @@
-{{/* SPDX-License-Identifier: Apache-2.0 */ -}}
+# SPDX-License-Identifier: Apache-2.0
 {{ with secret "saigonos/data/services/CORE_DB_PASSWORD" }}PGPASSWORD='{{ .Data.data.value | replaceAll "'" "'\\''" }}'{{ end }}
 {{ with secret "saigonos/data/services/SEAWEEDFS_ACCESS_KEY" }}S3_ACCESS_KEY='{{ .Data.data.value | replaceAll "'" "'\\''" }}'{{ end }}
 {{ with secret "saigonos/data/services/SEAWEEDFS_SECRET_KEY" }}S3_SECRET_KEY='{{ .Data.data.value | replaceAll "'" "'\\''" }}'{{ end }}

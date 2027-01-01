@@ -1,4 +1,4 @@
-{{/* SPDX-License-Identifier: Apache-2.0 */ -}}
+# SPDX-License-Identifier: Apache-2.0
 {{ with secret "saigonos/data/services/CENTRIFUGO_SUBSCRIPTION_KEY" }}CENTRIFUGO_CLIENT_SUBSCRIPTION_TOKEN_HMAC_SECRET_KEY='{{ .Data.data.value | replaceAll "'" "'\\''" }}'{{ end }}
 {{ with secret "saigonos/data/services/CENTRIFUGO_API_KEY" }}CENTRIFUGO_HTTP_API_KEY='{{ .Data.data.value | replaceAll "'" "'\\''" }}'{{ end }}
 {{ with secret "saigonos/data/services/CENTRIFUGO_ADMIN_PASSWORD" }}CENTRIFUGO_ADMIN_PASSWORD='{{ .Data.data.value | replaceAll "'" "'\\''" }}'{{ end }}
