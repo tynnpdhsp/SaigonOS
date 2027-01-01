@@ -197,9 +197,13 @@ def rotate(
     return done
 
 
-async def record(done: list[tuple[str, int]], actor: Actor) -> None:
+# Kết nối trước khi đổi, vì mật khẩu đang dùng để kết nối cũng có thể bị đổi
+async def recorded(
+    names: list[str], vault: OpenBao, holders: Holders, actor: Actor, say: Say
+) -> list[tuple[str, int]]:
     connection = await connect()
     try:
+        done = await asyncio.to_thread(rotate, names, vault, holders, say)
         async with connection.transaction():
             for name, version in done:
                 await connection.execute(RECORD, f"{SERVICES}/{name}", version, *actor)
@@ -207,11 +211,11 @@ async def record(done: list[tuple[str, int]], actor: Actor) -> None:
                 await connection.execute(ALL_DONE)
     finally:
         await connection.close()
+    return done
 
 
 def rotate_and_record(
     names: list[str], vault: OpenBao, holders: Holders, actor: Actor, say: Say
 ) -> bool:
-    done = rotate(names, vault, holders, say)
-    asyncio.run(record(done, actor))
+    done = asyncio.run(recorded(names, vault, holders, actor, say))
     return len(done) == len(set(names))

@@ -209,6 +209,7 @@ def test_change_is_recorded_and_full_change_restarts_schedule(
             executed.append("close")
 
     async def connect():
+        assert all(value_of(stored, name) == f"cu-{name}" for name in KEYS)
         return Connection()
 
     monkeypatch.setattr(rotation, "connect", connect)
