@@ -241,7 +241,7 @@ def test_clamav_and_freshclam_run_in_own_networks(stack):
     assert members == {"clamav", "freshclam", "core"}
     assert networks["clamav"] == {"scan"}
     assert networks["freshclam"] == {"updates"}
-    assert networks["core"] == {"default", "storage", "scan"}
+    assert networks["core"] == {"default", "storage", "scan", "secrets"}
     assert config["networks"]["scan"]["internal"] is True
 
 
