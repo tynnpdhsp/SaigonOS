@@ -97,7 +97,9 @@ def test_file_follows_policy_of_page(path):
     assert "data:" not in re.sub(r"\bdata: [a-z]+\b", "", text)
     assert "eval(" not in text
     assert not re.search(
-        r"https?://(?!www\.w3\.org/|schemas\.openxmlformats\.org/|example\.com/)[a-z]", text
+        r"https?://(?!www\.w3\.org/|schemas\.openxmlformats\.org/|(api\.)?example\.com/"
+        r"|openrouter\.ai/)[a-z]",
+        text,
     )
     assert text.count("innerHTML") == (1 if path.name == "dom.js" else 0)
 

@@ -6,8 +6,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-from saigonos.home import KEY_FILE
-
 SETTLE_WAIT = 90
 SETTLE_POLL = 2
 
@@ -24,8 +22,6 @@ def command(home: Path, *args: str) -> list[str]:
     docker = shutil.which("docker")
     if docker is None:
         raise ComposeError("Không tìm thấy lệnh docker. Hãy cài đặt Docker kèm Docker Compose.")
-    if not (home / KEY_FILE).exists():
-        (home / KEY_FILE).touch(mode=0o600)
     return [docker, "compose", *args]
 
 
@@ -47,6 +43,17 @@ def to_file(home: Path, target: Path, *args: str) -> None:
     if result.returncode != 0:
         reason = result.stderr.decode(errors="replace").strip() or f"mã thoát {result.returncode}"
         raise ComposeError(f"Lệnh docker compose {args[0]} không chạy được: {reason}")
+
+
+def ask(home: Path, text: str, *args: str) -> str:
+    result = subprocess.run(
+        command(home, *args), cwd=home, check=False, input=text, stdout=subprocess.PIPE, text=True
+    )
+    if result.returncode != 0:
+        raise ComposeError(
+            f"Lệnh docker compose {args[0]} không chạy được: mã thoát {result.returncode}"
+        )
+    return result.stdout
 
 
 def from_file(home: Path, source: Path, *args: str) -> str:

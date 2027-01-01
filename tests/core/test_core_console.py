@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
 from contextlib import asynccontextmanager
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -173,9 +172,17 @@ def clamav():
 
 
 @pytest.fixture
-def client(settings, database, clamav, scans, steps, deliveries, tmp_path):
-    changed = replace(settings, app_keys={"DON_TU_AI_KEY": "khoa"})
-    app = create_app(changed, database, scans=scans, steps=steps, deliveries=deliveries)
+def client(settings, database, clamav, scans, steps, deliveries, vault, keys, channels, tmp_path):
+    vault.write("apps/don-tu/DON_TU_AI_KEY", {"value": "khoa"})
+    app = create_app(
+        settings,
+        database,
+        scans=scans,
+        steps=steps,
+        deliveries=deliveries,
+        keys=keys,
+        channels=channels,
+    )
     app.state.clamav = clamav
     app.state.apps_folder = tmp_path
     folder = tmp_path / "don-tu" / "processes"

@@ -167,6 +167,7 @@ class Deliveries:
         poll: float = POLL,
         clock: Callable[[], float] = time.monotonic,
         missing: str | None = None,
+        known: bool = True,
     ) -> None:
         self.database = database
         self.site_url = site_url
@@ -174,6 +175,7 @@ class Deliveries:
         self.sender = sender
         self.problem = problem
         self.missing = missing
+        self.known = known
         self.poll = poll
         self.clock = clock
         self.wake = asyncio.Event()
@@ -185,13 +187,26 @@ class Deliveries:
     def notify(self) -> None:
         self.wake.set()
 
-    async def run(self) -> None:
+    def configure(
+        self, sender: Sender | None, problem: str | None = None, missing: str | None = None
+    ) -> None:
+        self.sender, self.problem, self.missing = sender, problem, missing
+        self.known = True
+        self.resume_at = 0.0
+        self.complain()
+        self.notify()
+
+    def complain(self) -> None:
         channel = self.channel
         if self.problem:
             logger.error(
                 f"{channel.problem('%s')}. {capitalized(channel.item)} sẽ không được gửi",
                 self.problem,
             )
+
+    async def run(self) -> None:
+        channel = self.channel
+        self.complain()
         try:
             while True:
                 self.wake.clear()
@@ -215,6 +230,8 @@ class Deliveries:
             self.listener = await self.database.listen(NOTIFY_CHANNEL, self.notify)
         if self.unrecorded is not None:
             await self.record(*self.unrecorded)
+        if not self.known:
+            return self.poll
         while True:
             pause = self.resume_at - self.clock()
             if pause > 0:

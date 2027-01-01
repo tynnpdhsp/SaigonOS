@@ -8,17 +8,14 @@ Thông báo cho người dùng có thể được gửi thêm qua Telegram hoặ
 Để bật Telegram, thực hiện các bước sau:
 
 1. Tạo bot bằng [BotFather](https://t.me/BotFather) với lệnh `/newbot`. BotFather trả về token của bot, có dạng `123456789:AA...`.
-2. Thêm dòng `TELEGRAM_BOT_TOKEN=123456789:AA...` vào file `.env` trong thư mục làm việc, rồi chạy `saigonos up`. Khi đó, bot gửi được [tin riêng](#tin-telegram-riêng) cho người dùng đã kết nối Telegram.
-3. Để gửi tin vào một nhóm, thêm bot vào nhóm, rồi gửi lệnh `/start@<tên bot>` trong nhóm. Khi nhóm có chủ đề (topic), gửi lệnh này trong chủ đề cần nhận tin. Service `core` ghi mã nhóm và mã chủ đề vào log, xem bằng `docker compose logs core` trong thư mục làm việc.
-4. Thêm mã nhóm và mã chủ đề vào file `.env`, rồi chạy lại `saigonos up`.
+2. Trên [console](console.md), mở trang "Khóa và mật khẩu", bấm "Cấu hình" ở mục Telegram rồi nhập token. Khi đó, bot gửi được [tin riêng](#tin-telegram-riêng) cho người dùng đã kết nối Telegram.
+3. Để gửi tin vào một nhóm, thêm bot vào nhóm, rồi gửi lệnh `/start@<tên bot>` trong nhóm. Khi nhóm có chủ đề (topic), gửi lệnh này trong chủ đề cần nhận tin.
+4. Bấm "Sửa" ở mục Telegram. Nhóm vừa có tin hiện trong hộp này. Chọn nhóm rồi lưu. Cấu hình mới có hiệu lực ngay.
+5. Bấm "Gửi thử". Nhóm nhận được một tin thử.
 
-Ở bước 3, log của service `core` có dòng như sau. Mỗi nhóm và mỗi chủ đề được ghi một lần sau mỗi lần service khởi động.
+Khi bật chủ đề cho nhóm, Telegram đổi mã nhóm. Do đó, cần chọn lại nhóm sau khi bật chủ đề.
 
-```text
-Bot Telegram nhận tin từ nhóm "Phòng Kỹ thuật". Mã nhóm là -1001234567890, mã chủ đề là 2
-```
-
-Với ví dụ trên, file `.env` có các dòng sau:
+Khi cài đặt bằng script, cấu hình được ghi vào file `.env` rồi chạy `saigonos up`, như ở trang [Khóa và mật khẩu](keys.md#nhập-khóa-bằng-file-env). Ví dụ:
 
 ```
 TELEGRAM_BOT_TOKEN=123456789:AA...
@@ -26,21 +23,13 @@ TELEGRAM_CHAT_ID=-1001234567890
 TELEGRAM_TOPIC_ID=2
 ```
 
-Khi bật chủ đề cho nhóm, Telegram đổi mã nhóm. Do đó, cần lấy mã nhóm sau khi bật chủ đề. Các giá trị Telegram trong file `.env` như sau:
-
 | Giá trị | Ý nghĩa |
 |---|---|
 | `TELEGRAM_BOT_TOKEN` | Token của bot |
 | `TELEGRAM_CHAT_ID` | Mã nhóm, hoặc tên công khai của nhóm dạng `@ten_nhom`. Khi bỏ trống, bot chỉ gửi tin riêng |
 | `TELEGRAM_TOPIC_ID` | Mã chủ đề. Khi bỏ trống, tin được gửi vào nhóm, hoặc vào chủ đề General khi nhóm có chủ đề |
-| `TELEGRAM_RECEIVE` | Đặt `false` để service `core` không đọc tin người dùng gửi tới bot. Mặc định là `true`. Mỗi bot chỉ đọc được tin ở một nơi, nên khi hai hệ thống dùng chung một bot, chỉ một hệ thống để `true`. Hệ thống đặt `false` không kết nối được Telegram cho người dùng và không ghi mã nhóm vào log |
-| `TELEGRAM_API_URL` | Địa chỉ của Bot API, mặc định là `https://api.telegram.org`. Chỉ đổi giá trị này khi dùng Bot API server riêng |
-
-Để thử cấu hình, chạy lệnh sau trong thư mục làm việc. Nhóm nhận tin sau vài giây. Mỗi lần thử cần một khóa chống trùng mới, ví dụ `kiem-tra-telegram-2`.
-
-```bash
-docker compose exec postgres psql -U postgres -d saigonos -c "SET ROLE workflow; SELECT core.notify('kiem-tra', 'kiem-tra-telegram-1', 'Tin thử của SaigonOS', telegram => true)"
-```
+| `TELEGRAM_RECEIVE` | Đặt `false` để service `core` không đọc tin người dùng gửi tới bot. Mặc định là `true`. Mỗi bot chỉ đọc được tin ở một nơi, nên khi hai hệ thống dùng chung một bot, chỉ một hệ thống để `true`. Hệ thống đặt `false` không kết nối được Telegram cho người dùng và không nhận ra nhóm mới |
+| `TELEGRAM_API_URL` | Địa chỉ của Bot API, mặc định là `https://api.telegram.org`. Chỉ đổi giá trị này khi dùng Bot API server riêng. Giá trị này luôn nằm trong file `.env` |
 
 ## Tin Telegram riêng
 
@@ -48,7 +37,7 @@ Người dùng kết nối Telegram từ giao diện của ứng dụng. Ứng d
 
 Service `core` đọc tin người dùng gửi tới bot bằng lời gọi `getUpdates` của Bot API. Do đó, máy chủ không cần mở cổng cho Telegram, và bot không được đặt webhook. Người dùng gửi lệnh `/stop` trong chat với bot để hủy kết nối. Khi người dùng chặn bot, kết nối cũng bị hủy. Các kết nối nằm trong bảng `core.telegram_links`. Mỗi lần kết nối và hủy kết nối được ghi vào audit log.
 
-Khi file `.env` có `TELEGRAM_BOT_TOKEN`, lệnh `saigonos doctor` có thêm dòng "Bot Telegram". Dòng này báo lỗi khi service `core` không đọc được tin của bot, ví dụ token sai, khi một hệ thống khác đang đọc tin của cùng bot, hoặc khi service đã quá 2 phút chưa đọc được tin. Khi `TELEGRAM_RECEIVE` là `false`, dòng này chỉ ghi là service `core` không đọc tin của bot.
+Khi Telegram đã được cấu hình, lệnh `saigonos doctor` có thêm dòng "Bot Telegram". Dòng này báo lỗi khi service `core` không đọc được tin của bot, ví dụ token sai, khi một hệ thống khác đang đọc tin của cùng bot, hoặc khi service đã quá 2 phút chưa đọc được tin. Khi việc đọc tin được tắt, dòng này chỉ ghi là service `core` không đọc tin của bot.
 
 Để thử tin riêng, kết nối Telegram cho một tài khoản, rồi chạy lệnh sau trong thư mục làm việc. Giá trị `<sub>` là ID của tài khoản trong Admin Console của Keycloak. Tin tới chat riêng sau vài giây.
 
@@ -58,7 +47,11 @@ docker compose exec postgres psql -U postgres -d saigonos -c "SET ROLE workflow;
 
 ## Email
 
-Email được gửi qua một máy chủ SMTP, ví dụ máy chủ của Gmail. Để bật email, thêm các dòng sau vào file `.env` trong thư mục làm việc, rồi chạy `saigonos up`. Ví dụ với Gmail:
+Email được gửi qua một máy chủ SMTP, ví dụ máy chủ của Gmail. Để bật email, mở trang "Khóa và mật khẩu" của [console](console.md), bấm "Cấu hình" ở mục Email rồi nhập máy chủ, tài khoản và địa chỉ người gửi. Nút "Gửi thử" gửi một email tới địa chỉ được nhập, hoặc tới email của người đang đăng nhập.
+
+Gmail không nhận mật khẩu đăng nhập thường của tài khoản. Tài khoản cần bật xác minh 2 bước, rồi tạo mật khẩu ứng dụng tại trang [Mật khẩu ứng dụng](https://myaccount.google.com/apppasswords). Mật khẩu ứng dụng gồm 16 chữ cái, viết liền, không có khoảng trắng.
+
+Khi cài đặt bằng script, cấu hình được ghi vào file `.env` rồi chạy `saigonos up`, như ở trang [Khóa và mật khẩu](keys.md#nhập-khóa-bằng-file-env). Ví dụ với Gmail:
 
 ```
 SMTP_HOST=smtp.gmail.com
@@ -67,8 +60,6 @@ SMTP_PASSWORD=abcdefghijklmnop
 SMTP_FROM=thong-bao@gmail.com
 SMTP_FROM_NAME=Phòng Kỹ thuật
 ```
-
-Gmail không nhận mật khẩu đăng nhập thường của tài khoản. Tài khoản cần bật xác minh 2 bước, rồi tạo mật khẩu ứng dụng tại trang [Mật khẩu ứng dụng](https://myaccount.google.com/apppasswords). Mật khẩu ứng dụng gồm 16 chữ cái, viết liền, không có khoảng trắng. Các giá trị SMTP trong file `.env` như sau:
 
 | Giá trị | Ý nghĩa |
 |---|---|
@@ -79,13 +70,7 @@ Gmail không nhận mật khẩu đăng nhập thường của tài khoản. Tà
 | `SMTP_FROM` | Địa chỉ gửi. Với Gmail, đây là địa chỉ của tài khoản |
 | `SMTP_FROM_NAME` | Tên người gửi hiện trong hộp thư của người nhận. Giá trị này có thể bỏ trống |
 
-Service `core` luôn kiểm tra chứng chỉ của máy chủ SMTP và không gửi mật khẩu qua kết nối chưa mã hóa. Khi một giá trị trong file `.env` có dấu `$`, giá trị đó được đặt trong cặp dấu nháy đơn, ví dụ `SMTP_PASSWORD='ab$cd'`.
-
-Để thử cấu hình, chạy lệnh sau trong thư mục làm việc, với `<địa chỉ>` là một địa chỉ email nhận thử. Email tới sau vài giây. Mỗi lần thử cần một khóa chống trùng mới, ví dụ `kiem-tra-email-2`.
-
-```bash
-docker compose exec postgres psql -U postgres -d saigonos -c "SET ROLE workflow; SELECT core.send_email('<địa chỉ>', 'kiem-tra-email-1', 'Email thử của SaigonOS')"
-```
+Service `core` luôn kiểm tra chứng chỉ của máy chủ SMTP và không gửi mật khẩu qua kết nối chưa mã hóa. Trong file `.env`, giá trị có dấu `$` hoặc dấu `#` được đặt trong cặp dấu nháy đơn, ví dụ `SMTP_PASSWORD='ab$cd'`.
 
 ## Hàng đợi gửi tin
 
@@ -122,4 +107,4 @@ Tin chuyển sang `unknown` khi mất kết nối sau khi đã gửi đi, hoặc
 docker compose exec postgres psql -U postgres -d saigonos -c "UPDATE core.deliveries SET status = 'pending' WHERE id = <id> AND status = 'unknown'"
 ```
 
-Khi file `.env` chưa có cấu hình của một kênh hoặc cấu hình chưa đúng, tin của kênh đó chuyển sang `skipped` và hệ thống vẫn chạy bình thường. Lý do được ghi vào log của service `core` lúc khởi động. Tin đã `skipped` không được gửi khi kênh được cấu hình sau đó.
+Khi một kênh chưa được cấu hình hoặc cấu hình chưa đúng, tin của kênh đó chuyển sang `skipped` và hệ thống vẫn chạy bình thường. Lý do được ghi vào log của service `core`. Tin đã `skipped` không được gửi khi kênh được cấu hình sau đó.

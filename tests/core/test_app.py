@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
 import socket
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from importlib.metadata import version
 from ipaddress import ip_network
+from pathlib import Path
 
 import asyncpg
 import pytest
@@ -125,23 +125,16 @@ def test_deliveries_run_only_while_app_runs(settings, database, scans, steps, de
     assert [worker.state for worker in deliveries] == ["đã dừng"] * 2
 
 
-def test_telegram_reader_runs_only_while_app_runs(
-    settings, database, scans, steps, deliveries, telegram_reader
-):
+def test_channels_run_only_while_app_runs(settings, database, scans, steps, deliveries, channels):
     app = create_app(
-        settings,
-        database,
-        scans=scans,
-        steps=steps,
-        deliveries=deliveries,
-        receiver=telegram_reader,
+        settings, database, scans=scans, steps=steps, deliveries=deliveries, channels=channels
     )
 
     with TestClient(app) as client:
         client.get("/health")
-        running = telegram_reader.state
+        running = channels.state
 
-    assert (running, telegram_reader.state) == ("đang chạy", "đã dừng")
+    assert (running, channels.state) == ("đang chạy", "đã dừng")
 
 
 def test_health_follows_database(client, database):
@@ -308,25 +301,6 @@ def test_core_version_matches_project_version():
     assert saigonos_core.__version__ == version("saigonos")
 
 
-TELEGRAM_VARIABLES = (
-    "TELEGRAM_API_URL",
-    "TELEGRAM_BOT_TOKEN",
-    "TELEGRAM_CHAT_ID",
-    "TELEGRAM_TOPIC_ID",
-    "TELEGRAM_RECEIVE",
-)
-TELEGRAM_TOKEN = "123456789:AAH-khoa_cua-bot"
-SMTP_VARIABLES = (
-    "SMTP_HOST",
-    "SMTP_PORT",
-    "SMTP_SECURITY",
-    "SMTP_USERNAME",
-    "SMTP_PASSWORD",
-    "SMTP_FROM",
-    "SMTP_FROM_NAME",
-)
-
-
 @pytest.fixture
 def environment(monkeypatch, settings):
     values = {
@@ -344,11 +318,11 @@ def environment(monkeypatch, settings):
         "OPERATON_PASSWORD": "mat-khau-khac",
         "SUBSCRIPTION_KEY": "khoa-ky-token-kenh-khac-cua-centrifugo",
         "SAIGONOS_URL": "https://dx-khac.example.com",
+        "OPENBAO_URL": "http://may-khac:8200",
     }
     for name, value in values.items():
         monkeypatch.setenv(name, value)
-    keys = [name for name in os.environ if name.startswith("APP_KEY_")]
-    for name in (*TELEGRAM_VARIABLES, *SMTP_VARIABLES, "SERVICE_NETWORKS", *keys):
+    for name in ("TELEGRAM_API_URL", "SERVICE_NETWORKS"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -366,6 +340,7 @@ def test_settings_come_from_environment(environment, settings):
         operaton_password="mat-khau-khac",
         subscription_key="khoa-ky-token-kenh-khac-cua-centrifugo",
         site_url="https://dx-khac.example.com",
+        openbao_url="http://may-khac:8200",
         lake_interval=3600,
         metrics_port=9100,
     )
@@ -395,157 +370,31 @@ def test_settings_come_from_environment(environment, settings):
     for worker in app.state.deliveries:
         assert worker.database is database
         assert worker.site_url == "https://dx-khac.example.com"
-        assert (worker.sender, worker.problem, worker.missing) == (None, None, None)
-    assert (app.state.telegram, app.state.receiver) == (None, None)
+        assert (worker.sender, worker.known) == (None, False)
+    assert app.state.deliveries == app.state.channels.deliveries
+    assert app.state.channels.keys is app.state.keys
+    vault = app.state.keys.vault
+    assert (vault.host, vault.port, vault.role) == ("may-khac", 8200, "core")
+    assert vault.secret_file == Path("/run/openbao/core.secret")
     assert app.servers == [{"url": settings.public_url}]
 
 
-def test_keys_of_services_and_local_networks_come_from_environment(
-    environment, monkeypatch, caplog
-):
-    monkeypatch.setenv("APP_KEY_PHONG_MAY_AI_KEY", "khoa-cua-dich-vu")
-    monkeypatch.setenv("APP_KEY_PHONG_MAY_TRONG", "")
+def test_local_networks_come_from_environment(environment, monkeypatch, caplog):
     monkeypatch.setenv("SERVICE_NETWORKS", " 192.168.1.0/24, khong-phai 10.0.5.7 ")
 
     app = create_app(database=FakeDatabase())
 
-    assert app.state.settings.app_keys == {"PHONG_MAY_AI_KEY": "khoa-cua-dich-vu"}
-    assert app.state.outbound.keys == {"PHONG_MAY_AI_KEY": "khoa-cua-dich-vu"}
     assert app.state.outbound.networks == (ip_network("192.168.1.0/24"), ip_network("10.0.5.7/32"))
-    assert "khoa-cua-dich-vu" not in repr(app.state.settings) + repr(app.state.outbound)
     assert (
         "SAIGONOS_SERVICE_NETWORKS có giá trị không phải dải mạng: khong-phai. "
         "Lõi bỏ qua các giá trị"
     ) in caplog.text
 
 
-def test_telegram_settings_come_from_environment_without_spaces(environment, monkeypatch):
-    values = ["http://bot-api:8081 ", f" {TELEGRAM_TOKEN}", " -1001234567890 ", "7 ", " false "]
-    for name, value in zip(TELEGRAM_VARIABLES, values, strict=True):
-        monkeypatch.setenv(name, value)
-
-    app = create_app(database=FakeDatabase())
-
-    telegram = app.state.deliveries[0].sender
-    assert app.state.settings.telegram_api_url == "http://bot-api:8081"
-    assert (app.state.settings.telegram_bot_token, app.state.settings.telegram_topic_id) == (
-        TELEGRAM_TOKEN,
-        "7",
-    )
-    assert (telegram.host, telegram.port, telegram.path) == (
-        "bot-api",
-        8081,
-        f"/bot{TELEGRAM_TOKEN}/sendMessage",
-    )
-    assert (telegram.chat_id, telegram.topic_id) == (-1001234567890, 7)
-    assert app.state.deliveries[0].problem is None
-    assert app.state.telegram is telegram
-    assert app.state.deliveries[1].sender.telegram is telegram
-    assert app.state.settings.telegram_receive == "false"
-
-
 def test_empty_api_url_falls_back_to_telegram(environment, monkeypatch):
     monkeypatch.setenv("TELEGRAM_API_URL", " ")
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TELEGRAM_TOKEN)
-    monkeypatch.setenv("TELEGRAM_CHAT_ID", "@nhom_ky_thuat")
 
     app = create_app(database=FakeDatabase())
 
     assert app.state.settings.telegram_api_url == "https://api.telegram.org"
-    assert app.state.deliveries[0].sender.host == "api.telegram.org"
-
-
-def test_token_alone_gives_personal_messages_and_skips_group_messages(environment, monkeypatch):
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TELEGRAM_TOKEN)
-
-    app = create_app(database=FakeDatabase())
-
-    group, personal, email = app.state.deliveries
-    assert (group.sender, group.problem) == (None, None)
-    assert group.missing == "Chưa cấu hình TELEGRAM_CHAT_ID"
-    assert personal.sender.telegram is app.state.telegram
-    assert (personal.problem, personal.missing) == (None, None)
-    assert app.state.telegram.base == f"/bot{TELEGRAM_TOKEN}"
-    assert app.state.telegram.chat_id is None
-    assert (email.sender, email.problem) == (None, None)
-
-
-def test_token_lets_core_read_messages_sent_to_bot(environment, monkeypatch):
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TELEGRAM_TOKEN)
-    database = FakeDatabase()
-
-    app = create_app(database=database)
-
-    receiver = app.state.receiver
-    assert (receiver.database, receiver.telegram) == (database, app.state.telegram)
-
-
-@pytest.mark.parametrize("value", ["false", "False"])
-def test_receive_false_keeps_core_from_reading_messages_of_bot(environment, monkeypatch, value):
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TELEGRAM_TOKEN)
-    monkeypatch.setenv("TELEGRAM_RECEIVE", value)
-
-    app = create_app(database=FakeDatabase())
-
-    assert app.state.receiver is None
-    assert app.state.telegram is not None
-
-
-def test_invalid_receive_setting_keeps_core_from_reading_messages_of_bot(
-    environment, monkeypatch, caplog
-):
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TELEGRAM_TOKEN)
-    monkeypatch.setenv("TELEGRAM_RECEIVE", "khong")
-
-    app = create_app(database=FakeDatabase())
-
-    assert app.state.receiver is None
-    assert (
-        "TELEGRAM_RECEIVE chỉ nhận giá trị true hoặc false. "
-        "Service core không đọc tin của bot Telegram"
-    ) in caplog.text
-
-
-def test_invalid_telegram_settings_turn_telegram_off_and_keep_core_running(
-    environment, monkeypatch
-):
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TELEGRAM_TOKEN)
-    monkeypatch.setenv("TELEGRAM_TOPIC_ID", "7")
-
-    app = create_app(database=FakeDatabase())
-
-    telegram, personal, email = app.state.deliveries
-    assert (telegram.sender, personal.sender) == (None, None)
-    assert telegram.problem == personal.problem == "thiếu TELEGRAM_CHAT_ID"
-    assert (app.state.telegram, app.state.receiver) == (None, None)
-    assert (email.sender, email.problem) == (None, None)
-
-
-def test_smtp_settings_come_from_environment_without_spaces(environment, monkeypatch):
-    values = [" smtp.gmail.com ", "", " starttls", "thong-bao@example.com ", " abcdefghijklmnop "]
-    values += [" thong-bao@example.com", " Phòng Kỹ thuật "]
-    for name, value in zip(SMTP_VARIABLES, values, strict=True):
-        monkeypatch.setenv(name, value)
-
-    app = create_app(database=FakeDatabase())
-
-    email = app.state.deliveries[2].sender
-    assert app.state.settings.smtp_host == "smtp.gmail.com"
-    assert (app.state.settings.smtp_password, app.state.settings.smtp_from_name) == (
-        "abcdefghijklmnop",
-        "Phòng Kỹ thuật",
-    )
-    assert (email.host, email.port, email.security) == ("smtp.gmail.com", 587, "starttls")
-    assert (email.username, email.password) == ("thong-bao@example.com", "abcdefghijklmnop")
-    assert (email.sender, email.name) == ("thong-bao@example.com", "Phòng Kỹ thuật")
-    assert app.state.deliveries[2].problem is None
-
-
-def test_invalid_smtp_settings_turn_email_off_and_keep_telegram(environment, monkeypatch):
-    monkeypatch.setenv("SMTP_HOST", "smtp.gmail.com")
-
-    app = create_app(database=FakeDatabase())
-
-    telegram, _, email = app.state.deliveries
-    assert (email.sender, email.problem) == (None, "thiếu SMTP_FROM")
-    assert (telegram.sender, telegram.problem) == (None, None)
+    assert app.state.channels.api_url == "https://api.telegram.org"

@@ -25,7 +25,9 @@ from saigonos.audit import verify as verify_chain
 from saigonos.backup import (
     BundleError,
     create_backup,
+    drop_key,
     restore_data,
+    take_key,
     unpacked,
     version_key,
 )
@@ -46,7 +48,8 @@ from saigonos.home import (
     init_home,
     read_url,
 )
-from saigonos.keys import write_keys
+from saigonos.keys import BEFORE_CORE, IN_CORE, forget_keys, move_keys
+from saigonos.openbao import UNSEAL_KEY, UnsealKeyError
 
 PORT = click.IntRange(1, 65535)
 DEFAULT_PORTS = {"http": 80, "https": 443}
@@ -257,7 +260,6 @@ def init(
             monitoring=monitoring,
             default_app=default_app,
         )
-        write_keys(home)
     except SettingsError as error:
         raise click.UsageError(str(error)) from error
     except OSError as error:
@@ -275,6 +277,11 @@ def init(
         click.echo(f"Đã tạo {result.new_secrets} mật khẩu ngẫu nhiên trong file .env.")
     else:
         click.echo("Các mật khẩu trong file .env được giữ nguyên.")
+    if result.new_key:
+        click.echo(
+            f"Đã tạo file khóa mở OpenBao {home / UNSEAL_KEY}. Hãy giữ riêng một bản của file "
+            "này, vì gói sao lưu không có file này."
+        )
     start = "saigonos up"
     if ctx.get_parameter_source("home") is ParameterSource.COMMANDLINE:
         start += f" --home {shlex.quote(str(home))}"
@@ -327,15 +334,26 @@ def up(ctx: click.Context, home: Path) -> None:
     start(ctx, home)
 
 
+def keys_to_openbao(home: Path, where: tuple[str, ...]) -> None:
+    try:
+        moved = move_keys(home, where)
+    except (compose.ComposeError, OSError, ValueError) as error:
+        click.echo(f"Chưa chuyển được khóa từ file .env vào OpenBao: {error}", err=True)
+        return
+    if moved.saved:
+        click.echo(f"Đã chuyển từ file .env vào OpenBao: {', '.join(moved.saved)}.")
+    for problem in moved.problems:
+        click.echo(f"Chưa chuyển được từ file .env vào OpenBao {problem}.", err=True)
+
+
 def start(ctx: click.Context, home: Path) -> None:
     try:
         compose.command(home)
-        write_keys(home)
     except compose.ComposeError as error:
         raise click.ClickException(str(error)) from error
-    except OSError as error:
-        raise click.ClickException(f"Không ghi được file khóa của ứng dụng: {error}") from error
     remove_disabled_services(home)
+    # Chuyển khóa trước khi core chạy, để core không coi kênh gửi là chưa cấu hình
+    keys_to_openbao(home, BEFORE_CORE)
     start_services(ctx, home)
     click.echo(f"Địa chỉ truy cập: {read_url(home)}")
     if app_folders(home / APPS_FOLDER):
@@ -374,6 +392,7 @@ def install(ctx: click.Context, home: Path, folder: Path) -> None:
             restore_old(apps, name)
             ctx.exit(code)
         keep_new(apps, name)
+    keys_to_openbao(home, IN_CORE)
 
 
 @main.command(
@@ -456,6 +475,13 @@ def remove(ctx: click.Context, home: Path, purge: bool, yes: bool, name: str) ->
     with locked(home, waiting):
         run_compose(ctx, home, "run", "--rm", "apps", "remove", name, *flags)
         remove_copy(home / APPS_FOLDER, name)
+    if purge:
+        try:
+            forget_keys(home, name)
+        except compose.ComposeError as error:
+            raise click.ClickException(
+                f"Chưa xóa được khóa của ứng dụng {name} trong OpenBao: {error}"
+            ) from error
 
 
 @main.command(help="Kiểm tra trạng thái các service, API Gateway và các ứng dụng đã cài đặt.")
@@ -481,10 +507,11 @@ def doctor(ctx: click.Context, home: Path) -> None:
 @main.command(
     short_help="Tạo gói sao lưu dữ liệu của hệ thống.",
     help=(
-        "Tạo gói sao lưu gồm cơ sở dữ liệu, các file trong SeaweedFS, file .env, "
-        "thư mục apps và chứng chỉ của Caddy nếu có. Hệ thống phải đang chạy.\n\n"
-        "Trong lúc chép các file của SeaweedFS, service seaweedfs tạm dừng. "
-        "Gói chứa mật khẩu nên chỉ tài khoản tạo gói đọc được."
+        "Tạo gói sao lưu gồm cơ sở dữ liệu, các file trong SeaweedFS, dữ liệu của OpenBao, "
+        "file .env, thư mục apps và chứng chỉ của Caddy nếu có. Hệ thống phải đang chạy.\n\n"
+        "Trong lúc chép dữ liệu, service openbao và seaweedfs lần lượt tạm dừng. "
+        "Gói chứa mật khẩu nên chỉ tài khoản tạo gói đọc được. Gói không có file khóa mở "
+        "OpenBao, file này phải được giữ riêng."
     ),
 )
 @home_option
@@ -508,7 +535,8 @@ def backup(home: Path, output: Path | None) -> None:
     short_help="Khôi phục hệ thống từ một gói sao lưu.",
     help=(
         "Kiểm tra GÓI rồi thay dữ liệu của hệ thống bằng dữ liệu trong gói: cơ sở dữ liệu, "
-        "các file trong SeaweedFS, file .env, thư mục apps và chứng chỉ của Caddy nếu có. "
+        "các file trong SeaweedFS, dữ liệu của OpenBao, file .env, thư mục apps và chứng chỉ "
+        "của Caddy nếu có. "
         "Sau đó khởi động hệ thống như lệnh saigonos up. Thư mục làm việc chưa có thì "
         "được tạo mới.\n\n"
         "Gói bị sửa dù chỉ một byte, hoặc được tạo bởi phiên bản SaigonOS mới hơn, bị từ chối."
@@ -516,9 +544,32 @@ def backup(home: Path, output: Path | None) -> None:
 )
 @home_option
 @click.option("--yes", is_flag=True, help="Không hỏi lại trước khi thay dữ liệu.")
+@click.option(
+    "--openbao-key",
+    "key_file",
+    metavar="FILE",
+    type=click.Path(dir_okay=False, resolve_path=True, path_type=Path),
+    help=(
+        "File khóa mở OpenBao của hệ thống đã tạo gói. Cần có khi khôi phục sang máy khác. "
+        "Mặc định dùng file khóa trong thư mục làm việc."
+    ),
+)
+@click.option(
+    "--new-openbao-key",
+    "new_key",
+    is_flag=True,
+    help=(
+        "Tạo file khóa mới khi đã mất file khóa cũ. Các khóa đã nhập trên console không mở lại "
+        "được và phải nhập lại."
+    ),
+)
 @click.argument("bundle", metavar="GÓI", type=click.Path(resolve_path=True, path_type=Path))
 @click.pass_context
-def restore(ctx: click.Context, home: Path, yes: bool, bundle: Path) -> None:
+def restore(
+    ctx: click.Context, home: Path, yes: bool, key_file: Path | None, new_key: bool, bundle: Path
+) -> None:
+    if key_file is not None and new_key:
+        raise click.UsageError("Chỉ dùng một trong hai tùy chọn --openbao-key và --new-openbao-key")
     if not bundle.is_file():
         raise click.ClickException(f"Không tìm thấy gói {bundle}.")
     try:
@@ -534,7 +585,15 @@ def restore(ctx: click.Context, home: Path, yes: bool, bundle: Path) -> None:
                     f"Dữ liệu hiện có trong {home} sẽ bị thay bằng dữ liệu của gói. Tiếp tục?",
                     abort=True,
                 )
+            if new_key:
+                drop_key(home, work)
+            else:
+                take_key(home, work, key_file)
             restore_data(home, work)
+    except UnsealKeyError as error:
+        raise click.ClickException(
+            f"{error} Hãy dùng tùy chọn --openbao-key để chỉ ra file khóa của hệ thống đã tạo gói."
+        ) from error
     except BundleError as error:
         raise click.ClickException(f"Không khôi phục được từ gói {bundle}: {error}.") from error
     except compose.ComposeError as error:

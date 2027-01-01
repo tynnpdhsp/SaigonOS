@@ -17,7 +17,7 @@ from saigonos import compose
 from saigonos.apps import NAME, AppFolderError, app_folders, has_pages, read_manifest
 from saigonos.audit import PSQL
 from saigonos.home import APPS_FOLDER, DEFAULT_APP_KEY, parse_env, read_env_lines
-from saigonos.keys import declared_keys, is_set, loaded_keys
+from saigonos.keys import declared_keys, overview, waiting
 
 REALM_PATH = "/auth/realms/saigonos"
 TOKEN_PATH = f"{REALM_PATH}/protocol/openid-connect/token"
@@ -55,6 +55,8 @@ PORTAL_NAME = "Trang cổng"
 LAKE_NAME = "Hồ dữ liệu"
 LAKE_PROBE = ("exec", "-T", "core", "python", "-c", "import duckdb")
 ILLEGAL_INSTRUCTION = 132
+KEYS_NAME = "Khóa trong OpenBao"
+EMAIL_NAME = "Email"
 TELEGRAM_NAME = "Bot Telegram"
 TELEGRAM_STALE = 120
 TELEGRAM_STATE = (
@@ -512,7 +514,7 @@ def telegram_state(state: dict[str, Any]) -> tuple[bool, str]:
     if status == "conflict":
         return False, (
             "có nơi khác đang đọc tin của bot này hoặc bot đang có webhook. "
-            "Hãy đặt TELEGRAM_RECEIVE=false ở các máy khác dùng chung bot"
+            "Hãy tắt việc đọc tin của bot ở các máy khác dùng chung bot"
         )
     if status == "error":
         return False, f"không đọc được tin của bot: {state.get('error')}"
@@ -526,18 +528,17 @@ def telegram_state(state: dict[str, Any]) -> tuple[bool, str]:
     return True, "service core đang đọc tin của bot"
 
 
-def telegram_checks(home: Path, services: list[Check]) -> list[Check]:
-    env = parse_env(read_env_lines(home))
-    if not is_set(env.get("TELEGRAM_BOT_TOKEN")):
-        return []
-    receive = env.get("TELEGRAM_RECEIVE", "").strip("\"'").strip().lower()
-    if receive == "false":
-        return [Check(TELEGRAM_NAME, True, "không đọc tin của bot vì TELEGRAM_RECEIVE là false")]
-    if receive not in ("", "true"):
-        detail = "TELEGRAM_RECEIVE chỉ nhận giá trị true hoặc false"
-        return [Check(TELEGRAM_NAME, False, detail)]
-    if not any(check.name == "core" and check.ok for check in services):
-        return []
+def channel_checks(home: Path, channels: dict[str, Any]) -> list[Check]:
+    checks = [
+        Check(name, False, f"cấu hình chưa đúng: {channels[path]['problem']}")
+        for name, path in ((TELEGRAM_NAME, "channels/telegram"), (EMAIL_NAME, "channels/email"))
+        if channels[path]["problem"]
+    ]
+    telegram = channels["channels/telegram"]
+    if not telegram["ready"]:
+        return checks
+    if not telegram["receive"]:
+        return [*checks, Check(TELEGRAM_NAME, True, "không đọc tin của bot theo cấu hình")]
     try:
         output = compose.capture(
             home, "exec", "-T", "postgres", *PSQL, f"--command={TELEGRAM_STATE}"
@@ -547,28 +548,43 @@ def telegram_checks(home: Path, services: list[Check]) -> list[Check]:
         state = None
     if not isinstance(state, dict):
         detail = "không đọc được trạng thái đọc tin của bot trong cơ sở dữ liệu"
-        return [Check(TELEGRAM_NAME, False, detail)]
-    return [Check(TELEGRAM_NAME, *telegram_state(state))]
+        return [*checks, Check(TELEGRAM_NAME, False, detail)]
+    return [*checks, Check(TELEGRAM_NAME, *telegram_state(state))]
 
 
-def service_key_checks(home: Path) -> list[Check]:
-    env = parse_env(read_env_lines(home))
-    loaded = loaded_keys(home)
+def service_key_checks(home: Path, stored: dict[str, list[str]]) -> list[Check]:
     checks = []
     for item in declared_keys(home / APPS_FOLDER):
         name = f"Service {item.app}/{item.service}"
-        value = env.get(item.key)
-        if not is_set(value):
-            checks.append(Check(name, True, f"đang tắt vì file .env chưa có khóa {item.key}"))
-        elif loaded.get(item.key) != value:
-            detail = (
-                f"file .env đã có khóa {item.key} nhưng service core chưa nhận. "
-                "Hãy chạy saigonos up"
-            )
-            checks.append(Check(name, False, detail))
-        else:
+        if item.key in stored.get(item.app, []):
             checks.append(Check(name, True, "đang bật"))
+        else:
+            detail = f"đang tắt vì chưa có khóa {item.key}. Khóa được nhập trên console"
+            checks.append(Check(name, True, detail))
     return checks
+
+
+def waiting_checks(home: Path) -> list[Check]:
+    found = waiting(home)
+    names = [*found["settings"], *(item["key"] for item in found["keys"])]
+    if not names:
+        return []
+    detail = f"{', '.join(names)} còn nằm trong file .env. Hãy chạy saigonos up"
+    return [Check(KEYS_NAME, False, detail)]
+
+
+def key_checks(home: Path, services: list[Check]) -> list[Check]:
+    if not any(check.name == "core" and check.ok for check in services):
+        return []
+    stored = overview(home)
+    if stored is None:
+        detail = "service core không đọc được khóa trong OpenBao. Hãy xem log của service core"
+        return [Check(KEYS_NAME, False, detail)]
+    return [
+        *waiting_checks(home),
+        *channel_checks(home, stored["channels"]),
+        *service_key_checks(home, stored["apps"]),
+    ]
 
 
 def network_checks(home: Path) -> list[Check]:
@@ -608,7 +624,7 @@ def run_checks(home: Path, url: str) -> list[Check]:
     if any(check.name == GRAFANA for check in services):
         gateway.append(monitoring_check(home, url, certificate))
     lake = lake_checks(home, services)
-    telegram = telegram_checks(home, services)
+    keys = key_checks(home, services)
     apps = app_checks(home, url, certificate)
     root = root_checks(home, url, certificate)
     return [
@@ -616,8 +632,7 @@ def run_checks(home: Path, url: str) -> list[Check]:
         *gateway,
         *root,
         *lake,
-        *telegram,
         *apps,
-        *service_key_checks(home),
+        *keys,
         *network_checks(home),
     ]

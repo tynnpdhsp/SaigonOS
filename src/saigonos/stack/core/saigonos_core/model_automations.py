@@ -18,7 +18,7 @@ from saigonos_core.expressions import (
     quote,
     read_formula,
 )
-from saigonos_core.model_columns import CLOCK, literal, name_column, quoted
+from saigonos_core.model_columns import CLOCK, column_type, literal, name_column, quoted
 from saigonos_core.modeling import Operands
 from saigonos_core.workflows import STATE, STATE_AT
 
@@ -30,6 +30,10 @@ Column = Callable[[str], str]
 
 def called(entity: Entity, automation: Automation) -> str:
     return f"{entity.name}_{automation.name}"
+
+
+def kind_of(stage: int) -> str:
+    return f"run{stage}" if stage else "run"
 
 
 def fragments(text: str) -> Iterator[tuple[str, bool]]:
@@ -74,7 +78,8 @@ class AutomationPrograms:
     def of(self) -> dict[str, tuple[str, ...]]:
         found = {}
         for automation in self.entity.automations:
-            found[f"run.{automation.name}"] = self.run(automation)
+            for stage in self.stages(automation):
+                found[f"{kind_of(stage)}.{automation.name}"] = self.run(automation, stage)
             if automation.timed and not automation.on.once:
                 found[f"rows.{automation.name}"] = self.rows(automation)
         if any(item.on.event in ("create", "change", "state") for item in self.entity.automations):
@@ -224,6 +229,42 @@ class AutomationPrograms:
             f"{str(doing.email).lower()}, {str(doing.group).lower()});\n"
         )
 
+    def asking(self, doing: Doing, place: int) -> str:
+        column = self.column("row")
+        given = ", ".join(
+            f"{quote(name)}, jsonb_build_object('value', {column(name)}, "
+            f"'text', {self.shown(name, 'row')})"
+            for name in doing.places
+        )
+        return f"PERFORM core.ask_service(run, {place}, jsonb_build_object({given}));\nRETURN;\n"
+
+    def taking(self, doing: Doing) -> str:
+        fields = [
+            field
+            for result in doing.results
+            if (field := self.entity.field(result.field)) is not None
+        ]
+        if not fields:
+            return ""
+        names = ", ".join(quoted(field.name) for field in fields)
+        columns = ", ".join(f"target.{quoted(field.name)}" for field in fields)
+        values = ", ".join(
+            f"(answer ->> {quote(field.name)})::{column_type(self.model, self.entity, field)}"
+            for field in fields
+        )
+        return (
+            f"PERFORM core.touch({self.key}, row.id, run);\n"
+            f"SET LOCAL {self.programs.acting} = 'on';\n"
+            f"UPDATE {self.table} AS target\nSET ({names}) = ROW({values})\n"
+            f"WHERE target.id = row.id AND ROW({columns}) IS DISTINCT FROM ROW({values});\n"
+            f"SET LOCAL {self.programs.acting} = '';\n"
+            f"SELECT * INTO row FROM {self.table} AS target WHERE target.id = item;\n"
+        )
+
+    # Lời gọi service chạy ngoài transaction nên chia việc tự động thành hai đoạn
+    def stages(self, automation: Automation) -> list[int]:
+        return [0, *(place for place, doing in enumerate(automation.do, 1) if doing.kind == "call")]
+
     def doing(self, doing: Doing, place: int, once: bool) -> str:
         if doing.kind == "notify":
             return self.telling(doing, place, once)
@@ -231,16 +272,23 @@ class AutomationPrograms:
             return self.setting(doing)
         if doing.kind == "add":
             return self.adding(doing, once)
+        if doing.kind == "call":
+            return self.asking(doing, place)
         return (
             f"PERFORM core.touch({self.key}, row.id, run);\n"
             f"PERFORM {self.name('go')}(row.id, {quote(doing.action or '')});\n"
             f"SELECT * INTO row FROM {self.table} AS target WHERE target.id = item;\n"
         )
 
-    def run(self, automation: Automation) -> tuple[str, ...]:
+    def run(self, automation: Automation, stage: int) -> tuple[str, ...]:
         once = automation.on.once
-        steps = "".join(
-            self.doing(doing, place, once) for place, doing in enumerate(automation.do, 1)
+        stages = self.stages(automation)
+        last = next((place for place in stages if place > stage), len(automation.do))
+        steps = self.taking(automation.do[stage - 1]) if stage else ""
+        steps += "".join(
+            self.doing(doing, place, once)
+            for place, doing in enumerate(automation.do, 1)
+            if stage < place <= last
         )
         found = (
             ""
@@ -253,8 +301,10 @@ class AutomationPrograms:
             f"    {ZONE} text := {CLOCK};\n    row {self.table};\n    made bigint;\n"
             f"BEGIN\n{found}{steps}END"
         )
+        answer = ", answer jsonb" if stage else ""
         return (
-            f"CREATE FUNCTION {self.name('run', automation)}(item bigint, run bigint)\n"
+            f"CREATE FUNCTION {self.name(kind_of(stage), automation)}"
+            f"(item bigint, run bigint{answer})\n"
             f"RETURNS void\nLANGUAGE plpgsql SECURITY DEFINER\nSET search_path = ''\n"
             f"AS $program$\n{body}\n$program$",
         )

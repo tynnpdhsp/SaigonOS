@@ -1027,19 +1027,13 @@ def test_doctor_skips_lake_while_core_is_not_running(home, cli, docker, gateway)
 
 
 CORE_RUNNING = {"Service": "core", "State": "running", "Health": "healthy", "ExitCode": 0}
-BOT_TOKEN = "123456789:AAH-khoa_cua-bot"
+BOT = {"ready": True, "receive": True}
 READING = "service core đang đọc tin của bot"
 CONFLICT = (
     "có nơi khác đang đọc tin của bot này hoặc bot đang có webhook. "
-    "Hãy đặt TELEGRAM_RECEIVE=false ở các máy khác dùng chung bot"
+    "Hãy tắt việc đọc tin của bot ở các máy khác dùng chung bot"
 )
 NEVER_READ = "service core chưa đọc tin của bot lần nào. Hãy xem log của service core"
-
-
-def add_env(home, *lines):
-    env = home / ".env"
-    text = env.read_text(encoding="utf-8") + "".join(f"{line}\n" for line in lines)
-    env.write_text(text, encoding="utf-8")
 
 
 def bot_line(output):
@@ -1076,8 +1070,8 @@ def test_telegram_state_follows_reading_recorded_by_core(state, ok, detail):
     assert telegram_state(state) == (ok, detail)
 
 
-def test_doctor_reads_state_of_bot_from_database_when_env_has_token(home, cli, docker, gateway):
-    add_env(home, f"TELEGRAM_BOT_TOKEN={BOT_TOKEN}")
+def test_doctor_reads_state_of_bot_from_database_when_bot_is_configured(home, cli, docker, gateway):
+    docker.keys(telegram=BOT)
     docker.services(SERVICES | CORE_SERVICE, [*HEALTHY, CORE_RUNNING])
     docker.reply("exec", json.dumps({"status": "ok", "error": None, "age": 12}))
 
@@ -1089,7 +1083,7 @@ def test_doctor_reads_state_of_bot_from_database_when_env_has_token(home, cli, d
 
 
 def test_doctor_reports_bot_read_by_another_machine(home, cli, docker, gateway):
-    add_env(home, f"TELEGRAM_BOT_TOKEN={BOT_TOKEN}", "TELEGRAM_RECEIVE=true")
+    docker.keys(telegram=BOT)
     docker.services(SERVICES | CORE_SERVICE, [*HEALTHY, CORE_RUNNING])
     docker.reply("exec", json.dumps({"status": "conflict", "error": "Telegram trả về mã 409"}))
 
@@ -1100,7 +1094,7 @@ def test_doctor_reports_bot_read_by_another_machine(home, cli, docker, gateway):
 
 
 def test_doctor_reports_state_of_bot_that_cannot_be_read(home, cli, docker, gateway):
-    add_env(home, f"TELEGRAM_BOT_TOKEN={BOT_TOKEN}")
+    docker.keys(telegram=BOT)
     docker.services(SERVICES | CORE_SERVICE, [*HEALTHY, CORE_RUNNING])
     docker.reply("exec", "khong-phai-json")
 
@@ -1112,37 +1106,33 @@ def test_doctor_reports_state_of_bot_that_cannot_be_read(home, cli, docker, gate
     )
 
 
-@pytest.mark.parametrize("value", ["false", '"False"'], ids=["false", "co-ngoac-kep"])
-def test_doctor_tells_that_core_does_not_read_bot_when_receive_is_false(
-    home, cli, docker, gateway, value
-):
-    add_env(home, f"TELEGRAM_BOT_TOKEN={BOT_TOKEN}", f"TELEGRAM_RECEIVE={value}")
+def test_doctor_tells_that_core_does_not_read_bot_when_told_so(home, cli, docker, gateway):
+    docker.keys(telegram=BOT | {"receive": False})
     docker.services(SERVICES | CORE_SERVICE, [*HEALTHY, CORE_RUNNING])
 
     result = cli("doctor", "--home", home)
 
     assert result.exit_code == 0
-    assert bot_line(result.output).endswith("không đọc tin của bot vì TELEGRAM_RECEIVE là false")
+    assert bot_line(result.output).endswith("không đọc tin của bot theo cấu hình")
     assert not reads_state(docker)
 
 
-def test_doctor_reports_receive_setting_that_is_not_true_or_false(home, cli, docker, gateway):
-    add_env(home, f"TELEGRAM_BOT_TOKEN={BOT_TOKEN}", "TELEGRAM_RECEIVE=khong")
-    docker.services(SERVICES, HEALTHY)
+def test_doctor_reports_wrong_channel_settings(home, cli, docker, gateway):
+    wrong = {"ready": False, "problem": "thiếu mã nhóm"}
+    docker.keys(telegram=wrong, email=wrong | {"problem": "thiếu mật khẩu"})
+    docker.services(SERVICES | CORE_SERVICE, [*HEALTHY, CORE_RUNNING])
 
     result = cli("doctor", "--home", home)
 
     assert result.exit_code == 1
     assert re.fullmatch(
-        r"LỖI +Bot Telegram +TELEGRAM_RECEIVE chỉ nhận giá trị true hoặc false",
-        bot_line(result.output),
+        "LỖI +Bot Telegram +cấu hình chưa đúng: thiếu mã nhóm", bot_line(result.output)
     )
+    assert re.search("LỖI +Email +cấu hình chưa đúng: thiếu mật khẩu", result.output)
 
 
-@pytest.mark.parametrize("token", [None, '""'], ids=["khong-co", "rong"])
-def test_doctor_has_no_bot_line_without_token(home, cli, docker, gateway, token):
-    if token is not None:
-        add_env(home, f"TELEGRAM_BOT_TOKEN={token}")
+def test_doctor_has_no_bot_line_without_bot(home, cli, docker, gateway):
+    docker.keys()
     docker.services(SERVICES | CORE_SERVICE, [*HEALTHY, CORE_RUNNING])
 
     result = cli("doctor", "--home", home)
@@ -1151,8 +1141,18 @@ def test_doctor_has_no_bot_line_without_token(home, cli, docker, gateway, token)
     assert not reads_state(docker)
 
 
+def test_doctor_reports_core_that_cannot_read_openbao(home, cli, docker, gateway):
+    docker.reply("keystore", error="Không gọi được OpenBao", code=1)
+    docker.services(SERVICES | CORE_SERVICE, [*HEALTHY, CORE_RUNNING])
+
+    result = cli("doctor", "--home", home)
+
+    assert result.exit_code == 1
+    assert re.search("LỖI +Khóa trong OpenBao +service core không đọc được khóa", result.output)
+
+
 def test_doctor_skips_state_of_bot_while_core_is_not_running(home, cli, docker, gateway):
-    add_env(home, f"TELEGRAM_BOT_TOKEN={BOT_TOKEN}")
+    docker.keys(telegram=BOT)
     stopped = {"Service": "core", "State": "exited", "Health": "", "ExitCode": 1}
     docker.services(SERVICES | CORE_SERVICE, [*HEALTHY, stopped])
 

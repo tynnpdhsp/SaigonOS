@@ -1,12 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
-import stat
 
 import pytest
 
-from saigonos import compose
-from saigonos.doctor import NETWORKS_NAME, Check, network_checks, run_checks, service_key_checks
-from saigonos.keys import RESERVED_PREFIXES, allowed, declared_keys
+from saigonos.doctor import (
+    KEYS_NAME,
+    NETWORKS_NAME,
+    Check,
+    network_checks,
+    run_checks,
+    service_key_checks,
+    waiting_checks,
+)
+from saigonos.keys import (
+    CHANNEL_SETTINGS,
+    RESERVED_PREFIXES,
+    Moved,
+    allowed,
+    declared_keys,
+    env_value,
+    move_keys,
+)
+from saigonos_core.keystore import SETTINGS
 from saigonos_core.manifest import RESERVED_KEY_PREFIXES, key_error
 
 KEY = "NGHI_PHEP_AI_KEY"
@@ -35,8 +50,16 @@ def set_env(home, **values):
         env.writelines(f"{key}={value}\n" for key, value in values.items())
 
 
-def key_file(home):
-    return (home / "app-keys.env").read_text(encoding="utf-8")
+def env_text(home):
+    return (home / ".env").read_text(encoding="utf-8")
+
+
+def given(docker):
+    return json.loads((docker.directory / "keystore.in").read_text(encoding="utf-8"))
+
+
+def answer(docker, saved=(), problems=()):
+    docker.reply("keystore", json.dumps({"saved": list(saved), "problems": list(problems)}))
 
 
 def test_command_line_and_core_use_same_rule_for_key_names():
@@ -50,38 +73,166 @@ def test_command_line_and_core_use_same_rule_for_key_names():
             assert allowed(app, key) == (valid_name and key_error(app, key) is None), (app, key)
 
 
-def test_init_creates_private_and_empty_key_file(home):
-    mode = stat.S_IMODE((home / "app-keys.env").stat().st_mode)
+def test_command_line_and_core_know_same_channel_settings():
+    assert sorted(CHANNEL_SETTINGS) == sorted(
+        name for fields in SETTINGS.values() for name in fields
+    )
 
-    assert key_file(home) == ""
-    assert mode == 0o600
+
+@pytest.mark.parametrize(
+    ("raw", "value"),
+    [
+        ("abc", "abc"),
+        (" abc ", "abc"),
+        ("abcd efgh # mật khẩu ứng dụng", "abcd efgh"),
+        ("a#b", "a#b"),
+        ('"sk-or-v1 abc" # ghi chú', "sk-or-v1 abc"),
+        (r'"a\"b\\c"', r'a"b\c'),
+        ("'a$b#c\\n'", "a$b#c\\n"),
+        ('"a\\nb"', "a\nb"),
+        ('""', ""),
+        ("''", ""),
+        ('"chưa đóng', '"chưa đóng'),
+        ("", ""),
+    ],
+    ids=[
+        "tran",
+        "thua-trang",
+        "ghi-chu",
+        "co-thang",
+        "ngoac-kep",
+        "ky-tu-thoat",
+        "ngoac-don",
+        "xuong-dong",
+        "kep-rong",
+        "don-rong",
+        "thieu-ngoac",
+        "rong",
+    ],
+)
+def test_value_is_read_like_compose_reads_env_file(raw, value):
+    assert env_value(raw) == value
 
 
-def test_up_gives_core_only_keys_that_apps_declare_and_env_sets(home, cli, docker):
+def test_up_moves_declared_keys_and_channel_settings_out_of_env(home, cli, docker):
     add_app(home, "nghi-phep", [service(), service("NGHI_PHEP_OLLAMA_KEY", "ollama")])
     add_app(home, "smtp", [service("SMTP_PASSWORD")])
     add_app(home, "kpi", [service("KPI_AI_KEY")], folder="khac")
-    set_env(home, NGHI_PHEP_AI_KEY='"sk-or-v1 abc"', NGHI_PHEP_OLLAMA_KEY="", SMTP_PASSWORD="x")
-    set_env(home, KPI_AI_KEY="y")
+    set_env(home, NGHI_PHEP_AI_KEY='"sk-or-v1 abc"', NGHI_PHEP_OLLAMA_KEY="", SMTP_HOST="may-chu")
+    set_env(home, KPI_AI_KEY="y", TELEGRAM_API_URL="http://bot-api:8081")
+    before = env_text(home)
+    answer(docker, ["NGHI_PHEP_AI_KEY", "SMTP_HOST"])
 
     result = cli("up", "--home", home)
 
     assert result.exit_code == 0, result.output
-    assert key_file(home) == 'APP_KEY_NGHI_PHEP_AI_KEY="sk-or-v1 abc"\n'
-    assert stat.S_IMODE((home / "app-keys.env").stat().st_mode) == 0o600
-    assert docker.calls[0] == f"{home.resolve()}: compose up -d --wait"
+    assert given(docker) == {
+        "keys": [{"app": "nghi-phep", "key": "NGHI_PHEP_AI_KEY", "value": "sk-or-v1 abc"}],
+        "settings": {"SMTP_HOST": "may-chu"},
+    }
+    assert "Đã chuyển từ file .env vào OpenBao: NGHI_PHEP_AI_KEY, SMTP_HOST." in result.output
+    left = before.replace('NGHI_PHEP_AI_KEY="sk-or-v1 abc"\n', "").replace(
+        "SMTP_HOST=may-chu\n", ""
+    )
+    assert env_text(home) == left
+    prefix = f"{home.resolve()}: compose"
+    assert docker.calls[:2] == [
+        f"{prefix} run --rm -T core python -m saigonos_core.keystore import",
+        f"{prefix} up -d --wait",
+    ]
 
 
-def test_up_keeps_key_file_that_has_not_changed(home, cli, docker):
-    add_app(home, "nghi-phep", [service()])
+def test_apply_moves_key_of_new_app(home, cli, docker, tmp_path):
+    source = tmp_path / "nghi-phep"
+    source.mkdir()
+    manifest = {"name": "nghi-phep", "services": [service()]}
+    (source / "saigonos-app.json").write_text(json.dumps(manifest), encoding="utf-8")
     set_env(home, NGHI_PHEP_AI_KEY="sk-1")
-    cli("up", "--home", home)
-    before = (home / "app-keys.env").stat()
+    answer(docker, ["NGHI_PHEP_AI_KEY"])
 
-    cli("up", "--home", home)
+    result = cli("apply", "--home", home, source)
 
-    after = (home / "app-keys.env").stat()
-    assert (after.st_ino, after.st_mtime_ns) == (before.st_ino, before.st_mtime_ns)
+    assert result.exit_code == 0, result.output
+    assert docker.calls[-1].endswith("compose exec -T core python -m saigonos_core.keystore import")
+    assert "NGHI_PHEP_AI_KEY" not in env_text(home)
+
+
+def test_up_without_keys_in_env_asks_nothing(home, cli, docker):
+    add_app(home, "nghi-phep", [service()])
+    before = env_text(home)
+
+    result = cli("up", "--home", home)
+
+    assert result.exit_code == 0
+    assert not any("keystore" in call for call in docker.calls)
+    assert env_text(home) == before
+
+
+def test_answer_after_build_log_is_understood(home, docker):
+    set_env(home, SMTP_HOST="may-chu")
+    log = "#1 [internal] load build definition\n#2 DONE 0.0s\n"
+    docker.reply("keystore", log + json.dumps({"saved": ["SMTP_HOST"], "problems": []}) + "\n")
+
+    assert move_keys(home) == Moved(["SMTP_HOST"], [])
+    assert "SMTP_HOST" not in env_text(home)
+
+
+@pytest.mark.parametrize("output", ["", "#1 DONE", "[]"], ids=["rong", "log", "danh-sach"])
+def test_answer_that_is_not_understood_keeps_env(home, cli, docker, output):
+    set_env(home, SMTP_HOST="may-chu")
+    docker.reply("keystore", output)
+
+    result = cli("up", "--home", home)
+
+    assert result.exit_code == 0
+    assert "Chưa chuyển được khóa từ file .env vào OpenBao" in result.output
+    assert "SMTP_HOST=may-chu" in env_text(home)
+
+
+def test_every_line_of_moved_key_is_removed(home, docker):
+    add_app(home, "nghi-phep", [service()])
+    set_env(home, NGHI_PHEP_AI_KEY="cu")
+    set_env(home, NGHI_PHEP_AI_KEY="moi")
+    answer(docker, ["NGHI_PHEP_AI_KEY"])
+
+    assert move_keys(home) == Moved(["NGHI_PHEP_AI_KEY"], [])
+    assert given(docker)["keys"][0]["value"] == "moi"
+    assert "NGHI_PHEP_AI_KEY" not in env_text(home)
+
+
+def test_key_that_cannot_be_moved_stays_in_env_and_up_goes_on(home, cli, docker):
+    set_env(home, SMTP_HOST="may-chu", TELEGRAM_BOT_TOKEN="1:a")
+    answer(docker, ["TELEGRAM_BOT_TOKEN"], ["SMTP_HOST: thiếu địa chỉ người gửi"])
+
+    result = cli("up", "--home", home)
+
+    assert result.exit_code == 0
+    assert "Chưa chuyển được từ file .env vào OpenBao SMTP_HOST: thiếu địa chỉ" in result.output
+    assert "SMTP_HOST=may-chu\n" in env_text(home)
+    assert "TELEGRAM_BOT_TOKEN" not in env_text(home)
+
+
+def test_up_tells_when_openbao_cannot_be_reached_and_keeps_env(home, cli, docker):
+    set_env(home, SMTP_HOST="may-chu")
+    before = env_text(home)
+    docker.reply("keystore", error="Không gọi được OpenBao", code=1)
+
+    result = cli("up", "--home", home)
+
+    assert result.exit_code == 0
+    assert (
+        "Chưa chuyển được khóa từ file .env vào OpenBao: Lệnh docker compose run" in result.output
+    )
+    assert docker.calls[-1].endswith("compose up -d --wait")
+    assert env_text(home) == before
+
+
+def test_old_key_file_is_deleted_by_init(home, cli):
+    (home / "app-keys.env").write_text("APP_KEY_X=1\n", encoding="utf-8")
+
+    cli("init", "--home", home)
+
+    assert not (home / "app-keys.env").exists()
 
 
 def test_up_refuses_folder_that_is_not_working_folder(tmp_path, cli, docker):
@@ -90,14 +241,6 @@ def test_up_refuses_folder_that_is_not_working_folder(tmp_path, cli, docker):
     assert result.exit_code == 1
     assert "Hãy chạy lệnh saigonos init trước." in result.output
     assert not (tmp_path / "chua-co").exists()
-
-
-def test_compose_command_creates_missing_key_file(home, docker):
-    (home / "app-keys.env").unlink()
-
-    compose.command(home, "down")
-
-    assert key_file(home) == ""
 
 
 def test_broken_manifest_and_service_list_are_skipped(home):
@@ -109,29 +252,25 @@ def test_broken_manifest_and_service_list_are_skipped(home):
     assert [item.key for item in declared_keys(home / "apps")] == ["DON_TU_AI_KEY"]
 
 
-def test_doctor_tells_whether_core_holds_key_of_each_service(home, cli, docker):
+def test_doctor_tells_whether_openbao_has_key_of_each_service(home):
     add_app(home, "nghi-phep", [service(), service("NGHI_PHEP_OLLAMA_KEY", "ollama")])
-    set_env(home, NGHI_PHEP_AI_KEY="sk-1")
-    cli("up", "--home", home)
-    off = service_key_checks(home)
     set_env(home, NGHI_PHEP_OLLAMA_KEY="ol-1")
 
-    waiting = service_key_checks(home)
-
-    assert off == [
+    assert service_key_checks(home, {"nghi-phep": [KEY], "kpi": ["NGHI_PHEP_OLLAMA_KEY"]}) == [
         Check("Service nghi-phep/ai", True, "đang bật"),
         Check(
             "Service nghi-phep/ollama",
             True,
-            "đang tắt vì file .env chưa có khóa NGHI_PHEP_OLLAMA_KEY",
+            "đang tắt vì chưa có khóa NGHI_PHEP_OLLAMA_KEY. Khóa được nhập trên console",
         ),
     ]
-    assert waiting[1] == Check(
-        "Service nghi-phep/ollama",
-        False,
-        "file .env đã có khóa NGHI_PHEP_OLLAMA_KEY nhưng service core chưa nhận. "
-        "Hãy chạy saigonos up",
-    )
+    assert waiting_checks(home) == [
+        Check(
+            KEYS_NAME,
+            False,
+            "NGHI_PHEP_OLLAMA_KEY còn nằm trong file .env. Hãy chạy saigonos up",
+        )
+    ]
 
 
 @pytest.mark.parametrize(

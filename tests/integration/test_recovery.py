@@ -27,7 +27,15 @@ GRANT SELECT, INSERT ON notes TO {schema}_user;
 SAVED = "Ghi chú trước khi sao lưu"
 LATER = "Ghi chú sau khi sao lưu"
 PARTS = ["manifest.json", "SHA256SUMS", "env", "postgres.sql", "seaweedfs.tar", "apps.tar"]
-SERVICES = ("postgres", "seaweedfs", "keycloak", "apisix")
+PARTS += ["openbao.tar"]
+SERVICES = ("postgres", "seaweedfs", "openbao", "keycloak", "apisix")
+MAIL = {"SMTP_HOST": "127.0.0.1", "SMTP_FROM": "thong-bao@example.com"}
+SEES_MAIL = """
+import asyncio
+from saigonos_core.keystore import EMAIL, KeyStore
+from saigonos_core.openbao import from_environment
+print(asyncio.run(KeyStore(from_environment()).read(EMAIL)).data["sender"])
+"""
 
 
 def notes_app(folder, name):
@@ -88,6 +96,10 @@ def started_at(stack, service):
     return stack.inspect(stack.container(service), "{{.State.StartedAt}}")
 
 
+def sender_of_mail(stack):
+    return stack.exec("core", "python", "-c", SEES_MAIL).stdout.strip()
+
+
 def assert_restored(stack, saved):
     token = stack.app_token(saved.user, saved.name)
     reply = download(stack, stack.token(saved.user), saved.file)
@@ -98,6 +110,7 @@ def assert_restored(stack, saved):
     assert (reply.status, reply.body) == (200, saved.content)
     assert (audit.returncode, audit.stdout) == (0, saved.audit)
     assert doctor.returncode == 0, doctor.stdout
+    assert sender_of_mail(stack) == MAIL["SMTP_FROM"]
 
 
 @pytest.fixture(scope="module")
@@ -112,6 +125,7 @@ def saved(stack, tmp_path_factory):
     assert notes(stack, "POST", name, token, {"body": SAVED}).status == 201
     content = PNG + secrets.token_bytes(200)
     file = upload(stack, stack.token(user), content)
+    assert stack.keystore("import", given={"settings": MAIL})["saved"] == [*MAIL]
     audit = stack.saigonos("audit", "verify")
     assert audit.returncode == 0, audit.stdout
     made = stack.saigonos("backup")
@@ -124,8 +138,10 @@ def saved(stack, tmp_path_factory):
 
 
 def test_backup_packs_every_part_and_only_owner_can_read_it(stack, saved):
+    key = (stack.home / "openbao" / "unseal.key").read_bytes()
     with tarfile.open(saved.bundle) as bundle:
         names = bundle.getnames()
+        assert not any(key in bundle.extractfile(name).read() for name in names)
         with tarfile.open(fileobj=bundle.extractfile("apps.tar")) as apps:
             copied = apps.getnames()
 
@@ -156,6 +172,7 @@ def test_bundle_changed_by_one_byte_is_refused_and_system_is_left_alone(stack, s
 def test_restore_puts_back_data_files_accounts_and_apps_changed_after_backup(stack, saved):
     token = stack.app_token(saved.user, saved.name)
     assert notes(stack, "POST", saved.name, token, {"body": LATER}).status == 201
+    stack.keystore("import", given={"settings": {"SMTP_FROM": "khac@example.com"}})
     assert stack.s3("DELETE", f"/clean/{saved.file['id']}", stack.s3_key)[0] == 204
     removed = stack.saigonos("remove", saved.name)
     assert removed.returncode == 0, removed.stdout + removed.stderr
@@ -173,8 +190,13 @@ def test_restore_into_new_working_folder_after_down_volumes(stack, saved, new_ho
     down = stack.saigonos("down", "--volumes")
     assert down.returncode == 0, down.stdout + down.stderr
 
-    restored = new_home_stack.restore(saved.bundle)
+    refused = new_home_stack.saigonos("restore", "--yes", str(saved.bundle))
+    assert refused.returncode == 1
+    assert "Không có file khóa mở OpenBao" in refused.stderr
+    key = stack.home / "openbao" / "unseal.key"
+    restored = new_home_stack.restore(saved.bundle, "--openbao-key", key)
 
     assert restored.returncode == 0, restored.stdout + restored.stderr
     assert (new_home_stack.home / ".env").read_bytes() == env
+    assert (new_home_stack.home / "openbao" / "unseal.key").read_bytes() == key.read_bytes()
     assert_restored(new_home_stack, saved)

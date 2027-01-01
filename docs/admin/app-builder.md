@@ -144,11 +144,24 @@ Mục Tự động hóa đặt các việc mà hệ thống tự làm. Mỗi vi�
 
 1. Chạy lúc nào: khi thêm dòng, khi một trường đổi, khi tới một trạng thái, khi quá hạn xử lý, trước hoặc sau một ngày ghi ở dòng, hoặc theo lịch.
 2. Chỉ chạy với dòng: các điều kiện, ví dụ Tình trạng là Hỏng.
-3. Các việc cần làm: gửi thông báo, đổi giá trị trường, thêm dòng vào một bảng hoặc chuyển trạng thái.
+3. Các việc cần làm: gửi thông báo, đổi giá trị trường, thêm dòng vào một bảng, chuyển trạng thái hoặc gọi service bên ngoài.
 
 Nội dung thông báo chèn được giá trị của trường, ví dụ `[Tên] đang hỏng`. Thông báo hiện ở chuông của ứng dụng, và gửi thêm qua email hoặc vào nhóm Telegram khi hệ thống đã có [cấu hình](notifications.md).
 
 ![Soạn một việc tự động](../assets/console/builder-automation.png)
+
+### Nhờ AI làm một bước
+
+Việc Gọi service bên ngoài gửi dữ liệu của dòng tới một service, rồi ghi kết quả vào trường. Ví dụ, khi có ý kiến mới, hệ thống nhờ AI tóm tắt ý kiến đó vào trường Tóm tắt:
+
+1. Thêm việc Gọi service bên ngoài rồi bấm Thêm service AI. Địa chỉ soạn sẵn là của OpenRouter. Service khác có API kiểu OpenAI, ví dụ OpenAI hoặc Ollama, cũng dùng được.
+2. Nhập tên mô hình và yêu cầu gửi tới AI, ví dụ `Tóm tắt ý kiến sau trong một câu: [Nội dung]`. AI chỉ nhận những gì viết ở ô này.
+3. Chọn trường nhận câu trả lời.
+4. Phát hành ứng dụng, rồi nhập khóa của service ở trang [Khóa và mật khẩu](keys.md).
+
+![Soạn bước nhờ AI tóm tắt](../assets/console/builder-ai.png)
+
+Nút Thêm service khác dùng cho API bất kỳ trả về JSON, ví dụ tra cứu tên công ty theo mã số thuế. Người dùng không phải chờ service, vì lời gọi chạy sau khi dòng đã được lưu. Mục [Gọi service bên ngoài](../apps/automations.md#gọi-service-bên-ngoài) mô tả cách lấy kết quả và cách thử lại khi lỗi.
 
 Sau khi phát hành, [trang của ứng dụng](console.md#tự-động-hóa-của-ứng-dụng) có nút tắt, bật từng việc và nhật ký các lần chạy. Trang [Tự động hóa](../apps/automations.md) mô tả đầy đủ cách chạy.
 

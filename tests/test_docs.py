@@ -25,6 +25,7 @@ from saigonos.home import (
     LARGEST_FILE_SIZE,
     origin_pattern,
 )
+from saigonos.keys import CHANNEL_SETTINGS
 from saigonos_core import apps, public_api
 from saigonos_core.app_database import CREATED, RAN
 from saigonos_core.app_gateway import ROUTE_CREATED, route_of
@@ -530,7 +531,8 @@ def test_docs_lists_every_telegram_setting():
         re.MULTILINE,
     )
 
-    assert sorted(rows) == sorted(re.findall(r"\$\{(TELEGRAM_[A-Z_]+):-", COMPOSE))
+    wanted = [name for name in CHANNEL_SETTINGS if name.startswith("TELEGRAM_")]
+    assert sorted(rows) == sorted([*wanted, *re.findall(r"\$\{(TELEGRAM_[A-Z_]+):-", COMPOSE)])
 
 
 def test_docs_lists_every_smtp_setting():
@@ -539,7 +541,7 @@ def test_docs_lists_every_smtp_setting():
     )
     names = re.findall(r"`(SMTP_[A-Z_]+)`", " ".join(cells))
 
-    assert sorted(names) == sorted(re.findall(r"\$\{(SMTP_[A-Z_]+):-", COMPOSE))
+    assert sorted(names) == sorted(name for name in CHANNEL_SETTINGS if name.startswith("SMTP_"))
 
 
 def test_docs_states_default_ports_of_smtp():

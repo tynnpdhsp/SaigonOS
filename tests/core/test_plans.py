@@ -67,8 +67,7 @@ def test_plan_of_new_app_lists_everything_it_adds(folder):
     assert plan.processes == ["duyet.bpmn"]
     assert plan.ui is True
     assert plan.warnings == [
-        "Service ai cần khóa DON_TU_AI_KEY. Hãy thêm khóa vào file .env của máy chủ "
-        "rồi chạy lệnh saigonos up."
+        "Service ai cần khóa DON_TU_AI_KEY. Quản trị viên nhập khóa ở trang Khóa và mật khẩu."
     ]
 
 

@@ -3,10 +3,9 @@ import asyncio
 import json
 import logging
 import os
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass
 
 import asyncpg
 from fastapi import APIRouter, FastAPI, HTTPException, Request
@@ -20,6 +19,7 @@ from saigonos_core import (
     automation_logs,
     colleagues,
     console,
+    console_keys,
     drafts,
     external,
     files,
@@ -36,33 +36,27 @@ from saigonos_core import (
 )
 from saigonos_core.api import UNAUTHORIZED, UNAVAILABLE, User
 from saigonos_core.automation_runner import AutomationRunner
+from saigonos_core.channels import Channels
 from saigonos_core.clamav import ClamAV
 from saigonos_core.database import Database
 from saigonos_core.deletions import Deletions
-from saigonos_core.deliveries import EMAIL, TELEGRAM, TELEGRAM_PERSONAL, Channel, Deliveries
+from saigonos_core.deliveries import Deliveries
 from saigonos_core.downloads import DownloadLinks
 from saigonos_core.flows import Flows
+from saigonos_core.keystore import KeyStore
 from saigonos_core.lake_timer import INTERVAL, LakeTimer
 from saigonos_core.metrics import PORT, Metrics
+from saigonos_core.openbao import OpenBao
 from saigonos_core.operaton import Operaton
 from saigonos_core.outbound import Outbound, networks_of
 from saigonos_core.processes import Processes
 from saigonos_core.realtime import SubscriptionTokens
 from saigonos_core.scans import Scans
 from saigonos_core.scopes import Scopes
-from saigonos_core.smtp import SmtpSettingsError
-from saigonos_core.smtp import configured as smtp_configured
+from saigonos_core.service_calls import ServiceCalls
 from saigonos_core.steps import Steps
 from saigonos_core.storage import Storage
-from saigonos_core.telegram import (
-    DEFAULT_API_URL,
-    Personal,
-    Telegram,
-    TelegramSettingsError,
-    receive_of,
-)
-from saigonos_core.telegram import configured as telegram_configured
-from saigonos_core.telegram_receiver import Receiver
+from saigonos_core.telegram import DEFAULT_API_URL
 from saigonos_core.tickets import Tickets
 from saigonos_core.tokens import TokenVerifier
 
@@ -71,17 +65,6 @@ DESCRIPTION = (
     "cần access token do Keycloak cấp trong header Authorization."
 )
 ME = "SELECT core.uid() AS uid, core.unit() AS unit, current_role AS role"
-SMTP_VARIABLES = (
-    "SMTP_HOST",
-    "SMTP_PORT",
-    "SMTP_SECURITY",
-    "SMTP_USERNAME",
-    "SMTP_PASSWORD",
-    "SMTP_FROM",
-    "SMTP_FROM_NAME",
-)
-KEY_PREFIX = "APP_KEY_"
-MISSING_GROUP = "Chưa cấu hình TELEGRAM_CHAT_ID"
 BUSY = "Hệ thống đang bận hoặc chưa sẵn sàng. Hãy thử lại sau ít giây."
 RETRY_AFTER = "5"
 OUT_OF_REACH = (
@@ -96,14 +79,6 @@ logger = logging.getLogger(__name__)
 
 def optional(name: str) -> str:
     return os.environ.get(name, "").strip()
-
-
-def app_keys() -> dict[str, str]:
-    return {
-        name.removeprefix(KEY_PREFIX): value
-        for name, value in os.environ.items()
-        if name.startswith(KEY_PREFIX) and value
-    }
 
 
 @dataclass(frozen=True)
@@ -122,22 +97,11 @@ class Settings:
     operaton_password: str
     subscription_key: str
     site_url: str
+    openbao_url: str
     telegram_api_url: str = DEFAULT_API_URL
-    telegram_bot_token: str = ""
-    telegram_chat_id: str = ""
-    telegram_topic_id: str = ""
-    telegram_receive: str = ""
-    smtp_host: str = ""
-    smtp_port: str = ""
-    smtp_security: str = ""
-    smtp_username: str = ""
-    smtp_password: str = ""
-    smtp_from: str = ""
-    smtp_from_name: str = ""
     lake_interval: float = 0
     metrics_port: int = 0
     service_networks: str = ""
-    app_keys: Mapping[str, str] = field(default_factory=dict, repr=False)
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -156,16 +120,11 @@ class Settings:
             os.environ["OPERATON_PASSWORD"],
             os.environ["SUBSCRIPTION_KEY"],
             os.environ["SAIGONOS_URL"],
+            os.environ["OPENBAO_URL"],
             optional("TELEGRAM_API_URL") or DEFAULT_API_URL,
-            *map(
-                optional,
-                ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "TELEGRAM_TOPIC_ID", "TELEGRAM_RECEIVE"),
-            ),
-            *map(optional, SMTP_VARIABLES),
             lake_interval=INTERVAL,
             metrics_port=PORT,
             service_networks=optional("SERVICE_NETWORKS"),
-            app_keys=app_keys(),
         )
 
 
@@ -209,68 +168,6 @@ async def me(request: Request, user: User) -> Me:
     return Me(**row)
 
 
-def worker_of(
-    settings: Settings,
-    database: Database,
-    channel: Channel,
-    configured: Callable[..., Any],
-    values: tuple[str, ...],
-) -> Deliveries:
-    try:
-        sender = configured(*values)
-    except (TelegramSettingsError, SmtpSettingsError) as error:
-        return Deliveries(database, settings.site_url, channel, problem=str(error))
-    return Deliveries(database, settings.site_url, channel, sender)
-
-
-def telegram_of(settings: Settings) -> tuple[Telegram | None, str | None]:
-    try:
-        telegram = telegram_configured(
-            settings.telegram_api_url,
-            settings.telegram_bot_token,
-            settings.telegram_chat_id,
-            settings.telegram_topic_id,
-        )
-    except TelegramSettingsError as error:
-        return None, str(error)
-    return telegram, None
-
-
-def receiver_of(
-    settings: Settings, database: Database, telegram: Telegram | None
-) -> Receiver | None:
-    if telegram is None:
-        return None
-    try:
-        receive = receive_of(settings.telegram_receive)
-    except TelegramSettingsError as error:
-        logger.error("%s. Service core không đọc tin của bot Telegram", error)
-        return None
-    return Receiver(database, telegram) if receive else None
-
-
-def deliveries_of(
-    settings: Settings, database: Database, telegram: Telegram | None, problem: str | None
-) -> tuple[Deliveries, ...]:
-    group = telegram if telegram is not None and telegram.chat_id is not None else None
-    missing = MISSING_GROUP if telegram is not None and group is None else None
-    personal = Personal(telegram) if telegram is not None else None
-    email = (
-        settings.smtp_host,
-        settings.smtp_port,
-        settings.smtp_security,
-        settings.smtp_username,
-        settings.smtp_password,
-        settings.smtp_from,
-        settings.smtp_from_name,
-    )
-    return (
-        Deliveries(database, settings.site_url, TELEGRAM, group, problem, missing=missing),
-        Deliveries(database, settings.site_url, TELEGRAM_PERSONAL, personal, problem),
-        worker_of(settings, database, EMAIL, smtp_configured, email),
-    )
-
-
 def create_app(
     settings: Settings | None = None,
     database: Database | None = None,
@@ -281,7 +178,9 @@ def create_app(
     deliveries: Sequence[Deliveries] | None = None,
     scopes: Scopes | None = None,
     outbound: Outbound | None = None,
-    receiver: Receiver | None = None,
+    keys: KeyStore | None = None,
+    channels: Channels | None = None,
+    calls: ServiceCalls | None = None,
     flows: Flows | None = None,
     automations: AutomationRunner | None = None,
 ) -> FastAPI:
@@ -304,10 +203,11 @@ def create_app(
     steps = steps or Steps(database, operaton, definitions)
     flows = flows or Flows(database, operaton)
     automations = automations or AutomationRunner(database)
-    telegram, telegram_problem = telegram_of(settings)
-    deliveries = tuple(deliveries or deliveries_of(settings, database, telegram, telegram_problem))
-    receiver = receiver or receiver_of(settings, database, telegram)
-    receivers = [receiver] if receiver is not None else []
+    keys = keys or KeyStore(OpenBao(settings.openbao_url))
+    channels = channels or Channels(keys, database, settings.site_url, settings.telegram_api_url)
+    deliveries = tuple(deliveries or channels.deliveries)
+    outbound = outbound or Outbound(networks)
+    calls = calls or ServiceCalls(database, keys, outbound)
 
     timers = [LakeTimer(settings.lake_interval)] if settings.lake_interval else []
     metrics = Metrics(database, settings.metrics_port) if settings.metrics_port else None
@@ -317,7 +217,7 @@ def create_app(
         await database.open()
         if metrics is not None:
             await metrics.start()
-        followers = (flows, automations, *deliveries, *receivers, *timers)
+        followers = (flows, automations, calls, channels, *deliveries, *timers)
         running = (scans, deletions, steps, *followers)
         workers = [asyncio.create_task(worker.run()) for worker in running]
         yield
@@ -355,13 +255,13 @@ def create_app(
     app.state.flows = flows
     app.state.automations = automations
     app.state.deliveries = deliveries
-    app.state.telegram = telegram
-    app.state.receiver = receiver
+    app.state.keys = keys
+    app.state.channels = channels
     app.state.subscription_tokens = SubscriptionTokens(settings.subscription_key)
     app.state.timers = timers
     app.state.metrics = metrics
     app.state.apps_folder = ui.APPS
-    app.state.outbound = outbound or Outbound(settings.app_keys, networks)
+    app.state.outbound = outbound
     app.add_exception_handler(RequestValidationError, invalid_request)
     for kind in OUT_OF_REACH:
         app.add_exception_handler(kind, out_of_reach)
@@ -379,6 +279,7 @@ def create_app(
     app.include_router(portal.router)
     app.include_router(ui.router)
     app.include_router(console.router)
+    app.include_router(console_keys.router)
     app.include_router(drafts.router)
     app.include_router(workdays.router)
     app.include_router(automation_logs.router)

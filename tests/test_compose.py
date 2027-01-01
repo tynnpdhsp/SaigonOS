@@ -306,8 +306,18 @@ def test_remove_passes_purge_and_yes(home, cli, docker):
 
     assert result.exit_code == 0
     assert docker.calls == [
-        f"{home.resolve()}: compose run --rm apps remove nghi-phep --purge --yes"
+        f"{home.resolve()}: compose run --rm apps remove nghi-phep --purge --yes",
+        f"{home.resolve()}: compose exec -T core python -m saigonos_core.keystore forget nghi-phep",
     ]
+
+
+def test_purge_tells_when_keys_could_not_be_deleted(home, cli, docker):
+    docker.reply("keystore", error="Không gọi được OpenBao", code=1)
+
+    result = cli("remove", "--home", home, "nghi-phep", "--purge", "--yes")
+
+    assert result.exit_code == 1
+    assert "Chưa xóa được khóa của ứng dụng nghi-phep trong OpenBao" in result.output
 
 
 def test_failed_remove_keeps_copy(home, cli, docker):

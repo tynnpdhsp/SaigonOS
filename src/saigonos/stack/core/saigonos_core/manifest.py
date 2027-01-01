@@ -24,6 +24,7 @@ from pydantic import (
 from pydantic.json_schema import GenerateJsonSchema
 from pydantic_core import InitErrorDetails, PydanticCustomError, core_schema
 
+from saigonos_core.automation_checks import service_flaws
 from saigonos_core.bpmn import Finding, check_processes
 from saigonos_core.entities import (
     ENTITIES,
@@ -194,6 +195,7 @@ FOLDER_RULE = (
     "Mỗi cấp gồm chữ cái không dấu, chữ số, dấu chấm, dấu gạch ngang, dấu gạch dưới "
     "và không bắt đầu bằng dấu chấm."
 )
+WRONG_SHAPE = "Giá trị không đúng dạng."
 RULES = {
     ("name",): (
         "Tên ứng dụng gồm các cụm chữ thường không dấu và chữ số, nối với nhau bằng "
@@ -209,6 +211,7 @@ RULES = {
     ("database",): FOLDER_RULE,
     ("processes",): FOLDER_RULE,
     ("ui",): FOLDER_RULE,
+    ("data",): FOLDER_RULE,
     ("access", "paths"): (
         "Đường dẫn bắt đầu bằng dấu /, tính từ /apps/<tên ứng dụng>/api. Đường dẫn gồm "
         "chữ cái không dấu, chữ số, dấu chấm, dấu gạch ngang, dấu gạch dưới, dấu / và dấu *. "
@@ -641,7 +644,7 @@ class ExternalService(BaseModel):
         pattern=KEY_PATTERN,
         max_length=KEY_LENGTH,
         description=(
-            "Tên biến chứa khóa của service trong file .env. Tên bắt đầu bằng tên ứng dụng viết "
+            "Tên khóa của service, được nhập trên console. Tên bắt đầu bằng tên ứng dụng viết "
             "hoa, dấu gạch ngang đổi thành dấu gạch dưới. Ví dụ: NGHI_PHEP_API_KEY."
         ),
     )
@@ -874,7 +877,7 @@ class Manifest(BaseModel):
         max_length=SERVICES,
         description=(
             "Các service bên ngoài mà ứng dụng gọi qua service core. Service core gắn khóa "
-            "trong file .env vào lời gọi, nên khóa không tới trình duyệt."
+            "lưu trong OpenBao vào lời gọi, nên khóa không tới trình duyệt."
         ),
     )
 
@@ -1049,6 +1052,20 @@ class Manifest(BaseModel):
             raise ValidationError.from_exception_data("services", errors)
         return services
 
+    @model_validator(mode="after")
+    def automations_call_declared_services(self) -> "Manifest":
+        errors = [
+            InitErrorDetails(
+                type=PydanticCustomError("automation", "{problem}", {"problem": text}),
+                loc=("entities", *path),
+                input=None,
+            )
+            for path, text in service_flaws(self.entities, self.services)
+        ]
+        if errors:
+            raise ValidationError.from_exception_data("entities", errors)
+        return self
+
 
 class Problem(NamedTuple):
     location: str
@@ -1112,7 +1129,7 @@ def message(error: Any) -> str:
         return "Nội dung của bản khai báo phải là một đối tượng JSON."
     path = tuple(part for part in without_rule_kind(error["loc"]) if isinstance(part, str))
     if kind == "string_pattern_mismatch":
-        return RULES[path]
+        return RULES.get(path, WRONG_SHAPE)
     if kind == "literal_error" and path in LITERALS:
         return LITERALS[path]
     return MESSAGES.get(kind, "Giá trị không hợp lệ.").format(**error.get("ctx", {}))

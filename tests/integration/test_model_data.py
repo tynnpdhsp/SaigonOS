@@ -2,12 +2,12 @@
 import json
 import shutil
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from app_api import AppApi, install, refusal
+from app_api import AppApi, install, refusal, today_of
 
 from saigonos_core.conditions import Condition, Subject, condition_sql
 from saigonos_core.expressions import ZONE, Operand, formula_sql, quote, read_formula
@@ -156,9 +156,9 @@ def test_request_is_saved_with_its_lines_and_totals(shop):
     second = save(shop, shop.staff, {"noi_dung": "Giấy in"}, lines[:1])
 
     row = shop.api.row(shop.staff, "de_nghi", first)
-    year = date.today().year
+    today = today_of(shop.api.stack)
     assert (row["so_dong"], row["tong_tien"], row["thue"]) == (2, 4_200_000, 420_000)
-    assert row["ngay_can"] == date.today().isoformat()
+    assert row["ngay_can"] == today.isoformat()
     assert lines_of(shop, shop.staff, first, "so_luong", "don_gia", "thanh_tien") == [
         [10, 70_000, 700_000],
         [1, 3_500_000, 3_500_000],
@@ -166,7 +166,7 @@ def test_request_is_saved_with_its_lines_and_totals(shop):
     numbers = [
         int(shop.api.row(shop.staff, "de_nghi", item)["so"][-4:]) for item in (first, second)
     ]
-    assert row["so"].startswith(f"DN-{year}-")
+    assert row["so"].startswith(f"DN-{today.year}-")
     assert numbers[1] == numbers[0] + 1
 
 

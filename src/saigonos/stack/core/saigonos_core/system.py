@@ -68,6 +68,7 @@ PAGES = (
     Page("operaton", "Quy trình", "http://operaton:8080/operaton/health"),
     Page("centrifugo", "Cập nhật tức thời", "http://centrifugo:9000/health"),
     Page("etcd", "Cấu hình của API Gateway", "http://etcd:2379/health"),
+    Page("openbao", "Kho khóa và mật khẩu", "http://openbao:8200/v1/sys/health"),
 )
 # Lời gọi này đã đi qua cả bốn service nên không cần gọi thử
 ANSWERED = (

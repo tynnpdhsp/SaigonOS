@@ -144,17 +144,11 @@ def bot():
 
 
 @pytest.fixture
-def app(settings, links, scans, steps, deliveries, telegram_reader, bot):
-    app = create_app(
-        settings,
-        links,
-        scans=scans,
-        steps=steps,
-        deliveries=deliveries,
-        receiver=telegram_reader,
+def app(settings, links, scans, steps, deliveries, channels, bot):
+    channels.telegram, channels.receiver = bot, object()
+    return create_app(
+        settings, links, scans=scans, steps=steps, deliveries=deliveries, channels=channels
     )
-    app.state.telegram = bot
-    return app
 
 
 @pytest.fixture
@@ -265,7 +259,7 @@ def test_codes_of_other_accounts_do_not_count(client, links, realm):
     ids=["chua-co-bot", "khong-doc-tin"],
 )
 def test_link_url_needs_bot_whose_messages_core_reads(app, client, links, realm, missing, detail):
-    setattr(app.state, missing, None)
+    setattr(app.state.channels, missing, None)
 
     reply = create(client, realm)
 
@@ -316,7 +310,7 @@ def test_status_of_linked_account_has_telegram_name_but_not_chat(client, links, 
 @pytest.mark.parametrize("missing", ["telegram", "receiver"], ids=["chua-co-bot", "khong-doc-tin"])
 def test_status_tells_that_link_url_cannot_be_made(app, client, links, realm, missing):
     links.add_link(realm.subject)
-    setattr(app.state, missing, None)
+    setattr(app.state.channels, missing, None)
 
     reply = client.get("/telegram/link", headers=bearer(realm))
 

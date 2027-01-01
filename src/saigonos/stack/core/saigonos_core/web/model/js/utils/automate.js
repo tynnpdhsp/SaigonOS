@@ -13,6 +13,12 @@ const ROUNDS = 5;
 const PLACE = /\{([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?)\}/g;
 const IMMEDIATE = new Set(["create", "change", "state"]);
 
+// Bản xem thử không gọi service thật, nên ghi một kết quả mẫu
+function sampleOf(field, service) {
+  const samples = { integer: 1, number: 1, boolean: true, date: today(), datetime: new Date().toISOString(), choice: field.choices?.[0]?.value };
+  return samples[field.type] ?? `Kết quả mẫu của service ${service}`.slice(0, field.max_length ?? undefined);
+}
+
 // Bản xem thử của các việc tự động: chạy khi thêm dòng, đổi trường và chuyển trạng thái
 export function automation({ model, tables, crowd, readerOf, ledger, flow }) {
   const rowsOf = (entity) => (tables[entity.name] ??= []);
@@ -85,6 +91,9 @@ export function automation({ model, tables, crowd, readerOf, ledger, flow }) {
     } else if (doing.kind === "add") {
       const target = model.entity(doing.table);
       ledger.add(target, valuesOf(entity, row, target, doing.values), true);
+    } else if (doing.kind === "call") {
+      const answers = (doing.results ?? []).map(({ field }) => [field, sampleOf(entity.field(field), doing.service)]);
+      ledger.change(entity, row.id, Object.fromEntries(answers), true);
     } else {
       flow.go(entity, row.id, doing.action);
     }

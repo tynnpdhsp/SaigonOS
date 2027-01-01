@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { confirm } from "../../../shared/js/components/dialog.js";
 import { h } from "../../../shared/js/components/dom.js";
-import { button, outside } from "../../../shared/js/components/link.js";
+import { button, link, outside } from "../../../shared/js/components/link.js";
 import { notice } from "../../../shared/js/components/notice.js";
 import { facts, list, panel, tag } from "../../../shared/js/components/panel.js";
 import { row, table } from "../../../shared/js/components/table.js";
@@ -26,7 +26,7 @@ function servicesTable(app) {
       service.ready ? tag("Đang bật", "green") : tag("Thiếu khóa", "gold"),
     ),
   );
-  return table([["Tên"], ["Địa chỉ"], ["Khóa trong file .env"], ["Trạng thái"]], rows, "");
+  return table([["Tên"], ["Địa chỉ"], ["Khóa"], ["Trạng thái"]], rows, "");
 }
 
 export async function appPage({ params: [name], signal, go }) {
@@ -86,7 +86,7 @@ export async function appPage({ params: [name], signal, go }) {
       ),
       membersPanel(app, signal),
       app.installed && automated.automations.length > 0 ? automationsPanel(app, automated) : null,
-      app.services.length > 0 ? panel("Service bên ngoài", servicesTable(app), { flush: true }) : null,
+      app.services.length > 0 ? panel("Service bên ngoài", servicesTable(app), { flush: true, tools: link("khoa", "Nhập và đổi khóa") }) : null,
       versionsPanel(app, versions, { go, fail }),
     ],
   };

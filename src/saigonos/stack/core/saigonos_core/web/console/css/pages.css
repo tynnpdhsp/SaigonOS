@@ -137,3 +137,24 @@ form > .account-actions {
     justify-self: start;
   }
 }
+
+.address-text {
+  overflow-wrap: anywhere;
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.with-button {
+  display: flex;
+  gap: 8px;
+}
+
+.with-button .input {
+  flex: 1;
+}

@@ -12,7 +12,7 @@ import { listAutomations, listRuns, PAGE_SIZE, retryRuns } from "../services/aut
 
 const PAUSE = 1500;
 const HEADERS = [["Lúc"], ["Tự động hóa"], ["Dòng"], ["Kết quả"], [""]];
-const RESULTS = { done: ["Đã xong", "green"], failed: ["Bị lỗi", "red"], stopped: ["Đã dừng", "gold"], waiting: ["Đang chờ", "blue"] };
+const RESULTS = { done: ["Đã xong", "green"], failed: ["Bị lỗi", "red"], stopped: ["Đã dừng", "gold"], waiting: ["Đang chờ", "blue"], calling: ["Đang gọi service", "blue"] };
 
 export async function runsPage({ params: [name], query, signal, go }) {
   const status = query.get("ket-qua") ?? "";

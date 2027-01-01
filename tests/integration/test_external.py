@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from console_api import Console
 
 pytestmark = pytest.mark.integration
 
@@ -277,7 +278,10 @@ def test_call_that_is_not_declared_is_refused(caddy_stack, listed, ai):
 def test_service_without_key_is_off(caddy_stack, listed):
     reply = call(caddy_stack, "GET", f"/core/ext/{APP}/tat/models", listed["token"])
 
-    assert detail(reply) == (503, "Service tat đang tắt vì file .env chưa có khóa TRO_LY_TAT_KEY")
+    assert detail(reply) == (
+        503,
+        "Service tat đang tắt vì chưa có khóa TRO_LY_TAT_KEY trên console",
+    )
 
 
 def test_network_of_core_stays_closed_even_when_listed(caddy_stack, listed):
@@ -507,6 +511,55 @@ def test_reply_after_seventy_seconds_still_reaches_browser(caddy_stack, listed):
     assert time.monotonic() - started >= LONG_WAIT
 
 
+def sent_key(stack, listed, ai):
+    token = stack.app_token(listed["user"], APP)
+    reply = call(stack, "POST", CHAT, token, body={"messages": []})
+    assert reply.status == 200, reply.body
+    return ai.requests[-1][2]["authorization"]
+
+
+def test_key_changed_on_console_is_used_by_next_call_and_old_one_comes_back(
+    caddy_stack, listed, ai
+):
+    console = Console(caddy_stack)
+    path = f"apps/{APP}/{KEY}"
+    fresh = f"sk-moi-{secrets.token_urlsafe(24)}"
+
+    saved = console.call("PUT", f"keys/{path}", {"value": fresh})
+    assert saved.status == 204, saved.body
+    assert sent_key(caddy_stack, listed, ai) == f"Bearer {fresh}"
+
+    shown = console.call("GET", "keys")
+    versions = console.json("GET", f"keys/history/{path}")
+    assert fresh.encode() not in shown.body
+    assert [(item["version"], item["current"], item["action"]) for item in versions] == [
+        (2, True, "set"),
+        (1, False, "import"),
+    ]
+    [service] = [item for item in json.loads(shown.body)["services"] if item["service"] == "ai"]
+    assert (service["ready"], service["last_status"]) == (True, 200)
+    assert console.call("POST", f"keys/reuse/{path}", {"version": 1}).status == 204
+    assert sent_key(caddy_stack, listed, ai) == f"Bearer {listed['secret']}"
+
+
+def test_other_user_cannot_reach_keys(caddy_stack, listed):
+    for token in (None, listed["token"]):
+        reply = call(caddy_stack, "GET", "/console/api/keys", token)
+        assert reply.status in (401, 403), reply.body
+
+
+def test_moved_key_is_no_longer_in_env_or_container_settings(caddy_stack, listed):
+    settings = caddy_stack.inspect(caddy_stack.container("core"), "{{json .Config.Env}}")
+
+    assert KEY not in caddy_stack.env
+    assert listed["secret"] not in settings
+    store = caddy_stack.compose_result(
+        "run", "--rm", "-T", "backup", "-C", "/openbao", "-cf", "-", "."
+    )
+    assert store.returncode == 0
+    assert listed["secret"] not in store.stdout
+
+
 def test_key_stays_out_of_audit_log_and_logs(caddy_stack, listed):
     secret = listed["secret"]
     [[audited]] = caddy_stack.sql(
@@ -529,7 +582,7 @@ def test_doctor_reports_services_and_listed_networks(caddy_stack, listed):
     assert result.returncode == 0, result.stdout
     assert re.search(rf"BÌNH THƯỜNG +Service {APP}/ai +đang bật\n", result.stdout)
     assert re.search(
-        rf"BÌNH THƯỜNG +Service {APP}/tat +đang tắt vì file \.env chưa có khóa TRO_LY_TAT_KEY\n",
+        rf"BÌNH THƯỜNG +Service {APP}/tat +đang tắt vì chưa có khóa TRO_LY_TAT_KEY\. Khóa",
         result.stdout,
     )
     assert re.search(

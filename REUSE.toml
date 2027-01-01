@@ -15,7 +15,7 @@ path = ["docs/assets/**/*.png", "docs/assets/**/*.ico"]
 SPDX-FileCopyrightText = "2026 SaigonOS contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
-# Logo của APISIX, Centrifugo, Coraza, SeaweedFS, Operaton, OPA, Alloy, PostgREST và các biểu tượng của Simple Icons
+# Logo của APISIX, Centrifugo, Coraza, SeaweedFS, Operaton, OPA, OpenBao, Alloy, PostgREST và các biểu tượng của Simple Icons
 [[annotations]]
 path = "docs/assets/architecture.svg"
 SPDX-FileCopyrightText = [
@@ -28,7 +28,8 @@ SPDX-FileCopyrightText = [
     "2013-2024 Camunda Services GmbH",
     "2016 The OPA Authors",
     "Grafana Labs",
+    "OpenBao a Series of LF Projects, LLC",
     "2014 Joe Nelson",
     "2019 Steve Chavez",
 ]
-SPDX-License-Identifier = "Apache-2.0 AND MIT AND CC0-1.0"
+SPDX-License-Identifier = "Apache-2.0 AND MIT AND CC0-1.0 AND MPL-2.0"

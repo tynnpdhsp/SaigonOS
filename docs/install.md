@@ -68,7 +68,9 @@ Lệnh `saigonos` chỉ có trong môi trường `saigonos`. Do đó, mỗi lầ
 saigonos init
 ```
 
-Lệnh tạo thư mục làm việc `~/saigonos`, gồm file `compose.yaml`, thư mục `config`, thư mục `apps` chứa các ứng dụng và file `.env` chứa các mật khẩu ngẫu nhiên. Hệ thống dùng các cổng 9080, 9180, 9280, 9380 và 9480. Khi một cổng đã có chương trình khác dùng, chọn cổng khác theo trang [Cấu hình](admin/configuration.md).
+Lệnh tạo thư mục làm việc `~/saigonos`, gồm file `compose.yaml`, thư mục `config`, thư mục `apps` chứa các ứng dụng và file `.env` chứa các mật khẩu ngẫu nhiên. Thư mục `openbao` chứa [file khóa mở OpenBao](admin/keys.md#file-khóa-mở-openbao). Hãy giữ riêng một bản của file `openbao/unseal.key`, vì gói sao lưu không có file này.
+
+Hệ thống dùng các cổng 9080, 9180, 9280, 9380 và 9480. Khi một cổng đã có chương trình khác dùng, chọn cổng khác theo trang [Cấu hình](admin/configuration.md).
 
 ### 3. Khởi động các service
 

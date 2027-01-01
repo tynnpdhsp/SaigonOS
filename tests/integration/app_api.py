@@ -4,6 +4,7 @@ import json
 import re
 import secrets
 import time
+from datetime import date
 from urllib.parse import urlencode
 
 KEEP = {"Prefer": "return=representation"}
@@ -32,6 +33,11 @@ def named(stack, user, first, last):
     reply = stack.admin("PUT", f"/users/{user.id}", found | {"firstName": first, "lastName": last})
     assert reply.status == 204, reply.body
     return user
+
+
+def today_of(stack):
+    [[today]] = stack.sql("SELECT (now() AT TIME ZONE core.system_timezone())::date")
+    return date.fromisoformat(today)
 
 
 def refresh(stack):

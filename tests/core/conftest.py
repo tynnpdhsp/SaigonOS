@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import json
 import time
+from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
@@ -12,7 +13,9 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from jwt.algorithms import RSAAlgorithm
 
+from saigonos_core.keystore import KeyStore
 from saigonos_core.main import Settings
+from saigonos_core.openbao import Stored, Version
 from saigonos_core.scopes import Scope
 
 JWKS_PATH = "/auth/realms/saigonos/protocol/openid-connect/certs"
@@ -269,9 +272,76 @@ def deliveries():
     return FakeWorker(), FakeWorker()
 
 
+class FakeVault:
+    def __init__(self):
+        self.stored = {}
+        self.deleted = set()
+        self.problem = None
+        self.reads = []
+
+    def check(self):
+        if self.problem is not None:
+            raise self.problem
+
+    def read(self, path, version=None):
+        self.check()
+        self.reads.append(path)
+        versions = self.stored.get(path, [])
+        number = version or len(versions)
+        if not 0 < number <= len(versions) or (path, number) in self.deleted:
+            return None
+        return Stored(dict(versions[number - 1]), number)
+
+    def write(self, path, data):
+        self.check()
+        self.stored.setdefault(path, []).append(dict(data))
+        return len(self.stored[path])
+
+    def delete(self, path):
+        self.check()
+        self.deleted.add((path, len(self.stored[path])))
+
+    def forget(self, path):
+        self.check()
+        self.stored.pop(path, None)
+        self.deleted = {item for item in self.deleted if item[0] != path}
+
+    def names(self, path):
+        self.check()
+        inner = [
+            name.removeprefix(f"{path}/") for name in self.stored if name.startswith(f"{path}/")
+        ]
+        return sorted({f"{name.partition('/')[0]}/" if "/" in name else name for name in inner})
+
+    def versions(self, path):
+        self.check()
+        moment = datetime(2027, 1, 2, tzinfo=UTC)
+        return [
+            Version(number, moment + timedelta(hours=number), (path, number) not in self.deleted)
+            for number in range(len(self.stored.get(path, [])), 0, -1)
+        ]
+
+
+class FakeChannels(FakeWorker):
+    def __init__(self):
+        super().__init__()
+        self.telegram = None
+        self.receiver = None
+
+
 @pytest.fixture
-def telegram_reader():
-    return FakeWorker()
+def channels():
+    return FakeChannels()
+
+
+@pytest.fixture
+def vault():
+    return FakeVault()
+
+
+@pytest.fixture
+def keys(vault):
+    return KeyStore(vault)
 
 
 class FakeScopes:
@@ -321,4 +391,5 @@ def settings(realm):
         operaton_password="mat-khau-tai-khoan-core",
         subscription_key="khoa-ky-token-kenh-cua-centrifugo",
         site_url="https://dx.example.com",
+        openbao_url="http://127.0.0.1:9",
     )

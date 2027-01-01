@@ -17,10 +17,15 @@ FAKE_DOCKER = """\
 #!/bin/sh
 dir="${0%/*}"
 printf '%s\\n' "$(pwd -P): $*" >> "$dir/calls"
-case "$*" in *" -xf -"|*"--dbname=postgres --no-psqlrc --quiet") cat > "$dir/$2.in" ;; esac
-[ -f "$dir/$2.out" ] && cat "$dir/$2.out"
-[ -f "$dir/$2.err" ] && cat "$dir/$2.err" >&2
-[ -f "$dir/$2.code" ] && exit "$(cat "$dir/$2.code")"
+name="$2"
+case "$*" in
+    *" saigonos_core.keystore import") name=keystore; cat > "$dir/keystore.in" ;;
+    *" saigonos_core.keystore "*) name=keystore ;;
+    *" -xf -"|*"--dbname=postgres --no-psqlrc --quiet") cat > "$dir/$2.in" ;;
+esac
+[ -f "$dir/$name.out" ] && cat "$dir/$name.out"
+[ -f "$dir/$name.err" ] && cat "$dir/$name.err" >&2
+[ -f "$dir/$name.code" ] && exit "$(cat "$dir/$name.code")"
 exit 0
 """
 ESCAPED = re.compile(r"\\[xuU][0-9a-fA-F]")
@@ -41,6 +46,14 @@ class FakeDocker:
         (self.directory / f"{subcommand}.out").write_text(output, encoding="utf-8")
         (self.directory / f"{subcommand}.err").write_text(error, encoding="utf-8")
         (self.directory / f"{subcommand}.code").write_text(str(code), encoding="utf-8")
+
+    def keys(self, apps=None, telegram=None, email=None):
+        channel = {"ready": False, "problem": None}
+        channels = {
+            "channels/telegram": channel | {"receive": False} | (telegram or {}),
+            "channels/email": channel | (email or {}),
+        }
+        self.reply("keystore", json.dumps({"apps": apps or {}, "channels": channels}))
 
     def services(self, config, rows, array=False):
         lines = json.dumps(rows) if array else "\n".join(json.dumps(row) for row in rows)
@@ -118,7 +131,9 @@ def docker(tmp_path, monkeypatch):
     script.write_text(FAKE_DOCKER, encoding="utf-8")
     script.chmod(0o755)
     monkeypatch.setenv("PATH", f"{directory}{os.pathsep}{os.environ['PATH']}")
-    return FakeDocker(directory)
+    fake = FakeDocker(directory)
+    fake.keys()
+    return fake
 
 
 @pytest.fixture

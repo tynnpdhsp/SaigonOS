@@ -3,6 +3,7 @@ import json
 import re
 import socket
 import ssl
+from collections.abc import Mapping
 from contextlib import suppress
 from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from typing import Any, NamedTuple
@@ -106,9 +107,7 @@ def outcome_of(status: int, content: bytes) -> Outcome:
     if status >= 400:
         moved = number(parameters_of(data).get("migrate_to_chat_id"))
         if moved is not None:
-            detail += (
-                f". Nhóm đã được chuyển thành supergroup. Hãy đổi TELEGRAM_CHAT_ID thành {moved}"
-            )
+            detail += f". Nhóm đã được chuyển thành supergroup. Hãy đổi mã nhóm thành {moved}"
         return Outcome(FAILED, detail)
     return Outcome(UNKNOWN, detail)
 
@@ -262,27 +261,26 @@ def receive_of(value: str) -> bool:
         return True
     if choice == "false":
         return False
-    raise TelegramSettingsError("TELEGRAM_RECEIVE chỉ nhận giá trị true hoặc false")
+    raise TelegramSettingsError("việc đọc tin của bot chỉ nhận giá trị true hoặc false")
 
 
 def configured(api_url: str, token: str, chat_id: str, topic_id: str) -> Telegram | None:
     if not (token or chat_id or topic_id):
         return None
     if not token:
-        raise TelegramSettingsError("thiếu TELEGRAM_BOT_TOKEN")
+        raise TelegramSettingsError("thiếu token của bot")
     if topic_id and not chat_id:
-        raise TelegramSettingsError("thiếu TELEGRAM_CHAT_ID")
+        raise TelegramSettingsError("thiếu mã nhóm")
     if not TOKEN.fullmatch(token):
         raise TelegramSettingsError(
-            "TELEGRAM_BOT_TOKEN không có dạng <số>:<chuỗi> như token do BotFather cấp"
+            "token của bot không có dạng <số>:<chuỗi> như token do BotFather cấp"
         )
     if chat_id and not CHAT.fullmatch(chat_id):
         raise TelegramSettingsError(
-            "TELEGRAM_CHAT_ID phải là mã nhóm dạng số, ví dụ -1001234567890, "
-            "hoặc tên nhóm dạng @ten_nhom"
+            "mã nhóm phải là số, ví dụ -1001234567890, hoặc tên nhóm dạng @ten_nhom"
         )
     if topic_id and not TOPIC.fullmatch(topic_id):
-        raise TelegramSettingsError("TELEGRAM_TOPIC_ID phải là số nguyên dương")
+        raise TelegramSettingsError("mã chủ đề phải là số nguyên dương")
     try:
         parts = urlsplit(api_url)
         valid = parts.scheme in ("http", "https") and bool(parts.hostname)
@@ -293,3 +291,10 @@ def configured(api_url: str, token: str, chat_id: str, topic_id: str) -> Telegra
     if not valid:
         raise TelegramSettingsError("TELEGRAM_API_URL phải có dạng https://tên-máy")
     return Telegram(api_url, token, chat_id, int(topic_id) if topic_id else None)
+
+
+def checked(data: Mapping[str, str], api_url: str = DEFAULT_API_URL) -> Telegram | None:
+    receive_of(data.get("receive", ""))
+    return configured(
+        api_url, data.get("bot_token", ""), data.get("chat_id", ""), data.get("topic_id", "")
+    )

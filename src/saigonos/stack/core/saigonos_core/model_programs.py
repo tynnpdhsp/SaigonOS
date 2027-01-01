@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
+import re
 from collections.abc import Callable, Iterable
 from typing import NamedTuple
 
@@ -74,6 +75,7 @@ TAKES_OF = {
     "send": "(jsonb)",
     "result": "(bigint)",
 }
+STAGE = re.compile("run[0-9]+")
 NOT_EDITOR = "Vai trò của bạn không được nhập hoặc sửa trường {field}."
 AFTER_START = "{end} phải sau {start}."
 NOT_BEFORE_START = "{end} không được trước {start}."
@@ -118,6 +120,9 @@ def removal(entity: str, name: str) -> list[str]:
         return [f"DROP INDEX IF EXISTS {called}"]
     if kind == "no_overlap":
         return [f"ALTER TABLE {table} DROP CONSTRAINT IF EXISTS {called}"]
+    if STAGE.fullmatch(kind):
+        called = quoted(f"{kind}_{entity}_{rule}")
+        return [f"DROP FUNCTION IF EXISTS {called}(bigint, bigint, jsonb)"]
     if kind in TAKES_OF:
         called = quoted("_".join(filter(None, (kind, entity, rule))))
         return [f"DROP FUNCTION IF EXISTS {called}{TAKES_OF[kind]}"]

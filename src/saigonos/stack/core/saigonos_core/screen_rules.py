@@ -17,6 +17,7 @@ SCREEN_RULES = {
             (("date",), "tu_ngay"),
             (("until",), "den_ngay"),
             (("image",), "anh"),
+            (("label",), "ten"),
         )
     },
     ("views", "title"): TITLE_RULE,

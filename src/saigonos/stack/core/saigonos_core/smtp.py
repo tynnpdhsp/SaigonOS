@@ -3,6 +3,7 @@ import ipaddress
 import re
 import smtplib
 import ssl
+from collections.abc import Mapping
 from contextlib import suppress
 from datetime import UTC, datetime
 from email.headerregistry import Address
@@ -176,7 +177,7 @@ def port_of(value: str, security: str) -> int:
     if not value:
         return PORTS[security]
     if not value.isdigit() or not 1 <= int(value) <= 65535:
-        raise SmtpSettingsError("SMTP_PORT phải là số từ 1 đến 65535")
+        raise SmtpSettingsError("cổng phải là số từ 1 đến 65535")
     return int(value)
 
 
@@ -186,8 +187,7 @@ def host_of(value: str) -> str:
     with suppress(ValueError):
         return str(ipaddress.IPv6Address(value))
     raise SmtpSettingsError(
-        "SMTP_HOST chỉ gồm tên hoặc địa chỉ IP của máy chủ SMTP, ví dụ smtp.gmail.com. "
-        "Cổng được đặt bằng SMTP_PORT"
+        "máy chủ SMTP chỉ gồm tên hoặc địa chỉ IP, ví dụ smtp.gmail.com. Cổng được ghi riêng"
     )
 
 
@@ -203,24 +203,29 @@ def configured(
     if not any((host, port, security, username, password, sender, name)):
         return None
     if not host:
-        raise SmtpSettingsError("thiếu SMTP_HOST")
+        raise SmtpSettingsError("thiếu máy chủ SMTP")
     if not sender:
-        raise SmtpSettingsError("thiếu SMTP_FROM")
+        raise SmtpSettingsError("thiếu địa chỉ người gửi")
     if not security:
         security = TLS if port == str(PORTS[TLS]) else STARTTLS
     if security not in PORTS:
-        raise SmtpSettingsError("SMTP_SECURITY phải là starttls, tls hoặc none")
+        raise SmtpSettingsError("kiểu mã hóa phải là starttls, tls hoặc none")
     number = port_of(port, security)
     if not is_address(sender):
-        raise SmtpSettingsError("SMTP_FROM phải là một địa chỉ email, ví dụ thong-bao@example.com")
+        raise SmtpSettingsError("người gửi phải là một địa chỉ email, ví dụ thong-bao@example.com")
     if CONTROL.search(name):
-        raise SmtpSettingsError("SMTP_FROM_NAME không được chứa ký tự điều khiển")
+        raise SmtpSettingsError("tên người gửi không được chứa ký tự điều khiển")
     if username and not password:
-        raise SmtpSettingsError("thiếu SMTP_PASSWORD")
+        raise SmtpSettingsError("thiếu mật khẩu")
     if password and not username:
-        raise SmtpSettingsError("thiếu SMTP_USERNAME")
+        raise SmtpSettingsError("thiếu tài khoản")
     if password and security == NONE:
         raise SmtpSettingsError(
-            "mật khẩu không được gửi khi SMTP_SECURITY là none. Hãy dùng starttls hoặc tls"
+            "mật khẩu không được gửi qua kết nối không mã hóa. Hãy dùng starttls hoặc tls"
         )
     return Smtp(host_of(host), number, security, username, password, sender, name)
+
+
+def checked(data: Mapping[str, str]) -> Smtp | None:
+    names = ("host", "port", "security", "username", "password", "sender", "name")
+    return configured(*(data.get(name, "") for name in names))

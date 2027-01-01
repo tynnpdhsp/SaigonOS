@@ -10,6 +10,8 @@ from click.testing import CliRunner
 
 from saigonos import __version__
 from saigonos.cli import main
+from saigonos.home import init_home
+from saigonos.openbao import KEY_ID, UNSEAL_KEY
 
 GZIP_HEADER = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"
 DUMP = "pg_dumpall --username=postgres --clean --if-exists"
@@ -20,7 +22,8 @@ COPY = "run --rm -T backup -C /seaweedfs -cf - ."
 def home(tmp_path, cli, docker):
     path = tmp_path / "home"
     cli("init", "--home", path)
-    docker.reply("ps", json.dumps({"Service": "seaweedfs", "Health": "healthy"}))
+    rows = [{"Service": name, "Health": "healthy"} for name in ("openbao", "seaweedfs")]
+    docker.reply("ps", "\n".join(json.dumps(row) for row in rows))
     (path / "apps" / "nghi-phep").mkdir(parents=True)
     (path / "apps" / "nghi-phep" / "saigonos-app.json").write_text("{}", encoding="utf-8")
     return path
@@ -56,10 +59,12 @@ def test_backup_packs_database_files_env_and_apps_with_hashes(home, cli, docker)
         "postgres.sql",
         "seaweedfs.tar",
         "apps.tar",
+        "openbao.tar",
     ]
     assert parts["env"] == (home / ".env").read_bytes()
     assert parts["postgres.sql"] == b"-- ban sao co so du lieu\n"
-    assert parts["seaweedfs.tar"] == b"tep-seaweedfs"
+    assert parts["seaweedfs.tar"] == parts["openbao.tar"] == b"tep-seaweedfs"
+    assert (home / UNSEAL_KEY).read_bytes() not in b"".join(parts.values())
     with tarfile.open(fileobj=io.BytesIO(parts["apps.tar"])) as apps:
         assert "./nghi-phep/saigonos-app.json" in apps.getnames()
     sums = {name: hashlib.sha256(data).hexdigest() for name, data in parts.items()}
@@ -67,10 +72,20 @@ def test_backup_packs_database_files_env_and_apps_with_hashes(home, cli, docker)
     assert lines == [f"{sums[name]}  {name}" for name in parts if name != "SHA256SUMS"]
     manifest = json.loads(parts["manifest.json"])
     assert manifest["saigonos"] == __version__
-    assert manifest["parts"] == ["env", "postgres.sql", "seaweedfs.tar", "apps.tar"]
+    assert manifest["parts"] == [
+        "env",
+        "postgres.sql",
+        "seaweedfs.tar",
+        "apps.tar",
+        "openbao.tar",
+    ]
     assert f"Đã tạo gói sao lưu {bundle}" in result.output
     assert calls_of(docker, home) == [
         f"exec -T postgres {DUMP}",
+        "pause openbao",
+        COPY.replace("seaweedfs", "openbao"),
+        "unpause openbao",
+        "ps --all --format json",
         "pause seaweedfs",
         COPY,
         "unpause seaweedfs",
@@ -105,19 +120,26 @@ def test_backup_adds_caddy_certificates_when_caddy_has_data(home, cli, docker):
     assert calls_of(docker, home)[-1] == caddy
 
 
-def test_backup_resumes_seaweedfs_and_keeps_nothing_when_copy_fails(home, cli, docker):
+def test_backup_resumes_service_and_keeps_nothing_when_copy_fails(home, cli, docker):
     docker.reply("run", error="khong doc duoc volume", code=1)
 
     result = cli("backup", "--home", home)
 
     assert result.exit_code == 1
     assert "Lệnh docker compose run không chạy được: khong doc duoc volume" in result.output
-    assert calls_of(docker, home)[-2:] == [COPY, "unpause seaweedfs"]
+    assert calls_of(docker, home)[-2:] == [
+        COPY.replace("seaweedfs", "openbao"),
+        "unpause openbao",
+    ]
     assert [*(home / "backups").iterdir()] == []
 
 
 def test_backup_fails_when_seaweedfs_stays_unhealthy(home, cli, docker, monkeypatch):
-    docker.reply("ps", json.dumps({"Service": "seaweedfs", "Health": "unhealthy"}))
+    rows = [
+        {"Service": "openbao", "Health": "healthy"},
+        {"Service": "seaweedfs", "Health": "unhealthy"},
+    ]
+    docker.reply("ps", json.dumps(rows))
     monkeypatch.setattr("saigonos.backup.HEALTH_WAIT", 0)
 
     result = cli("backup", "--home", home)
@@ -135,7 +157,7 @@ def test_backup_needs_a_working_folder(tmp_path, cli, docker):
     assert not (tmp_path / "khong-co").exists()
 
 
-VOLUMES = ("postgres-data", "seaweedfs-data", "etcd-data", "clamav-data")
+VOLUMES = ("postgres-data", "seaweedfs-data", "openbao-data", "etcd-data", "clamav-data")
 CONFIG = {"services": {}, "volumes": {name: {"name": f"moi_{name}"} for name in VOLUMES}}
 EXPECTED = (
     "psql:<stdin>:3: ERROR:  current user cannot be dropped\n"
@@ -157,6 +179,10 @@ def bundle(home, cli, docker):
     return path
 
 
+def own_key(home):
+    return "--openbao-key", home / UNSEAL_KEY
+
+
 def restore_calls(docker):
     return [call.split(": ", 1)[1].removeprefix("compose ") for call in docker.calls]
 
@@ -164,9 +190,10 @@ def restore_calls(docker):
 def test_restore_builds_a_new_working_folder_from_the_bundle(bundle, home, cli, docker, tmp_path):
     target = tmp_path / "moi"
 
-    result = cli("restore", "--home", target, "--yes", bundle)
+    result = cli("restore", "--home", target, "--yes", *own_key(home), bundle)
 
     assert result.exit_code == 0, result.output
+    assert (target / UNSEAL_KEY).read_bytes() == (home / UNSEAL_KEY).read_bytes()
     assert (target / ".env").read_bytes() == (home / ".env").read_bytes()
     assert stat.S_IMODE((target / ".env").stat().st_mode) == 0o600
     assert (target / "apps" / "nghi-phep" / "saigonos-app.json").is_file()
@@ -174,12 +201,13 @@ def test_restore_builds_a_new_working_folder_from_the_bundle(bundle, home, cli, 
     assert (docker.directory / "exec.in").read_bytes() == b"-- ban sao\n"
     assert (docker.directory / "run.in").read_bytes() == b"tep-seaweedfs"
     calls = restore_calls(docker)
-    assert calls[:5] == [
+    assert calls[:6] == [
         "config --format json",
-        "volume rm --force moi_postgres-data moi_seaweedfs-data moi_etcd-data",
+        "volume rm --force moi_postgres-data moi_seaweedfs-data moi_openbao-data moi_etcd-data",
         "up -d --wait postgres",
         LOAD,
         "run --rm -T backup -C /seaweedfs -xf -",
+        "run --rm -T backup -C /openbao -xf -",
     ]
     assert calls[-2:] == ["up -d --wait", "run --rm apps apply --all"]
     assert not [path for path in target.iterdir() if path.name.startswith(".khoi-phuc-")]
@@ -232,10 +260,52 @@ def test_restore_refuses_a_bundle_of_a_newer_version(home, cli, docker, monkeypa
     assert f"Gói được tạo bởi SaigonOS 99.0.0, mới hơn bản đang cài {__version__}" in result.output
 
 
-def test_restore_stops_when_postgres_reports_another_error(bundle, cli, docker, tmp_path):
+def test_restore_needs_key_of_system_that_made_the_bundle(bundle, cli, docker, tmp_path):
+    target = tmp_path / "moi"
+    init_home(target)
+    before = (target / ".env").read_bytes(), (target / UNSEAL_KEY).read_bytes()
+
+    result = cli("restore", "--home", target, "--yes", bundle)
+    missing = cli("restore", "--home", tmp_path / "khac", "--yes", bundle)
+
+    assert (result.exit_code, missing.exit_code) == (1, 1)
+    assert "không phải khóa của hệ thống này" in result.output
+    assert "Không có file khóa mở OpenBao" in missing.output
+    assert "Hãy dùng tùy chọn --openbao-key để chỉ ra file khóa" in result.output
+    assert ((target / ".env").read_bytes(), (target / UNSEAL_KEY).read_bytes()) == before
+    assert restore_calls(docker) == []
+
+
+def test_restore_without_old_key_starts_openbao_from_empty(bundle, home, cli, docker, tmp_path):
+    target = tmp_path / "moi"
+
+    result = cli("restore", "--home", target, "--yes", "--new-openbao-key", bundle)
+
+    assert result.exit_code == 0, result.output
+    old, new = (path / UNSEAL_KEY for path in (home, target))
+    assert old.read_bytes() != new.read_bytes()
+    lines = [(path / ".env").read_text(encoding="utf-8").splitlines() for path in (home, target)]
+    assert [line for line in lines[0] if KEY_ID not in line] == [
+        line for line in lines[1] if KEY_ID not in line
+    ]
+    calls = restore_calls(docker)
+    assert "moi_openbao-data" in calls[1]
+    assert not any("-C /openbao" in call for call in calls)
+
+
+def test_restore_takes_only_one_way_to_open_openbao(bundle, home, cli, tmp_path):
+    options = (*own_key(home), "--new-openbao-key")
+
+    result = cli("restore", "--home", tmp_path / "moi", "--yes", *options, bundle)
+
+    assert result.exit_code == 2
+    assert "Chỉ dùng một trong hai tùy chọn" in result.output
+
+
+def test_restore_stops_when_postgres_reports_another_error(bundle, home, cli, docker, tmp_path):
     docker.reply("exec", error=EXPECTED + 'psql:<stdin>:20: ERROR:  syntax error at or near "x"\n')
 
-    result = cli("restore", "--home", tmp_path / "moi", "--yes", bundle)
+    result = cli("restore", "--home", tmp_path / "moi", "--yes", *own_key(home), bundle)
 
     assert result.exit_code == 1
     assert (
