@@ -4,6 +4,7 @@ import { appsPage } from "../pages/apps.js";
 import { draftPage } from "../pages/draft.js";
 import { installPage } from "../pages/install.js";
 import { jobPage } from "../pages/job.js";
+import { keysPage } from "../pages/keys.js";
 import { newPage } from "../pages/new.js";
 import { newUserPage } from "../pages/newuser.js";
 import { runsPage } from "../pages/runs.js";
@@ -15,6 +16,7 @@ export const HOME = "ung-dung";
 export const MENU = [
   { path: "ung-dung", label: "Ứng dụng", icon: "apps" },
   { path: "nguoi-dung", label: "Người dùng", icon: "users" },
+  { path: "khoa", label: "Khóa và mật khẩu", icon: "key" },
   { path: "he-thong", label: "Hệ thống", icon: "system" },
 ];
 const ROUTES = [
@@ -28,6 +30,7 @@ const ROUTES = [
   { pattern: /^nguoi-dung$/, menu: "nguoi-dung", page: usersPage },
   { pattern: /^nguoi-dung\/tao$/, menu: "nguoi-dung", page: newUserPage },
   { pattern: /^nguoi-dung\/([A-Za-z0-9-]+)$/, menu: "nguoi-dung", page: userPage },
+  { pattern: /^khoa$/, menu: "khoa", page: keysPage },
   { pattern: /^he-thong$/, menu: "he-thong", page: systemPage },
 ];
 

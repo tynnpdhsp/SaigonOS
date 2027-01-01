@@ -137,3 +137,15 @@ form > .account-actions {
     justify-self: start;
   }
 }
+
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.secret-input {
+  display: flex;
+  gap: 8px;
+}
