@@ -18,7 +18,7 @@ export const securityText = (value) => SECURITY.find((item) => item.value === va
 
 export function callText(service) {
   if (!service.last_call_at) {
-    return { text: "Chưa gọi lần nào", ok: null };
+    return { text: null, ok: null };
   }
   if (service.last_outcome === "completed" && service.last_status < 400) {
     return { text: "Thành công", ok: true };

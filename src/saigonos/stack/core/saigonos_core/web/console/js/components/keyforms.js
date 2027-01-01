@@ -19,7 +19,7 @@ function secretInput(id, props = {}) {
     input.type = hidden ? "text" : "password";
     show.textContent = hidden ? "Ẩn" : "Hiện";
   }, { kind: "secondary" });
-  return { input, control: h("div", { class: "secret-input" }, input, show) };
+  return { input, control: h("div", { class: "with-button" }, input, show) };
 }
 
 export function askKey(service) {

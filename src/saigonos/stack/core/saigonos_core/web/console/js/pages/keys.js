@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { confirm } from "../../../shared/js/components/dialog.js";
-import { h } from "../../../shared/js/components/dom.js";
+import { h, icon } from "../../../shared/js/components/dom.js";
 import { button } from "../../../shared/js/components/link.js";
 import { notice } from "../../../shared/js/components/notice.js";
 import { facts, panel, tag, tile } from "../../../shared/js/components/panel.js";
@@ -16,7 +16,8 @@ const EMAIL = "channels/email";
 const NO_APPS = "Chưa có ứng dụng nào dùng service bên ngoài cần khóa.";
 const SAVED = "Đã lưu. Hệ thống dùng giá trị mới ngay.";
 
-const changed = (item) => (item.changed_at ? [moment(item.changed_at), item.changed_name ?? "Hệ thống"] : ["Chưa nhập", null]);
+const changed = (item) => (item.changed_at ? [moment(item.changed_at), item.changed_name ?? "Hệ thống"] : [null, null]);
+const shown = (main, sub, none) => (main ? lines(main, sub) : h("span", { class: "muted nowrap" }, none));
 
 export async function keysPage({ signal, go }) {
   const { services, telegram, email } = await listKeys(signal);
@@ -40,10 +41,10 @@ export async function keysPage({ signal, go }) {
     const path = appPath(service);
     return row(
       h("td", {}, lines(service.title, service.service)),
-      h("td", { class: "wrap" }, lines(service.key, service.url)),
+      h("td", {}, h("div", { class: "cell-main nowrap" }, service.key), h("div", { class: "cell-sub address-text" }, service.url)),
       service.ready ? tag("Đang bật", "green") : tag("Thiếu khóa", "gold"),
-      h("td", {}, lines(call.text, service.last_call_at ? moment(service.last_call_at) : null)),
-      h("td", {}, lines(...changed(service))),
+      h("td", {}, shown(call.text, service.last_call_at && moment(service.last_call_at), "Chưa gọi")),
+      h("td", {}, shown(...changed(service), "Chưa nhập")),
       h(
         "td",
         { class: "end" },
@@ -53,7 +54,7 @@ export async function keysPage({ signal, go }) {
           button(service.ready ? "Đổi khóa" : "Nhập khóa", attempt(async () => after(await askKey(service))), { kind: service.ready ? "secondary" : "primary" }),
           service.changed_at ? history(path, service.key) : null,
           service.ready
-            ? button("Xóa", attempt(() => remove(path, `Xóa khóa ${service.key}?`, `${service.title} không gọi được ${service.service} cho tới khi có khóa mới.`)), { kind: "danger-line" })
+            ? h("button", { type: "button", class: "icon-button small", "aria-label": `Xóa khóa ${service.key}`, title: "Xóa khóa", onclick: attempt(() => remove(path, `Xóa khóa ${service.key}?`, `${service.title} không gọi được ${service.service} cho tới khi có khóa mới.`)) }, icon("trash"))
             : null,
         ),
       ),
@@ -71,8 +72,8 @@ export async function keysPage({ signal, go }) {
       button(channel.ready || channel.problem ? "Sửa" : "Cấu hình", attempt(async () => after(await edit(channel))), { kind: channel.ready ? "secondary" : "primary" }),
       channel.ready || channel.problem ? button("Tắt", attempt(() => remove(path, `Tắt ${name}?`, off)), { kind: "danger-line" }) : null,
     );
-    const shown = [["Trạng thái", tag(state.text, state.kind)], ...(channel.ready ? pairs : []), ...(channel.changed_at ? [["Đổi lần cuối", who ? `${at}, ${who}` : at]] : [])];
-    return panel(title, [channel.problem ? notice("error", channel.problem) : null, facts(shown)], { tools });
+    const known = [["Trạng thái", tag(state.text, state.kind)], ...(channel.ready ? pairs : []), ...(channel.changed_at ? [["Đổi lần cuối", who ? `${at}, ${who}` : at]] : [])];
+    return panel(title, [channel.problem ? notice("error", channel.problem) : null, facts(known)], { tools });
   }
 
   const report = (result) => say(result.ok ? "success" : "error", result.detail);

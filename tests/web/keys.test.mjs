@@ -10,7 +10,7 @@ test("đường dẫn của khóa gồm ứng dụng và tên khóa", () => {
 });
 
 test("lần gọi gần nhất cho biết khóa có dùng được không", () => {
-  assert.deepEqual(callText({ last_call_at: null }), { text: "Chưa gọi lần nào", ok: null });
+  assert.deepEqual(callText({ last_call_at: null }), { text: null, ok: null });
   assert.equal(call(200).text, "Thành công");
   assert.deepEqual(call(502), { text: "Không gọi được hoặc khóa bị từ chối", ok: false });
   assert.equal(call(429).text, "Service trả về mã 429");
