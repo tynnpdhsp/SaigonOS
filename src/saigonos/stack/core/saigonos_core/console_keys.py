@@ -58,8 +58,15 @@ AUTHORS = """
 SELECT DISTINCT ON (version) version, action, changed_name
 FROM core.key_changes WHERE path = $1 AND action <> 'delete' ORDER BY version, id DESC
 """
-ROTATION = "SELECT every_days, rotated_at FROM core.key_rotation"
-SCHEDULE = """
+ROTATION = """
+SELECT every_days, rotated_at, last.id AS failed_job, last.finished_at AS failed_at
+FROM core.key_rotation
+LEFT JOIN LATERAL (
+    SELECT id, status, finished_at FROM core.app_jobs
+    WHERE action = 'rotate' AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1
+) AS last ON last.status = 'failed'
+"""
+SET_SCHEDULE = """
 UPDATE core.key_rotation
 SET every_days = $1::integer,
     rotated_at = CASE WHEN every_days IS NULL THEN now() ELSE rotated_at END
@@ -134,9 +141,14 @@ class Password(Change):
     used_by: list[str]
 
 
-class Rotation(BaseModel):
+class Schedule(BaseModel):
     every_days: Literal[30, 90, 180, 365] | None
-    rotated_at: datetime | None = None
+
+
+class Rotation(Schedule):
+    rotated_at: datetime
+    failed_job: int | None
+    failed_at: datetime | None
 
 
 class KeyList(BaseModel):
@@ -298,9 +310,9 @@ async def list_keys(request: Request, admin: Admin) -> KeyList:
 
 
 @router.put("/rotation", status_code=204)
-async def set_rotation(new: Rotation, request: Request, admin: Admin) -> None:
+async def set_rotation(new: Schedule, request: Request, admin: Admin) -> None:
     async with request.app.state.database.service_session(admin) as connection:
-        await connection.execute(SCHEDULE, new.every_days)
+        await connection.execute(SET_SCHEDULE, new.every_days)
 
 
 @router.put("/apps/{app}/{key}", status_code=204)

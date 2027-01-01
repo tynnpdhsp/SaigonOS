@@ -66,7 +66,7 @@ SIGN_JOB = "INSERT INTO core.app_job_tokens (job_id, token) VALUES ($1, $2)"
 JOBS = """
 SELECT id, action, app, status, requested_name, created_at, finished_at, keys
 FROM core.app_jobs
-WHERE action <> 'check'
+WHERE action NOT IN ('check', 'rotate')
 ORDER BY id DESC
 LIMIT $1
 """

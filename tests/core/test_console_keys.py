@@ -45,6 +45,7 @@ class FakeConsole:
         self.services = [SERVICE]
         self.rows = []
         self.rotation = {"every_days": None, "rotated_at": NOW}
+        self.rotation |= {"failed_job": None, "failed_at": None}
 
     async def open(self):
         pass
@@ -77,7 +78,7 @@ class FakeConsole:
     async def execute(self, query, *values):
         if query == LOCK:
             return
-        if query == module.SCHEDULE:
+        if query == module.SET_SCHEDULE:
             self.rotation["every_days"] = values[0]
             return
         assert query == RECORD
@@ -193,7 +194,12 @@ def test_passwords_of_services_are_listed_without_values(client, admin, vault, d
         "changed_name": "Lịch tự đổi",
     }
     assert found["POSTGRES_PASSWORD"]["changed_at"] is None
-    assert shown.json()["rotation"] == {"every_days": None, "rotated_at": "2027-01-02T03:30:00Z"}
+    assert shown.json()["rotation"] == {
+        "every_days": None,
+        "rotated_at": "2027-01-02T03:30:00Z",
+        "failed_job": None,
+        "failed_at": None,
+    }
     assert "gia-tri" not in shown.text
 
 

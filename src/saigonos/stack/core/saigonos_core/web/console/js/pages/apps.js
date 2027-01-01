@@ -28,7 +28,7 @@ function appRow(app) {
 
 export function jobRow(job, titles) {
   const [state, kind] = stateOf(job);
-  const target = job.action === "rotate" ? `của ${job.keys.length} mục` : (titles.get(job.app) ?? job.app ?? "gói ứng dụng");
+  const target = titles.get(job.app) ?? job.app ?? "gói ứng dụng";
   return row(
     h("td", { class: "nowrap number" }, moment(job.created_at)),
     `${actionOf(job)} ${target}`,

@@ -2,7 +2,8 @@
 import { confirm } from "../../../shared/js/components/dialog.js";
 import { h } from "../../../shared/js/components/dom.js";
 import { selectInput } from "../../../shared/js/components/labeled.js";
-import { button } from "../../../shared/js/components/link.js";
+import { button, link } from "../../../shared/js/components/link.js";
+import { notice } from "../../../shared/js/components/notice.js";
 import { panel } from "../../../shared/js/components/panel.js";
 import { lines, row, table } from "../../../shared/js/components/table.js";
 import { moment } from "../../../shared/js/utils/format.js";
@@ -17,7 +18,7 @@ const ALL = "Mọi service chạy lại nên hệ thống gián đoạn khoảng
 export function passwordsPanel({ passwords, rotation }, { go, attempt }) {
   async function change(keys, title, text) {
     if (await confirm({ title, text, action: "Đổi mật khẩu", cancel: "Không đổi" })) {
-      go(`yeu-cau/${await request({ action: "rotate", keys })}`);
+      go(`khoa/${await request({ action: "rotate", keys })}`);
     }
   }
 
@@ -40,5 +41,7 @@ export function passwordsPanel({ passwords, rotation }, { go, attempt }) {
     selectInput("lich-doi", String(rotation.every_days ?? ""), CYCLES, attempt(plan), { "aria-label": "Lịch tự đổi mật khẩu" }),
     button("Đổi tất cả", attempt(() => change(passwords.map((item) => item.name), "Đổi mọi mật khẩu?", ALL)), { kind: "secondary" }),
   );
-  return panel("Mật khẩu giữa các service", [h("p", { class: "panel-note" }, ABOUT), table([["Mật khẩu"], ["Service dùng"], ["Đổi lần cuối"], [""]], rows, "")], { tools, flush: true });
+  const failed = rotation.failed_job && h("span", {}, `Lần đổi lúc ${moment(rotation.failed_at)} không thành công. `, link(`khoa/${rotation.failed_job}`, "Xem lý do"));
+  const about = h("div", { class: "panel-note" }, failed ? notice("error", failed) : null, h("p", {}, ABOUT));
+  return panel("Mật khẩu giữa các service", [about, table([["Mật khẩu"], ["Service dùng"], ["Đổi lần cuối"], [""]], rows, "")], { tools, flush: true });
 }

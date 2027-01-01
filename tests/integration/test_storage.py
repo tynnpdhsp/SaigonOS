@@ -199,6 +199,8 @@ def test_killed_seaweedfs_restarts_by_itself(stack):
 def test_seaweedfs_accepts_only_new_key_given_in_env(stack):
     path, content = put_file(stack, "clean")
     old_key, new_key = stack.s3_key, secrets.token_hex(16)
+    container = stack.container("seaweedfs")
+    started = stack.inspect(container, "{{.State.StartedAt}}")
     with (stack.home / ".env").open("a", encoding="utf-8") as env:
         env.write(f"SEAWEEDFS_SECRET_KEY={new_key}\n")
 
@@ -209,7 +211,9 @@ def test_seaweedfs_accepts_only_new_key_given_in_env(stack):
     assert new_key not in (stack.home / ".env").read_text(encoding="utf-8")
     stack.passwords.clear()
     assert stack.s3_key == (old_key[0], new_key)
-    wait_for(lambda: stack.s3("GET", path, stack.s3_key) == (200, content))
+    wait_for(lambda: stack.inspect(container, "{{.State.StartedAt}}") != started)
+    wait_for(lambda: stack.inspect(container, "{{.State.Health.Status}}") == "healthy")
+    assert stack.s3("GET", path, stack.s3_key) == (200, content)
     assert stack.s3("GET", path, old_key)[0] == 403
 
 

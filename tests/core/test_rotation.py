@@ -11,7 +11,7 @@ from saigonos.keys import SERVICE_KEYS
 from saigonos_core import rotation
 from saigonos_core.app_database import ApplyError
 from saigonos_core.app_keycloak import Reply
-from saigonos_core.console_keys import Rotation
+from saigonos_core.console_keys import Schedule
 from saigonos_core.openbao import OpenBaoUnavailableError
 from saigonos_core.operaton import OperatonUnavailableError
 from saigonos_core.rotation import CHANGES, COMMAND, KEYS, SERVICES, Holders, rotate
@@ -250,7 +250,7 @@ def test_console_offers_cycles_that_database_and_core_accept():
     page = stack / "core" / "saigonos_core" / "web" / "console" / "js" / "model" / "keys.js"
     allowed = re.search(r"every_days IN \(([\d, ]+)\)", migration.read_text(encoding="utf-8"))[1]
     offered = re.findall(r'value: "(\d+)", title: "Tự đổi', page.read_text(encoding="utf-8"))
-    accepted = get_args(get_args(Rotation.model_fields["every_days"].annotation)[0])
+    accepted = get_args(get_args(Schedule.model_fields["every_days"].annotation)[0])
 
     assert [int(days) for days in offered] == [int(days) for days in allowed.split(",")]
     assert [int(days) for days in offered] == list(accepted)

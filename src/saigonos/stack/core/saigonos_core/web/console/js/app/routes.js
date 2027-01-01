@@ -31,6 +31,7 @@ const ROUTES = [
   { pattern: /^nguoi-dung\/tao$/, menu: "nguoi-dung", page: newUserPage },
   { pattern: /^nguoi-dung\/([A-Za-z0-9-]+)$/, menu: "nguoi-dung", page: userPage },
   { pattern: /^khoa$/, menu: "khoa", page: keysPage },
+  { pattern: /^khoa\/([0-9]+)$/, menu: "khoa", page: jobPage },
   { pattern: /^he-thong$/, menu: "he-thong", page: systemPage },
 ];
 
