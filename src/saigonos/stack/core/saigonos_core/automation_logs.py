@@ -33,12 +33,20 @@ ORDER BY id DESC LIMIT $4
 """
 AGAIN = """
 UPDATE core.automation_runs AS runs
-SET status = 'waiting', code = NULL, error = NULL, finished_at = NULL
+SET code = NULL, error = NULL, finished_at = NULL,
+    status = CASE WHEN EXISTS (
+        SELECT FROM core.automation_calls AS calls
+        WHERE calls.run_id = runs.id AND calls.step = runs.step AND calls.answer IS NULL
+    ) THEN 'calling' ELSE 'waiting' END
 WHERE runs.app = $1 AND runs.status = 'failed' AND ($2::bigint IS NULL OR runs.id = $2)
     AND (runs.table_name, runs.automation) IN (SELECT * FROM unnest($3::text[], $4::text[]))
 RETURNING runs.id
 """
-WAKE = "SELECT pg_notify('automation_runs', '')"
+ASK_AGAIN = """
+UPDATE core.automation_calls SET failures = 0, next_attempt_at = now(), sending = false
+WHERE run_id = ANY ($1) AND answer IS NULL
+"""
+WAKE = "SELECT pg_notify('automation_runs', ''), pg_notify('automation_calls', '')"
 NO_AUTOMATION = "Không tìm thấy việc tự động này"
 NO_RUN = "Không còn lần chạy bị lỗi nào chạy lại được"
 
@@ -46,7 +54,7 @@ router = APIRouter(prefix="/console/api", include_in_schema=False)
 
 AppName = Annotated[str, Path(pattern=NAME_PATTERN, max_length=NAME_LENGTH)]
 SqlName = Annotated[str, Path(pattern=SQL_NAME_PATTERN, max_length=63)]
-Status = Literal["waiting", "done", "failed", "stopped"]
+Status = Literal["waiting", "calling", "done", "failed", "stopped"]
 
 
 class AutomationState(BaseModel):
@@ -149,5 +157,6 @@ async def retry_runs(name: AppName, retry: Retry, request: Request, admin: Admin
         rows = await connection.fetch(AGAIN, name, retry.run, tables, automations)
         if not rows:
             raise HTTPException(404, NO_RUN)
+        await connection.execute(ASK_AGAIN, [row["id"] for row in rows])
         await connection.execute(WAKE)
     return [row["id"] for row in rows]

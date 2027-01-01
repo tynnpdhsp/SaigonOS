@@ -24,14 +24,12 @@ from saigonos_core.external import (
     RECENT,
     START,
     Relay,
-    declared_call,
-    glob_matches,
-    valid_path,
 )
 from saigonos_core.main import create_app
 from saigonos_core.manifest import ExternalService
 from saigonos_core.openbao import OpenBaoUnavailableError
 from saigonos_core.outbound import Outbound
+from saigonos_core.service_paths import declared_call, glob_matches, valid_path
 
 APP_NAME = "phong-may"
 ROLE = "phong-may.giao-vien"

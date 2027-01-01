@@ -27,9 +27,11 @@ from saigonos_core.manifest import (
     SERVICES,
     SNAPSHOTS,
     TABLE_LENGTH,
+    Manifest,
     check_app,
     schema_text,
 )
+from saigonos_core.manifest import RULES as RULE_TEXTS
 from saigonos_core.patterns import ROLE_LENGTH
 
 CONFIG = files("saigonos") / "stack" / "config"
@@ -1238,3 +1240,26 @@ def test_reserved_key_prefixes_cover_every_variable_of_stack():
     names = set(re.findall(r"\$\{([A-Z][A-Z0-9_]*)", compose))
 
     assert sorted(name for name in names if not name.startswith(RESERVED_KEY_PREFIXES)) == []
+
+
+def patterned(schema, definitions, path=()):
+    if "$ref" in schema:
+        schema = definitions[schema["$ref"].rpartition("/")[2]] | {
+            key: value for key, value in schema.items() if key != "$ref"
+        }
+    if "pattern" in schema:
+        yield path
+    for part in schema.get("anyOf", []):
+        yield from patterned(part, definitions, path)
+    if isinstance(schema.get("items"), dict):
+        yield from patterned(schema["items"], definitions, path)
+    for name, inner in schema.get("properties", {}).items():
+        yield from patterned(inner, definitions, (*path, name))
+
+
+def test_every_value_with_a_pattern_has_its_own_message():
+    schema = Manifest.model_json_schema(by_alias=True)
+
+    missing = {path for path in patterned(schema, schema["$defs"]) if path not in RULE_TEXTS}
+
+    assert missing == set()

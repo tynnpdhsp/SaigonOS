@@ -37,6 +37,7 @@ class FakeRuns:
             run(4, automation="da_bo", status="failed", code="42883", error="không có hàm"),
         ]
         self.woken = 0
+        self.asked = []
 
     async def open(self):
         pass
@@ -88,6 +89,8 @@ class FakeRuns:
     async def execute(self, query, *values):
         if query == logs.WAKE:
             self.woken += 1
+        elif query == logs.ASK_AGAIN:
+            self.asked += values[0]
         elif query == logs.TURN_OFF:
             self.off.add(values[1:])
         else:
@@ -162,7 +165,7 @@ def test_failed_runs_are_tried_again_unless_the_automation_is_gone(client, admin
     assert retry(None).json() == [2]
     reply = retry(4)
     assert (reply.status_code, reply.json()["detail"]) == (404, logs.NO_RUN)
-    assert runs.woken == 2
+    assert (runs.woken, runs.asked) == (2, [3, 2])
     assert [item["status"] for item in runs.runs] == ["done", "waiting", "waiting", "failed"]
 
 

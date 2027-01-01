@@ -751,12 +751,13 @@
       "additionalProperties": false,
       "properties": {
         "kind": {
-          "description": "Việc cần làm: notify là gửi thông báo, set là đổi giá trị trường, add là thêm dòng vào một bảng, act là thực hiện một hành động của quy trình.",
+          "description": "Việc cần làm: notify là gửi thông báo, set là đổi giá trị trường, add là thêm dòng vào một bảng, act là thực hiện một hành động của quy trình, call là gọi service bên ngoài.",
           "enum": [
             "notify",
             "set",
             "add",
-            "act"
+            "act",
+            "call"
           ],
           "type": "string"
         },
@@ -854,6 +855,78 @@
           ],
           "default": null,
           "description": "Với act: tên hành động của quy trình."
+        },
+        "service": {
+          "anyOf": [
+            {
+              "maxLength": 32,
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với call: tên service đã khai báo trong services. Ví dụ: ai."
+        },
+        "method": {
+          "anyOf": [
+            {
+              "enum": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với call: phương thức. Ví dụ: POST."
+        },
+        "path": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "pattern": "^/[^\\s#]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với call: đường dẫn tính từ url của service, có thể kèm query string. Tên trường trong ngoặc nhọn được thay bằng giá trị của dòng. Ví dụ: /cong-ty/{ma_so_thue}."
+        },
+        "json": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "items": {},
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Với call: nội dung JSON được gửi đi. Tên trường trong ngoặc nhọn được thay bằng giá trị của dòng."
+        },
+        "results": {
+          "description": "Với call: các giá trị lấy từ nội dung trả về để ghi vào trường của dòng.",
+          "items": {
+            "$ref": "#/$defs/Result"
+          },
+          "maxItems": 10,
+          "type": "array"
         }
       },
       "required": [
@@ -1489,7 +1562,7 @@
           "type": "string"
         },
         "key": {
-          "description": "Tên biến chứa khóa của service trong file .env. Tên bắt đầu bằng tên ứng dụng viết hoa, dấu gạch ngang đổi thành dấu gạch dưới. Ví dụ: NGHI_PHEP_API_KEY.",
+          "description": "Tên khóa của service, được nhập trên console. Tên bắt đầu bằng tên ứng dụng viết hoa, dấu gạch ngang đổi thành dấu gạch dưới. Ví dụ: NGHI_PHEP_API_KEY.",
           "maxLength": 64,
           "pattern": "^[A-Z][A-Z0-9_]*$",
           "type": "string"
@@ -2286,6 +2359,29 @@
         }
       },
       "title": "Receiver",
+      "type": "object"
+    },
+    "Result": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "description": "Trường nhận kết quả. Ví dụ: tom_tat.",
+          "maxLength": 26,
+          "pattern": "^[a-z_][a-z0-9_]*$",
+          "type": "string"
+        },
+        "path": {
+          "description": "Vị trí của giá trị trong nội dung JSON mà service trả về, các cấp cách nhau bằng dấu chấm, phần tử của danh sách đếm từ 0. Ví dụ: choices.0.message.content.",
+          "maxLength": 200,
+          "pattern": "^[^\\s.]+(\\.[^\\s.]+)*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "path"
+      ],
+      "title": "Result",
       "type": "object"
     },
     "Role": {

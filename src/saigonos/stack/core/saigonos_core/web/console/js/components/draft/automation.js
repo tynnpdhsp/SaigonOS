@@ -23,9 +23,11 @@ import {
 } from "../../model/automations.js";
 import { operandsOf } from "../../model/formula.js";
 import { moved } from "../../model/manifest.js";
+import { tidyServices } from "../../model/services.js";
 import { numberOf, numberText } from "../../model/numbers.js";
 import { said } from "../../model/problems.js";
 import { kindOf } from "../../model/types.js";
+import { callInputs } from "./callstep.js";
 import { conditionList } from "./conditions.js";
 import { givenRows } from "./given.js";
 import { wordsInput } from "./wordsinput.js";
@@ -236,6 +238,10 @@ export function automationRow({ editor, at, index, opened, toggle, refresh }) {
         given(tables.find((table) => table.name === doing.table)),
       ];
     }
+    if (doing.kind === "call") {
+      const usable = operands.filter((operand) => kindOf(operand.entity, operand.field, editor.kinds) !== "file");
+      return callInputs({ id: (...parts) => id("viec", place, ...parts), editor, entity, doing, operands, usable, put, problem: wrong, refresh });
+    }
     const actions = (entity.workflow?.actions ?? []).filter((action) => action.title).map((action) => ({ value: action.name, title: action.title }));
     return labeled(id("viec", place, "hanh-dong"), "Hành động", selectInput(id("viec", place, "hanh-dong"), doing.action, actions, (value) => put((step) => (step.action = value))), { problem: wrong("action"), hint: "Dòng ở trạng thái khác thì bỏ qua." });
   }
@@ -249,10 +255,13 @@ export function automationRow({ editor, at, index, opened, toggle, refresh }) {
         { class: "doing-head" },
         h("strong", {}, `${place + 1}. ${DOINGS.find((option) => option.kind === doing.kind).title}`),
         h("button", { type: "button", class: "icon-button small", "aria-label": "Chuyển lên", disabled: place === 0, onclick: () => change((target) => moved(target.do, place, place - 1)) }, icon("up")),
-        h("button", { type: "button", class: "icon-button small", "aria-label": "Bỏ việc này", disabled: item.do.length === 1, onclick: () => change((target) => target.do.splice(place, 1)) }, icon("trash")),
+        h("button", { type: "button", class: "icon-button small", "aria-label": "Bỏ việc này", disabled: item.do.length === 1, onclick: () => change((target, owner, manifest) => {
+          target.do.splice(place, 1);
+          tidyServices(manifest);
+        }) }, icon("trash")),
       ),
       h("div", { class: "fields" }, doingInputs(doing, place)),
-      problem("do", place) && doing.kind !== "notify" ? h("p", { class: "field-problem" }, problem("do", place)) : null,
+      problem("do", place) && !["notify", "call"].includes(doing.kind) ? h("p", { class: "field-problem" }, problem("do", place)) : null,
     );
   }
 
@@ -296,7 +305,10 @@ export function automationRow({ editor, at, index, opened, toggle, refresh }) {
       item.do.length < DOING_LIMIT ? h("div", { class: "type-choices" }, h("p", { class: "muted" }, "Thêm việc:"), h("ul", {}, offered.map(({ kind, title, about }) => h("li", {}, h("button", { type: "button", class: "type-choice", onclick: () => change((target, owner, manifest) => target.do.push(firstDoing(manifest, owner, kind))) }, h("strong", {}, title), h("span", {}, about)))))) : null,
       h("div", { class: "actions" }, button("Xóa việc tự động", () => {
         editor.openedStep = null;
-        change((target, owner) => dropAutomation(owner, target));
+        change((target, owner, manifest) => {
+          dropAutomation(owner, target);
+          tidyServices(manifest);
+        });
       }, { kind: "danger-line", symbol: "trash" })),
     );
   }

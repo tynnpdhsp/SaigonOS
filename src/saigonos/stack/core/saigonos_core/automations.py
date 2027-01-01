@@ -1,13 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+import json
 import re
-from typing import Annotated, Literal, Self
+from collections.abc import Iterator
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 from pydantic_core import PydanticCustomError
 
 from saigonos_core.conditions import Condition, FieldPath
 from saigonos_core.expressions import LONGEST as LONGEST_FORMULA
-from saigonos_core.patterns import SQL_NAME_PATTERN, TEXT_PATTERN, FieldName, RoleName, Title
+from saigonos_core.patterns import (
+    NAME_PATTERN,
+    SQL_NAME_PATTERN,
+    TEXT_PATTERN,
+    FieldName,
+    RoleName,
+    Title,
+)
 
 AUTOMATIONS = 20
 DOINGS = 10
@@ -17,12 +26,16 @@ MOST_DAYS = 365
 LAST_DAY = 31
 SUBJECT_LENGTH = 200
 BODY_LENGTH = 2000
+RESULTS = 10
+CALL_LENGTH = 500
+CALL_BODY = 20000
 CLOCK_PATTERN = "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"
 PLACE = re.compile(r"\{([a-z_][a-z0-9_]*(?:\.[a-z_][a-z0-9_]*)?)\}")
 
 Event = Literal["create", "change", "state", "late", "day", "schedule"]
 Cycle = Literal["day", "week", "month"]
-Kind = Literal["notify", "set", "add", "act"]
+Kind = Literal["notify", "set", "add", "act", "call"]
+Method = Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
 Clock = Annotated[str, Field(pattern=CLOCK_PATTERN)]
 EVENT_PARTS = {
     "create": (),
@@ -37,6 +50,7 @@ DOING_PARTS = {
     "set": ("link", "values"),
     "add": ("table", "values"),
     "act": ("action",),
+    "call": ("service", "method", "path", "json", "results"),
 }
 NEEDED = {
     "state": "states",
@@ -47,13 +61,18 @@ NEEDED = {
     "add": "table",
     "act": "action",
     "notify": "title",
+    "call": "service",
 }
 
 
 def fitting(
     item: BaseModel, kind: str, parts: dict[str, tuple[str, ...]], always: set[str]
 ) -> None:
-    given = {name for name in item.model_fields_set if getattr(item, name) not in (None, [], False)}
+    given = {
+        type(item).model_fields[name].alias or name
+        for name in item.model_fields_set
+        if getattr(item, name) not in (None, [], False)
+    }
     extra = sorted(given - always - set(parts[kind]))
     if extra:
         raise PydanticCustomError(
@@ -189,13 +208,37 @@ class Given(BaseModel):
         return self
 
 
-class Doing(BaseModel):
+class Result(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    field: FieldName = Field(description="Trường nhận kết quả. Ví dụ: tom_tat.")
+    path: Annotated[str, Field(pattern=r"^[^\s.]+(\.[^\s.]+)*$", max_length=200)] = Field(
+        description=(
+            "Vị trí của giá trị trong nội dung JSON mà service trả về, các cấp cách nhau bằng dấu "
+            "chấm, phần tử của danh sách đếm từ 0. Ví dụ: choices.0.message.content."
+        )
+    )
+
+
+def texts_in(value: Any) -> Iterator[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from texts_in(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from texts_in(item)
+
+
+class Doing(BaseModel):
+    model_config = ConfigDict(extra="forbid", serialize_by_alias=True)
 
     kind: Kind = Field(
         description=(
             "Việc cần làm: notify là gửi thông báo, set là đổi giá trị trường, add là thêm dòng "
-            "vào một bảng, act là thực hiện một hành động của quy trình."
+            "vào một bảng, act là thực hiện một hành động của quy trình, call là gọi service bên "
+            "ngoài."
         )
     )
     to: list[Receiver] = Field(
@@ -225,12 +268,55 @@ class Doing(BaseModel):
         default_factory=list, max_length=VALUES, description="Với set và add: giá trị các trường."
     )
     action: FieldName | None = Field(None, description="Với act: tên hành động của quy trình.")
+    service: Annotated[str, Field(pattern=NAME_PATTERN, max_length=32)] | None = Field(
+        None, description="Với call: tên service đã khai báo trong services. Ví dụ: ai."
+    )
+    method: Method | None = Field(None, description="Với call: phương thức. Ví dụ: POST.")
+    path: Annotated[str, Field(pattern=r"^/[^\s#]*$", max_length=CALL_LENGTH)] | None = Field(
+        None,
+        description=(
+            "Với call: đường dẫn tính từ url của service, có thể kèm query string. Tên trường "
+            "trong ngoặc nhọn được thay bằng giá trị của dòng. Ví dụ: /cong-ty/{ma_so_thue}."
+        ),
+    )
+    body_json: dict[str, Any] | list[Any] | None = Field(
+        None,
+        alias="json",
+        description=(
+            "Với call: nội dung JSON được gửi đi. Tên trường trong ngoặc nhọn được thay bằng giá "
+            "trị của dòng."
+        ),
+    )
+    results: list[Result] = Field(
+        default_factory=list,
+        max_length=RESULTS,
+        description="Với call: các giá trị lấy từ nội dung trả về để ghi vào trường của dòng.",
+    )
+
+    @property
+    def places(self) -> list[str]:
+        path, _, query = (self.path or "").partition("?")
+        found = [name for text in (path, query) for name in PLACE.findall(text)]
+        for text in texts_in(self.body_json):
+            found += PLACE.findall(text)
+        return list(dict.fromkeys(found))
 
     @model_validator(mode="after")
     def parts_fit_kind(self) -> Self:
         fitting(self, self.kind, DOING_PARTS, {"kind"})
         if self.kind == "notify" and not self.to and not self.group:
             raise PydanticCustomError("automation_part", "Hãy chọn người nhận thông báo.")
+        if self.kind == "call":
+            if self.method is None or self.path is None:
+                raise PydanticCustomError("automation_part", "Loại call cần có method và path.")
+            if self.body_json is not None and self.method in ("GET", "DELETE"):
+                raise PydanticCustomError(
+                    "automation_part", "Lời gọi GET và DELETE không có nội dung json."
+                )
+            if len(json.dumps(self.body_json, ensure_ascii=False)) > CALL_BODY:
+                raise PydanticCustomError(
+                    "automation_part", "Nội dung json dài tối đa {most} ký tự.", {"most": CALL_BODY}
+                )
         return self
 
 

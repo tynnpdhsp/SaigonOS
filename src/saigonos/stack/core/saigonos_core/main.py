@@ -53,6 +53,7 @@ from saigonos_core.processes import Processes
 from saigonos_core.realtime import SubscriptionTokens
 from saigonos_core.scans import Scans
 from saigonos_core.scopes import Scopes
+from saigonos_core.service_calls import ServiceCalls
 from saigonos_core.steps import Steps
 from saigonos_core.storage import Storage
 from saigonos_core.telegram import DEFAULT_API_URL
@@ -179,6 +180,7 @@ def create_app(
     outbound: Outbound | None = None,
     keys: KeyStore | None = None,
     channels: Channels | None = None,
+    calls: ServiceCalls | None = None,
     flows: Flows | None = None,
     automations: AutomationRunner | None = None,
 ) -> FastAPI:
@@ -204,6 +206,8 @@ def create_app(
     keys = keys or KeyStore(OpenBao(settings.openbao_url))
     channels = channels or Channels(keys, database, settings.site_url, settings.telegram_api_url)
     deliveries = tuple(deliveries or channels.deliveries)
+    outbound = outbound or Outbound(networks)
+    calls = calls or ServiceCalls(database, keys, outbound)
 
     timers = [LakeTimer(settings.lake_interval)] if settings.lake_interval else []
     metrics = Metrics(database, settings.metrics_port) if settings.metrics_port else None
@@ -213,7 +217,7 @@ def create_app(
         await database.open()
         if metrics is not None:
             await metrics.start()
-        followers = (flows, automations, channels, *deliveries, *timers)
+        followers = (flows, automations, calls, channels, *deliveries, *timers)
         running = (scans, deletions, steps, *followers)
         workers = [asyncio.create_task(worker.run()) for worker in running]
         yield
@@ -257,7 +261,7 @@ def create_app(
     app.state.timers = timers
     app.state.metrics = metrics
     app.state.apps_folder = ui.APPS
-    app.state.outbound = outbound or Outbound(networks)
+    app.state.outbound = outbound
     app.add_exception_handler(RequestValidationError, invalid_request)
     for kind in OUT_OF_REACH:
         app.add_exception_handler(kind, out_of_reach)

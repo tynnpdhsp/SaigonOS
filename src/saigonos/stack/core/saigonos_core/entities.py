@@ -141,6 +141,14 @@ NEEDED = {
 LABELS = ("text", "code", "long_text")
 LARGEST_WHOLE = 2**63 - 1
 
+SERVICE_RULE = "Hãy chọn một service đã khai báo trong services. Ví dụ: ai."
+CALL_RULE = (
+    'Đường dẫn bắt đầu bằng dấu "/", không có khoảng trắng và dấu "#". '
+    "Ví dụ: /cong-ty/{ma_so_thue}."
+)
+RESULT_RULE = (
+    "Vị trí của kết quả gồm các tên cách nhau bằng dấu chấm. Ví dụ: choices.0.message.content."
+)
 ENTITY_RULES = {
     ("entities", "name"): NAME_RULE.format(example="thiet_bi"),
     ("entities", "title"): TITLE_RULE,
@@ -192,6 +200,7 @@ ENTITY_RULES = {
             (("actions", "from"), "soan"),
             (("actions", "to"), "cho_duyet"),
             (("actions", "fields"), "ly_do_tu_choi"),
+            (("actions", "optional"), "ghi_chu"),
             (("actions", "by", "person"), "nguoi_duyet"),
             (("existing",), "dong_y"),
         )
@@ -209,10 +218,14 @@ ENTITY_RULES = {
             (("do", "table"), "nhat_ky"),
             (("do", "action"), "tu_dong_y"),
             (("do", "values", "field"), "trang_thai"),
+            (("do", "results", "field"), "tom_tat"),
         )
     },
     ("entities", "automations", "title"): TITLE_RULE,
     ("entities", "automations", "do", "title"): TITLE_RULE,
+    ("entities", "automations", "do", "service"): SERVICE_RULE,
+    ("entities", "automations", "do", "path"): CALL_RULE,
+    ("entities", "automations", "do", "results", "path"): RESULT_RULE,
     ("entities", "automations", "do", "to", "roles"): ROLE_RULE,
     ("entities", "automations", "do", "values", "copy"): PATH_RULE,
     ("entities", "automations", "do", "values", "formula"): TITLE_RULE,
@@ -239,7 +252,12 @@ ENTITY_LITERALS = {
         "Lúc chạy phải là create, change, state, late, day hoặc schedule."
     ),
     ("entities", "automations", "on", "every"): "Lịch phải là day, week hoặc month.",
-    ("entities", "automations", "do", "kind"): "Việc cần làm phải là notify, set, add hoặc act.",
+    ("entities", "automations", "do", "kind"): (
+        "Việc cần làm phải là notify, set, add, act hoặc call."
+    ),
+    ("entities", "automations", "do", "method"): (
+        "Phương thức phải là GET, POST, PUT, PATCH hoặc DELETE."
+    ),
     ("entities", "workflow", "states", "color"): (
         "Màu của trạng thái phải là gray, blue, green, gold hoặc red."
     ),

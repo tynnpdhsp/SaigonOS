@@ -6,6 +6,7 @@ const REWORDED = [
   ["Loại state cần có states.", "Hãy chọn ít nhất một trạng thái."],
   ["Loại late cần có states.", "Hãy chọn ít nhất một trạng thái."],
   ["Loại set cần có values.", "Hãy thêm ít nhất một trường cần đổi."],
+  ["Loại call cần có", "Hãy chọn hoặc thêm một service."],
   ["Điều kiện filled, empty không cần giá trị.", "Hãy nhập giá trị để so sánh."],
   ["Loại text cần có text.", "Hãy nhập nội dung."],
   ["Loại title cần có text.", "Hãy nhập tên văn bản."],
@@ -38,6 +39,7 @@ const SAID = {
   "entities automations do values formula": "Hãy nhập công thức.",
   "entities automations do values copy": "Hãy chọn trường để lấy giá trị.",
   "entities automations on states": "Hãy chọn ít nhất một trạng thái.",
+  "entities automations do results path": "Hãy nhập vị trí của kết quả, ví dụ data.ten.",
   "entities views title": NAMELESS,
   "entities views where field": CHOOSE,
   "entities tabs title": "Hãy nhập chữ trên thẻ.",
@@ -123,6 +125,9 @@ export function placeOf(problem, manifest) {
       where: `${table}${place}`,
       text: said(problem),
     };
+  }
+  if (area === "services") {
+    return { tab: "tu-dong", entity: null, field: null, step: null, where: `Service ${manifest.services?.[index]?.name ?? ""}`.trim(), text: said(problem) };
   }
   if (area === "roles") {
     return { tab: "vai-tro", entity: null, field: null, where: "Vai trò", text: said(problem) };

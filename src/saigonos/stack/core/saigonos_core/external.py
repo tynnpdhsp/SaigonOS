@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
 import logging
-import re
 from typing import Annotated
 
 import anyio
@@ -20,11 +19,11 @@ from saigonos_core.manifest import NAME_LENGTH, NAME_PATTERN, ExternalService
 from saigonos_core.openbao import OpenBaoError
 from saigonos_core.outbound import Exchange, Outbound, OutboundError, Target, target_of
 from saigonos_core.outcome import describe
+from saigonos_core.service_paths import declared_call
 
 BODY_LIMIT = 1048576
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 WITH_BODY = frozenset({"POST", "PUT", "PATCH"})
-SEGMENT = re.compile(r"[A-Za-z0-9._~-]+")
 FORWARDED = frozenset({"accept", "accept-language", "content-type", "last-event-id"})
 RETURNED = frozenset(
     {"content-encoding", "content-language", "content-length", "content-type", "retry-after"}
@@ -98,28 +97,6 @@ ServiceName = Annotated[
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/ext")
-
-
-def valid_path(path: str) -> bool:
-    segments = path[1:].split("/")
-    if segments[-1] == "":
-        segments.pop()
-    return path.startswith("/") and all(
-        SEGMENT.fullmatch(segment) and segment not in {".", ".."} for segment in segments
-    )
-
-
-def glob_matches(pattern: str, path: str) -> bool:
-    parts = re.split(r"(\*\*|\*)", pattern)
-    wildcards = {"**": ".*", "*": "[^/]*"}
-    expression = "".join(wildcards.get(part, re.escape(part)) for part in parts)
-    return re.fullmatch(expression, path) is not None
-
-
-def declared_call(service: ExternalService, method: str, path: str) -> bool:
-    return valid_path(path) and any(
-        call.method == method and glob_matches(call.path, path) for call in service.calls
-    )
 
 
 async def read_body(request: Request) -> bytes:

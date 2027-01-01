@@ -20,6 +20,7 @@ export const DOINGS = [
   { kind: "set", title: "Đổi giá trị trường", about: "Ở dòng này hoặc dòng đang liên kết" },
   { kind: "add", title: "Thêm dòng vào một bảng", about: "Ví dụ ghi nhật ký, tạo phiếu mới" },
   { kind: "act", title: "Chuyển trạng thái", about: "Thực hiện một hành động của quy trình", flow: true },
+  { kind: "call", title: "Gọi service bên ngoài", about: "Ví dụ nhờ AI tóm tắt rồi ghi vào trường" },
 ];
 export const WEEK = ["thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật"];
 export const CYCLES = [
@@ -60,6 +61,9 @@ export function firstDoing(manifest, entity, kind) {
   if (kind === "add") {
     const target = tablesToFill(manifest).find((item) => item !== entity) ?? entity;
     return { kind, table: target.name, values: startValues(manifest, entity, target) };
+  }
+  if (kind === "call") {
+    return { kind, service: "", method: "POST", path: "/" };
   }
   return { kind, action: entity.workflow?.actions[0]?.name ?? "" };
 }
@@ -155,6 +159,10 @@ export function sentence(manifest, entity, item) {
       }
       case "add":
         return `thêm dòng vào bảng ${find(manifest, doing.table)?.title ?? "chưa chọn"}`;
+      case "call": {
+        const names = (doing.results ?? []).map(({ field }) => entity.fields.find((other) => other.name === field)?.title ?? field);
+        return `gọi service ${doing.service || "chưa chọn"}${names.length > 0 ? ` rồi ghi vào ${names.join(", ")}` : ""}`;
+      }
       default:
         return `chọn ${entity.workflow?.actions.find((action) => action.name === doing.action)?.title ?? "hành động chưa chọn"}`;
     }
@@ -178,6 +186,7 @@ export function forgetField(manifest, target, name) {
         }
         if (entity === target) {
           doing.to &&= doing.to.filter((to) => to.person !== name && to.email !== name);
+          doing.results &&= doing.results.filter((result) => result.field !== name);
         }
       }
     }

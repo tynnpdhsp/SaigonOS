@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { mapConditions, mapScreens, renameTable, screenConditions } from "./follow.js";
 import { mapNames } from "./formula.js";
+import { mapTexts } from "./services.js";
 import { kindOf, MAKER, typeOf } from "./types.js";
 import { mapPlaces } from "./words.js";
 
@@ -32,8 +33,14 @@ function mapAutomation(manifest, entity, item, change) {
         to[key] = change(entity, to[key]);
       }
     }
-    for (const part of ["title", "body"].filter((name) => doing[name])) {
+    for (const part of ["title", "body", "path"].filter((name) => doing[name])) {
       doing[part] = mapPlaces(doing[part], (path) => change(entity, path));
+    }
+    if (doing.json) {
+      doing.json = mapTexts(doing.json, (text) => mapPlaces(text, (path) => change(entity, path)));
+    }
+    for (const result of doing.results ?? []) {
+      result.field = change(entity, result.field);
     }
   }
 }
