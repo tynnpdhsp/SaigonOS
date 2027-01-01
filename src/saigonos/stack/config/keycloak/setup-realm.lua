@@ -209,7 +209,7 @@ local function try_log_in(username)
     })
     local path = "/realms/master/protocol/openid-connect/token"
     local response = send("POST", path, form, "application/x-www-form-urlencoded")
-    if response.status == 401 then
+    if response.body:find('"invalid_grant"', 1, true) then
         return false
     end
     if response.status ~= 200 then

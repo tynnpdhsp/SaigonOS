@@ -12,6 +12,8 @@ from saigonos.keys import SERVICE_KEYS
 
 pytestmark = pytest.mark.integration
 
+CHOSEN = 'Tu-chon "1" $5 #x'
+
 
 def wait_for(condition, message, timeout=120):
     deadline = time.monotonic() + timeout
@@ -117,7 +119,8 @@ def test_console_changes_every_password_while_system_keeps_working(stack):
     assert not any(value in lines[0][0] for value in (*old.values(), *fresh.values()))
     time.sleep(10)
     works(stack)
-    assert stack.master_login("admin", old["KEYCLOAK_ADMIN_PASSWORD"]).status == 401
+    refused = stack.master_login("admin", old["KEYCLOAK_ADMIN_PASSWORD"])
+    assert json.loads(refused.body)["error"] == "invalid_grant"
     assert stack.s3("GET", "/clean/khong-co", key)[0] == 403
     assert stack.s3("GET", "/clean/khong-co", stack.s3_key)[0] == 404
     assert stack.api(stack.token(user)).status == 200
@@ -137,19 +140,24 @@ def test_system_comes_back_after_machine_restarts_services_in_any_order(stack):
     works(stack)
 
 
-def test_password_changed_by_hand_in_keycloak_is_set_back(stack):
+def test_reset_replaces_password_changed_by_hand_with_chosen_one(stack):
     admin = json.loads(stack.admin("GET", "/users?username=admin&exact=true", realm="master").body)
     password = {"type": "password", "temporary": False, "value": "Doi-Bang-Tay-1"}
     path = f"/users/{admin[0]['id']}/reset-password"
     assert stack.admin("PUT", path, password, realm="master").status == 204
 
     started = stack.saigonos("up")
+    told = stack.logs("realm")
+    with (stack.home / ".env").open("a", encoding="utf-8") as env:
+        env.write(f"KEYCLOAK_ADMIN_PASSWORD='{CHOSEN}'\n")
     reset = stack.ready(stack.saigonos("keys", "reset", "--yes"))
 
     assert started.returncode != 0
-    assert "Hãy chạy saigonos keys reset để đặt lại." in stack.logs("realm")
+    assert "Hãy chạy saigonos keys reset để đặt lại." in told
     assert reset.returncode == 0, reset.stdout + reset.stderr
     works(stack)
+    stack.passwords.clear()
+    assert stack.password("KEYCLOAK_ADMIN_PASSWORD") == CHOSEN
     users = json.loads(stack.admin("GET", "/users", realm="master").body)
     assert [user["username"] for user in users] == ["admin"]
 

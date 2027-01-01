@@ -727,7 +727,7 @@ def test_second_401_is_reported(server):
     ("reply", "reason"),
     [
         (
-            (401, {"error": "invalid_grant", "error_description": "Invalid user credentials"}),
+            (400, {"error": "invalid_grant", "error_description": "Invalid user credentials"}),
             f": Invalid user credentials. {RESET_ADVICE}",
         ),
         ((200, {"token_type": "Bearer"}), ': {"token_type": "Bearer"}.'),
