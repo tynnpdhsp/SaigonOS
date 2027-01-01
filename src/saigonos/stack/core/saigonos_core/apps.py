@@ -30,8 +30,10 @@ from saigonos_core.app_processes import (
     suspend_processes,
 )
 from saigonos_core.manifest import NAME_PATTERN, Manifest, Problem, check_app, schema_text
+from saigonos_core.openbao import from_environment
 from saigonos_core.people import refresh
 from saigonos_core.plans import plan_of, steps_of
+from saigonos_core.rotation import COMMAND, KEYS, ROTATE, Holders, rotate_and_record
 
 APPS = Path("/apps")
 INSTALLED = "Đã cài đặt ứng dụng {name} {version}."
@@ -115,6 +117,12 @@ def parser() -> argparse.ArgumentParser:
         help="Xóa hẳn ứng dụng cùng schema, dữ liệu, file, role và quy trình.",
     )
     remove.add_argument("--yes", action="store_true", help="Không hỏi lại khi xóa hẳn ứng dụng.")
+    rotate = actions.add_parser(
+        ROTATE,
+        help="Đổi mật khẩu giữa các service.",
+        description="Đổi các mật khẩu có tên cho trước, hoặc mọi mật khẩu khi không ghi tên.",
+    )
+    rotate.add_argument("names", nargs="*", metavar="TÊN", help="Tên mật khẩu.")
     actions.add_parser("schema", help="In JSON Schema của bản khai báo.")
     return commands
 
@@ -313,6 +321,20 @@ def remove(name: str, purge: bool, yes: bool, say: Say = print) -> int:
     return 0
 
 
+def change_passwords(names: list[str]) -> int:
+    unknown = [name for name in names if name not in KEYS]
+    if unknown:
+        print(f"Không có mật khẩu tên {', '.join(unknown)}.", file=sys.stderr)
+        return 2
+    try:
+        holders = Holders(admin_settings().keycloak, os.environ["OPERATON_URL"])
+        done = rotate_and_record(names or list(KEYS), from_environment(), holders, COMMAND, print)
+    except ApplyError as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0 if done else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     arguments = parser().parse_args(argv)
     if arguments.command == "schema":
@@ -322,6 +344,8 @@ def main(argv: list[str] | None = None) -> int:
         return apply_all() if arguments.all else apply(arguments.name)
     if arguments.command == "remove":
         return remove(arguments.name, arguments.purge, arguments.yes)
+    if arguments.command == ROTATE:
+        return change_passwords(arguments.names)
     return check(arguments.folder, arguments.plan)
 
 

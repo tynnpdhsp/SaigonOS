@@ -3,7 +3,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime
-from typing import Annotated, Any, NamedTuple
+from typing import Annotated, Any, Literal, NamedTuple
 
 from asyncpg import Connection, Record
 from fastapi import APIRouter, HTTPException, Path, Request
@@ -26,8 +26,10 @@ from saigonos_core.keystore import (
     value_problem,
 )
 from saigonos_core.manifest import NAME_LENGTH, NAME_PATTERN
-from saigonos_core.openbao import OpenBaoError, Stored
+from saigonos_core.openbao import OpenBao, OpenBaoError, Stored
 from saigonos_core.outcome import SENT, Outcome
+from saigonos_core.rotation import KEYS
+from saigonos_core.rotation import SERVICES as PASSWORDS
 
 SERVICES = """
 SELECT apps.name AS app, apps.title, item ->> 'name' AS service, item ->> 'url' AS url,
@@ -55,6 +57,12 @@ FROM core.key_changes ORDER BY path, id DESC
 AUTHORS = """
 SELECT DISTINCT ON (version) version, action, changed_name
 FROM core.key_changes WHERE path = $1 AND action <> 'delete' ORDER BY version, id DESC
+"""
+ROTATION = "SELECT every_days, rotated_at FROM core.key_rotation"
+SCHEDULE = """
+UPDATE core.key_rotation
+SET every_days = $1::integer,
+    rotated_at = CASE WHEN every_days IS NULL THEN now() ELSE rotated_at END
 """
 PATH_PATTERN = r"^(?:apps/[a-z][a-z0-9-]*/[A-Z][A-Z0-9_]*|channels/(?:telegram|email))$"
 NO_STORE = "OpenBao chưa sẵn sàng nên chưa đọc hay đổi được khóa. Hãy thử lại sau ít phút"
@@ -120,7 +128,20 @@ class EmailSettings(Change):
     name: str
 
 
+class Password(Change):
+    name: str
+    purpose: str
+    used_by: list[str]
+
+
+class Rotation(BaseModel):
+    every_days: Literal[30, 90, 180, 365] | None
+    rotated_at: datetime | None = None
+
+
 class KeyList(BaseModel):
+    passwords: list[Password]
+    rotation: Rotation
     services: list[ServiceKey]
     telegram: TelegramSettings
     email: EmailSettings
@@ -205,6 +226,24 @@ def groups_of(request: Request) -> list[Group]:
     ]
 
 
+def made_at(vault: OpenBao) -> dict[str, datetime]:
+    found = {name: vault.versions(f"{PASSWORDS}/{name}") for name in KEYS}
+    return {name: versions[0].created_at for name, versions in found.items() if versions}
+
+
+def passwords_of(made: dict[str, datetime], latest: dict[str, Record]) -> list[Password]:
+    return [
+        Password(
+            name=name,
+            purpose=key.purpose,
+            used_by=list(key.used_by),
+            changed_at=made.get(name),
+            changed_name=change_of(latest, f"{PASSWORDS}/{name}").get("changed_name"),
+        )
+        for name, key in KEYS.items()
+    ]
+
+
 @router.get("")
 async def list_keys(request: Request, admin: Admin) -> KeyList:
     async with opened(request, admin) as (connection, keys, _):
@@ -225,6 +264,8 @@ async def list_keys(request: Request, admin: Admin) -> KeyList:
             for row in await connection.fetch(SERVICES)
         ]
         bot, mail = await keys.read(TELEGRAM), await keys.read(EMAIL)
+        rotation = Rotation(**await connection.fetchrow(ROTATION))
+        passwords = passwords_of(await run_in_threadpool(made_at, keys.vault), latest)
     given = bot.data if bot else {}
     ready, problem = state_of(TELEGRAM, bot)
     telegram_settings = TelegramSettings(
@@ -247,7 +288,19 @@ async def list_keys(request: Request, admin: Admin) -> KeyList:
         **{name: given.get(name, "") for name in shown},
         **change_of(latest, EMAIL),
     )
-    return KeyList(services=services, telegram=telegram_settings, email=email_settings)
+    return KeyList(
+        passwords=passwords,
+        rotation=rotation,
+        services=services,
+        telegram=telegram_settings,
+        email=email_settings,
+    )
+
+
+@router.put("/rotation", status_code=204)
+async def set_rotation(new: Rotation, request: Request, admin: Admin) -> None:
+    async with request.app.state.database.service_session(admin) as connection:
+        await connection.execute(SCHEDULE, new.every_days)
 
 
 @router.put("/apps/{app}/{key}", status_code=204)
