@@ -168,6 +168,27 @@ def test_up_without_keys_in_env_asks_nothing(home, cli, docker):
     assert env_text(home) == before
 
 
+def test_answer_after_build_log_is_understood(home, docker):
+    set_env(home, SMTP_HOST="may-chu")
+    log = "#1 [internal] load build definition\n#2 DONE 0.0s\n"
+    docker.reply("keystore", log + json.dumps({"saved": ["SMTP_HOST"], "problems": []}) + "\n")
+
+    assert move_keys(home) == Moved(["SMTP_HOST"], [])
+    assert "SMTP_HOST" not in env_text(home)
+
+
+@pytest.mark.parametrize("output", ["", "#1 DONE", "[]"], ids=["rong", "log", "danh-sach"])
+def test_answer_that_is_not_understood_keeps_env(home, cli, docker, output):
+    set_env(home, SMTP_HOST="may-chu")
+    docker.reply("keystore", output)
+
+    result = cli("up", "--home", home)
+
+    assert result.exit_code == 0
+    assert "Chưa chuyển được khóa từ file .env vào OpenBao" in result.output
+    assert "SMTP_HOST=may-chu" in env_text(home)
+
+
 def test_every_line_of_moved_key_is_removed(home, docker):
     add_app(home, "nghi-phep", [service()])
     set_env(home, NGHI_PHEP_AI_KEY="cu")

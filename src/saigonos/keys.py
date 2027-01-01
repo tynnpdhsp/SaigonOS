@@ -123,11 +123,19 @@ def drop_lines(home: Path, moved: dict[str, str]) -> None:
     write_private(home / ".env", "\n".join(kept) + "\n")
 
 
+# Docker Compose in cả các bước build image ra stdout trước kết quả của lệnh
+def last_line(output: str) -> dict[str, Any]:
+    answer = json.loads((output.strip().splitlines() or [""])[-1])
+    if not isinstance(answer, dict):
+        raise ValueError("service core trả lời không đúng dạng")
+    return answer
+
+
 def move_keys(home: Path, where: tuple[str, ...] = IN_CORE) -> Moved:
     found = waiting(home)
     if not found["keys"] and not found["settings"]:
         return Moved([], [])
-    answer = json.loads(compose.ask(home, json.dumps(found), *where, *KEYSTORE, "import"))
+    answer = last_line(compose.ask(home, json.dumps(found), *where, *KEYSTORE, "import"))
     values = found["settings"] | {item["key"]: item["value"] for item in found["keys"]}
     moved = {name: values[name] for name in answer["saved"]}
     if moved:
