@@ -11,6 +11,8 @@ Trang "Khóa và mật khẩu" của [console](console.md) hiện mọi khóa m�
 - Cấu hình [Telegram và email](notifications.md), rồi gửi thử một tin.
 - Xem ai đã đổi khóa và đổi lúc nào. OpenBao giữ 10 bản gần nhất của mỗi khóa. Nút "Dùng lại" đưa một bản cũ về làm bản đang dùng, kể cả sau khi khóa bị xóa.
 
+![Trang Khóa và mật khẩu của console](../assets/console/console-keys.png)
+
 Giá trị đã lưu không được hiện lại. Mỗi lần đổi khóa được ghi vào bảng `core.key_changes` và vào [audit log](audit-log.md), gồm tên khóa, số của bản, người đổi và thời điểm.
 
 Mỗi ứng dụng chỉ dùng được khóa của chính mình. Khóa của ứng dụng bị xóa hẳn khi ứng dụng bị gỡ bằng lệnh như `saigonos remove phong-may --purge`.

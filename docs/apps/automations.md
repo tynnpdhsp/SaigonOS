@@ -61,6 +61,7 @@ Với `schedule`, `every` là `day`, `week` hoặc `month`. Lịch mỗi tuần 
 | `set` | Đổi giá trị các trường của dòng, hoặc của mọi dòng đang liên kết khi khai `link` | `values` |
 | `add` | Thêm một dòng vào bảng `table` | `table`, `values` |
 | `act` | Thực hiện một hành động của quy trình | `action` |
+| `call` | [Gọi service bên ngoài](#gọi-service-bên-ngoài), có thể ghi kết quả vào trường của dòng | `service`, `method`, `path`, có thể thêm `json`, `results` |
 
 Người nhận trong `to` là người tạo dòng (`own`), người có role (`roles`, thêm `unit` khi chỉ báo người cùng đơn vị), người ghi ở một trường `person`, hoặc địa chỉ ở một trường có dạng email (`email`). Thông báo hiện ở chuông của ứng dụng và gửi qua Telegram cho người đã kết nối. Khi `email` là `true`, thông báo được gửi thêm tới email của từng người nhận. Khi `group` là `true`, thông báo được gửi vào nhóm Telegram của hệ thống. Hai kênh này cần [cấu hình Telegram và email](../admin/notifications.md).
 
@@ -74,11 +75,52 @@ Mỗi phần tử của `values` đặt giá trị cho một trường, bằng m
 - `row`: liên kết về chính dòng đang chạy.
 - `clear`: để trống trường.
 
+## Gọi service bên ngoài
+
+Bước `call` gửi một lời gọi HTTP tới [service bên ngoài](external-services.md) mà ứng dụng đã khai trong `services`. Khóa của service được nhập trên [console](../admin/keys.md). Ví dụ sau nhờ một service AI tóm tắt ý kiến vừa gửi, ghi câu trả lời vào trường `tom_tat`, rồi báo quản lý:
+
+```json
+"automations": [
+  {
+    "name": "tom_tat_y_kien",
+    "title": "Tóm tắt ý kiến bằng AI",
+    "on": { "event": "create" },
+    "do": [
+      {
+        "kind": "call",
+        "service": "ai",
+        "method": "POST",
+        "path": "/chat/completions",
+        "json": {
+          "model": "openai/gpt-oss-120b",
+          "messages": [{ "role": "user", "content": "Tóm tắt ý kiến sau trong một câu: {noi_dung}" }]
+        },
+        "results": [{ "field": "tom_tat", "path": "choices.0.message.content" }]
+      },
+      {
+        "kind": "notify",
+        "to": [{ "roles": ["gop-y.quan-ly"] }],
+        "title": "Ý kiến mới: {tom_tat}"
+      }
+    ]
+  }
+]
+```
+
+- `path` tính từ `url` của service và có thể kèm query string. Lời gọi phải khớp một mục trong `calls` của service.
+- Trong `path` và `json`, tên trường đặt trong ngoặc nhọn được thay bằng giá trị của dòng. Giá trị trong `path` được mã hóa theo quy tắc của URL. Trong `json`, chuỗi chỉ gồm một tên trường nhận giá trị gốc, ví dụ `"{so_luong}"` thành `12`. Tên trường nằm giữa câu được thay bằng chữ như trên màn hình.
+- Trường chỉ một số vai trò được xem không gửi tới service được.
+- Mỗi phần tử của `results` lấy một giá trị trong JSON trả về và ghi vào một trường của dòng. `path` của phần tử là các tên cách nhau bằng dấu chấm, phần tử của danh sách đếm từ 0. Kết quả ghi được vào trường chữ, số, có hoặc không, ngày, ngày giờ và `choice`. Với `choice`, giá trị trả về phải trùng giá trị hoặc tên của một lựa chọn. Chữ dài hơn trường thì được cắt bớt.
+
+Lời gọi chạy sau khi thao tác của người dùng đã được lưu, nên người dùng không phải chờ service. Các bước đứng sau `call` chạy khi có kết quả. Service `core` gọi cùng lúc tối đa 4 lời gọi và tính giới hạn `limit` của service chung cho mọi việc tự động của ứng dụng.
+
+Khi service trả về mã 429, mã 5xx hoặc không kết nối được, lời gọi được thử lại sau 5 giây, 30 giây và 2 phút, hoặc sau thời gian ghi trong header `Retry-After`. Các lỗi khác làm lần chạy chuyển sang bị lỗi, kèm lý do trong nhật ký chạy. Khi chạy lại, các bước đã xong trước lời gọi không chạy lần nữa.
+
 ## Cách chạy
 
 Việc chạy khi thêm dòng, đổi trường hoặc chuyển trạng thái nằm trong cùng transaction với thao tác của người dùng. Việc theo ngày và theo lịch do service `core` chạy, mỗi phút xét hai lần. Mỗi việc chỉ chạy một lần cho một dòng trong một ngày, kể cả khi hệ thống khởi động lại. Nếu hệ thống dừng đúng giờ hẹn, việc chạy khi hệ thống hoạt động lại trong ngày đó.
 
-- Khi một bước bị lỗi, các bước khác của việc đó cũng được bỏ. Thao tác của người dùng vẫn được lưu.
+- Khi một bước bị lỗi, các bước khác của việc đó cũng được bỏ. Thao tác của người dùng vẫn được lưu. Với việc có bước `call`, các bước đã xong trước lời gọi được giữ lại.
 - Việc tự động không bị giới hạn bởi quyền của người đang thao tác, nhưng vẫn phải đạt các quy tắc của bảng.
 - Việc này có thể làm việc khác chạy theo. Một chuỗi như vậy dừng sau 5 lượt.
 - Các dòng thêm lúc cài đặt ứng dụng không làm việc tự động chạy.

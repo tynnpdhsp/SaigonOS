@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Service bên ngoài
 
-Ứng dụng gọi được service bên ngoài, ví dụ một API AI, mà khóa API không tới trình duyệt. Ứng dụng khai service trong bản khai báo. Quản trị viên nhập khóa trên console. Service `core` gắn khóa vào lời gọi rồi chuyển lời gọi đi. Lõi không đọc và không sửa nội dung của lời gọi.
+Ứng dụng gọi được service bên ngoài, ví dụ một API AI, mà khóa API không tới trình duyệt. Ứng dụng khai service trong bản khai báo. Quản trị viên nhập khóa trên console. Service `core` gắn khóa vào lời gọi rồi chuyển lời gọi đi. Ứng dụng sinh từ mô hình dữ liệu gọi service bằng [việc tự động](automations.md#gọi-service-bên-ngoài), không cần viết code. Lõi không đọc và không sửa nội dung của lời gọi.
 
 ## Khai báo service
 
