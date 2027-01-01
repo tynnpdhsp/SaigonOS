@@ -536,7 +536,7 @@ def test_key_changed_on_console_is_used_by_next_call_and_old_one_comes_back(
         (2, True, "set"),
         (1, False, "import"),
     ]
-    [service] = [item for item in json.loads(shown.body)["services"] if item["key"] == KEY]
+    [service] = [item for item in json.loads(shown.body)["services"] if item["service"] == "ai"]
     assert (service["ready"], service["last_status"]) == (True, 200)
     assert console.call("POST", f"keys/reuse/{path}", {"version": 1}).status == 204
     assert sent_key(caddy_stack, listed, ai) == f"Bearer {listed['secret']}"
