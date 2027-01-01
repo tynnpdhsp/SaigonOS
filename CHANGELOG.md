@@ -7,6 +7,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.16.0] - 2027-01-02
+
 ### Thêm
 
 - OpenBao lưu khóa của service bên ngoài, token của Telegram và mật khẩu SMTP dưới dạng mã hóa. Trang `docs/admin/keys.md` hướng dẫn cách dùng.
@@ -687,7 +689,8 @@ Phiên bản này không có file release riêng. Các thay đổi dưới đây
 - Lệnh `saigonos doctor` kiểm tra trạng thái từng service và API Gateway.
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
-[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.15.0...HEAD
+[Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.16.0...HEAD
+[1.16.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.16.0
 [1.15.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.15.0
 [1.14.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.14.0
 [1.13.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.13.0

@@ -206,14 +206,14 @@ def test_service_that_keeps_failing_ends_the_run(calls, database, outbound):
     outbound.answer = (500, [], [b"  dang   bao tri  "])
     for failures in range(4):
         database.add(failures)
+        work(calls)
 
-    work(calls)
-
-    assert [item[:4] for item in database.done[:3]] == [
-        ("later", 7, 1, failures) for failures in (1, 2, 3)
+    assert database.done == [
+        ("later", 7, 1, 1, 5),
+        ("later", 7, 1, 2, 30),
+        ("later", 7, 1, 3, 120),
+        ("fail", 7, 1, "Service ai trả về mã 500: dang bao tri"),
     ]
-    assert [item[4] for item in database.done[:3]] == [5, 30, 120]
-    assert database.done[3] == ("fail", 7, 1, "Service ai trả về mã 500: dang bao tri")
 
 
 def test_service_that_cannot_be_reached_is_called_again(calls, database, outbound):
