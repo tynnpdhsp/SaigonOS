@@ -181,8 +181,8 @@ end
 local version = request("GET", "/version")
 if version.status == 401 then
     fail(
-        "Operaton từ chối tài khoản core. Hãy kiểm tra giá trị CORE_OPERATON_PASSWORD trong file .env. "
-            .. "Sau mỗi lần đăng nhập sai, Operaton tạm khóa tài khoản này."
+        "Operaton từ chối tài khoản core. Sau mỗi lần đăng nhập sai, Operaton tạm khóa tài khoản này. "
+            .. "Nếu lỗi lặp lại, hãy chạy saigonos keys reset."
     )
 end
 if version.status ~= 200 then

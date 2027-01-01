@@ -19,6 +19,10 @@ CLIENT_CREATED = "Đã tạo client {client}."
 CLIENT_UPDATED = "Đã cập nhật client {client}."
 CLIENT_REMOVED = "Đã gỡ client {client}."
 ROLE_REMOVED = "Đã xóa realm role {role}."
+RESET_ADVICE = (
+    "Mật khẩu của tài khoản admin khác giá trị KEYCLOAK_ADMIN_PASSWORD trong OpenBao. "
+    "Hãy chạy saigonos keys reset để đặt lại."
+)
 
 
 class Reply(NamedTuple):
@@ -90,10 +94,7 @@ class Keycloak:
         token = reply.data.get("access_token") if isinstance(reply.data, dict) else None
         if reply.status != 200 or not isinstance(token, str):
             refused = explained("Không đăng nhập được realm master của Keycloak", reply.data)
-            raise ApplyError(
-                f"{refused} Mật khẩu của tài khoản admin phải trùng giá trị "
-                "KEYCLOAK_ADMIN_PASSWORD trong file .env."
-            )
+            raise ApplyError(f"{refused} {RESET_ADVICE}" if reply.status == 401 else refused)
         self.token = token
 
     def call(self, method: str, path: str, body: Any = None, missing_ok: bool = False) -> Any:

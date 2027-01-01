@@ -21,6 +21,8 @@ name="$2"
 case "$*" in
     *" saigonos_core.keystore import") name=keystore; cat > "$dir/keystore.in" ;;
     *" saigonos_core.keystore "*) name=keystore ;;
+    *" secrets import") name=secrets; cat > "$dir/secrets.in" ;;
+    *" secrets show "*) name=secrets ;;
     *" -xf -"|*"--dbname=postgres --no-psqlrc --quiet") cat > "$dir/$2.in" ;;
 esac
 [ -f "$dir/$name.out" ] && cat "$dir/$name.out"

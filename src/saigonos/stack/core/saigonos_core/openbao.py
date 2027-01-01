@@ -41,10 +41,10 @@ def moment_of(text: str) -> datetime:
     return datetime.fromisoformat(FRACTION.sub(r"\1", text))
 
 
+# File khóa đăng nhập mang tên của role
 def from_environment() -> "OpenBao":
-    return OpenBao(
-        os.environ["OPENBAO_URL"], Path(os.environ.get("OPENBAO_SECRET_FILE", SECRET_FILE))
-    )
+    secret_file = Path(os.environ.get("OPENBAO_SECRET_FILE", SECRET_FILE))
+    return OpenBao(os.environ["OPENBAO_URL"], secret_file, secret_file.stem)
 
 
 class OpenBao:

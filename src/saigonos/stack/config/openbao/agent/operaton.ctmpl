@@ -1,0 +1,4 @@
+{{/* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{ with secret "saigonos/data/services/OPERATON_DB_PASSWORD" }}OPERATON_DB_PASSWORD='{{ .Data.data.value | replaceAll "'" "'\\''" }}'{{ end }}
+{{ with secret "saigonos/data/services/OPERATON_CLIENT_SECRET" }}OPERATON_CLIENT_SECRET='{{ .Data.data.value | replaceAll "'" "'\\''" }}'{{ end }}
+{{ with secret "saigonos/data/services/CORE_OPERATON_PASSWORD" }}CORE_OPERATON_PASSWORD='{{ .Data.data.value | replaceAll "'" "'\\''" }}'{{ end }}

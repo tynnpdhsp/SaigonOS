@@ -1,0 +1,2 @@
+{{/* SPDX-License-Identifier: Apache-2.0 */ -}}
+{{ with secret "saigonos/data/services/GRAFANA_CLIENT_SECRET" }}GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET='{{ .Data.data.value | replaceAll "'" "'\\''" }}'{{ end }}

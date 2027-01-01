@@ -15,16 +15,19 @@ from saigonos.doctor import (
 from saigonos.keys import (
     CHANNEL_SETTINGS,
     RESERVED_PREFIXES,
+    SERVICE_KEYS,
     Moved,
     allowed,
     declared_keys,
     env_value,
     move_keys,
 )
+from saigonos.openbao import KEY_ID, UNSEAL_KEY, key_id, read_key
 from saigonos_core.keystore import SETTINGS
 from saigonos_core.manifest import RESERVED_KEY_PREFIXES, key_error
 
 KEY = "NGHI_PHEP_AI_KEY"
+IN_CORE = "compose exec -T -e KEYS_ON_CHANGE= core sh /saigonos/run.sh"
 
 
 @pytest.fixture
@@ -153,7 +156,7 @@ def test_apply_moves_key_of_new_app(home, cli, docker, tmp_path):
     result = cli("apply", "--home", home, source)
 
     assert result.exit_code == 0, result.output
-    assert docker.calls[-1].endswith("compose exec -T core python -m saigonos_core.keystore import")
+    assert docker.calls[-1].endswith(f"{IN_CORE} python -m saigonos_core.keystore import")
     assert "NGHI_PHEP_AI_KEY" not in env_text(home)
 
 
@@ -227,6 +230,145 @@ def test_up_tells_when_openbao_cannot_be_reached_and_keeps_env(home, cli, docker
     assert env_text(home) == before
 
 
+def calls_of(docker, home):
+    prefix = f"{home.resolve()}: compose "
+    return [call.removeprefix(prefix) for call in docker.calls]
+
+
+def test_up_moves_passwords_of_services_before_anything_starts(home, cli, docker):
+    before = env_text(home)
+    set_env(home, POSTGRES_PASSWORD="cu-1", CORE_DB_PASSWORD='"cu 2"', GRAFANA_CLIENT_SECRET="")
+
+    result = cli("up", "--home", home)
+
+    assert result.exit_code == 0, result.output
+    assert calls_of(docker, home) == ["run --rm -T secrets import", "up -d --wait"]
+    given = (docker.directory / "secrets.in").read_text(encoding="utf-8")
+    assert given == "POSTGRES_PASSWORD=cu-1\nCORE_DB_PASSWORD=cu 2\n"
+    assert env_text(home) == f"{before}GRAFANA_CLIENT_SECRET=\n"
+    assert "Đã chuyển 2 mật khẩu của các service từ file .env vào OpenBao." in result.output
+
+
+def test_up_stops_when_passwords_cannot_be_moved(home, cli, docker):
+    set_env(home, POSTGRES_PASSWORD="cu-1")
+    before = env_text(home)
+    docker.reply("secrets", code=1)
+
+    result = cli("up", "--home", home)
+
+    assert result.exit_code == 1
+    assert "Chưa chuyển được mật khẩu của các service" in result.output
+    assert calls_of(docker, home) == ["run --rm -T secrets import"]
+    assert env_text(home) == before
+
+
+def test_up_and_init_need_unseal_key_and_tell_what_to_do_when_it_is_lost(home, cli, docker):
+    (home / UNSEAL_KEY).unlink()
+
+    results = [
+        cli(*command, "--home", home)
+        for command in (("up",), ("init",), ("keys", "reset", "--yes"))
+    ]
+
+    for result in results:
+        assert result.exit_code != 0
+        assert "Không có file khóa mở OpenBao" in result.output
+        assert "saigonos keys reset --new-openbao-key" in result.output
+    assert docker.calls == []
+    assert not (home / UNSEAL_KEY).exists()
+
+
+def test_keys_list_tells_purpose_of_every_password(cli, docker):
+    result = cli("keys", "list")
+
+    assert result.exit_code == 0
+    assert len(result.output.splitlines()) == len(SERVICE_KEYS)
+    assert "CORE_DOWNLOAD_KEY" in result.output
+    assert "Khóa ký đường dẫn tải file" in result.output
+    assert docker.calls == []
+
+
+def test_keys_show_prints_one_password(home, cli, docker):
+    docker.reply("secrets", output="mat-khau-1\n")
+
+    result = cli("keys", "show", "--home", home, "KEYCLOAK_ADMIN_PASSWORD")
+    unknown = cli("keys", "show", "--home", home, "KHAC")
+
+    assert (result.exit_code, result.output) == (0, "mat-khau-1\n")
+    assert calls_of(docker, home) == ["run --rm -T --no-deps secrets show KEYCLOAK_ADMIN_PASSWORD"]
+    assert unknown.exit_code == 2
+
+
+def test_keys_rotate_changes_named_passwords_or_all(home, cli, docker):
+    named = cli("keys", "rotate", "--home", home, "--yes", "CORE_DB_PASSWORD", "APISIX_ADMIN_KEY")
+    every = cli("keys", "rotate", "--home", home, "--yes", "--all")
+    nothing = cli("keys", "rotate", "--home", home, "--yes")
+    both = cli("keys", "rotate", "--home", home, "--yes", "--all", "APISIX_ADMIN_KEY")
+    asked = cli("keys", "rotate", "--home", home, "--all")
+
+    assert (named.exit_code, every.exit_code) == (0, 0)
+    assert calls_of(docker, home) == [
+        "run --rm apps rotate CORE_DB_PASSWORD APISIX_ADMIN_KEY",
+        "run --rm apps rotate",
+    ]
+    assert (nothing.exit_code, both.exit_code) == (2, 2)
+    assert asked.exit_code == 1
+    assert "Các service dùng mật khẩu này sẽ chạy lại." in asked.output
+
+
+def reset_calls(home):
+    account = f"saigonos-{key_id(read_key(home / UNSEAL_KEY))}"
+    return [
+        "up -d --wait postgres",
+        "exec -T -e KEYS_ON_CHANGE= postgres sh /saigonos/run.sh sh /config/reset-passwords.sh",
+        "run --rm -T -e KEYS_ON_CHANGE= keycloak bootstrap-admin user --optimized --no-prompt "
+        f"--username={account} --password:env KC_BOOTSTRAP_ADMIN_PASSWORD",
+        "up -d --wait",
+    ]
+
+
+def test_keys_reset_sets_holders_to_passwords_of_openbao(home, cli, docker):
+    before = env_text(home), read_key(home / UNSEAL_KEY)
+
+    result = cli("keys", "reset", "--home", home, "--yes")
+
+    assert result.exit_code == 0, result.output
+    assert calls_of(docker, home) == ["down", *reset_calls(home)]
+    assert (env_text(home), read_key(home / UNSEAL_KEY)) == before
+
+
+def test_keys_reset_with_new_key_starts_openbao_from_empty(home, cli, docker):
+    volumes = {"volumes": {"openbao-data": {"name": "home_openbao-data"}}}
+    docker.reply("config", output=json.dumps(volumes))
+    before = read_key(home / UNSEAL_KEY)
+    (home / UNSEAL_KEY).unlink()
+
+    refused = cli("keys", "reset", "--home", home, "--new-openbao-key")
+    assert (refused.exit_code, docker.calls) == (1, [])
+    assert "cấu hình Telegram và email đã nhập trên console sẽ mất" in refused.output
+
+    result = cli("keys", "reset", "--home", home, "--new-openbao-key", "--yes")
+
+    assert result.exit_code == 0, result.output
+    fresh = read_key(home / UNSEAL_KEY)
+    assert fresh != before
+    assert f"{KEY_ID}={key_id(fresh)}\n" in env_text(home)
+    assert calls_of(docker, home)[:2] == ["down", "config --format json"]
+    assert docker.calls[2].endswith(": volume rm --force home_openbao-data")
+    assert calls_of(docker, home)[3:] == reset_calls(home)
+    assert "Hãy giữ riêng một bản của file này" in result.output
+
+
+def test_keys_reset_tells_reason_and_does_not_start_when_it_fails(home, cli, docker):
+    docker.reply("exec", error="khong ket noi duoc", code=1)
+
+    result = cli("keys", "reset", "--home", home, "--yes")
+
+    assert result.exit_code == 1
+    assert "Chưa đặt lại được mật khẩu: Lệnh docker compose exec" in result.output
+    assert "up -d --wait" not in calls_of(docker, home)
+
+
 def test_old_key_file_is_deleted_by_init(home, cli):
     (home / "app-keys.env").write_text("APP_KEY_X=1\n", encoding="utf-8")
 
@@ -254,7 +396,7 @@ def test_broken_manifest_and_service_list_are_skipped(home):
 
 def test_doctor_tells_whether_openbao_has_key_of_each_service(home):
     add_app(home, "nghi-phep", [service(), service("NGHI_PHEP_OLLAMA_KEY", "ollama")])
-    set_env(home, NGHI_PHEP_OLLAMA_KEY="ol-1")
+    set_env(home, NGHI_PHEP_OLLAMA_KEY="ol-1", CORE_DB_PASSWORD="cu")
 
     assert service_key_checks(home, {"nghi-phep": [KEY], "kpi": ["NGHI_PHEP_OLLAMA_KEY"]}) == [
         Check("Service nghi-phep/ai", True, "đang bật"),
@@ -268,7 +410,7 @@ def test_doctor_tells_whether_openbao_has_key_of_each_service(home):
         Check(
             KEYS_NAME,
             False,
-            "NGHI_PHEP_OLLAMA_KEY còn nằm trong file .env. Hãy chạy saigonos up",
+            "CORE_DB_PASSWORD, NGHI_PHEP_OLLAMA_KEY còn nằm trong file .env. Hãy chạy saigonos up",
         )
     ]
 

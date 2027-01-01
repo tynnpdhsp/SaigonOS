@@ -10,7 +10,8 @@ UNSEAL_KEY = FOLDER / "unseal.key"
 KEY_ID = "OPENBAO_KEY_ID"
 KEY_SIZE = 32
 KEY_TEXT = re.compile(r"[0-9A-Fa-f]{64}")
-ROLES = ("setup", "core")
+ROLES = ("setup", "core", "agent", "installer")
+LOST_KEY = "Nếu không còn bản nào, hãy chạy saigonos keys reset --new-openbao-key."
 
 
 class UnsealKeyError(Exception):
@@ -87,4 +88,5 @@ def prepare(home: Path, expected: str | None) -> str:
     write_shared(home / UNSEAL_KEY, key)
     for role in ROLES:
         write_shared(home / FOLDER / f"{role}.secret", role_secret(key, role))
+    write_shared(home / FOLDER / "agent.role", "agent")
     return key_id(key)

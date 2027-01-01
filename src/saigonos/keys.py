@@ -4,13 +4,39 @@ import re
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from saigonos import compose
+from saigonos import compose, openbao
 from saigonos.apps import AppFolderError, app_folders, read_manifest
-from saigonos.home import APPS_FOLDER, parse_env, read_env_lines, write_private
+from saigonos.home import APPS_FOLDER, parse_env, read_env_lines, set_value, write_private
 
-IN_CORE = ("exec", "-T", "core")
+# Lệnh chạy bằng exec không có mật khẩu của tiến trình chính nên nạp lại qua run.sh
+EXEC = ("exec", "-T", "-e", "KEYS_ON_CHANGE=")
+LOAD_KEYS = ("sh", "/saigonos/run.sh")
+IN_CORE = (*EXEC, "core", *LOAD_KEYS)
+IN_POSTGRES = (*EXEC, "postgres", *LOAD_KEYS)
 BEFORE_CORE = ("run", "--rm", "-T", "core")
 KEYSTORE = ("python", "-m", "saigonos_core.keystore")
+SETUP = ("run", "--rm", "-T", "secrets")
+SERVICE_KEYS = {
+    "POSTGRES_PASSWORD": "Tài khoản quản trị postgres của PostgreSQL",
+    "KEYCLOAK_DB_PASSWORD": "Keycloak đăng nhập PostgreSQL",
+    "KEYCLOAK_ADMIN_PASSWORD": "Tài khoản admin của realm master trong Keycloak",
+    "POSTGREST_DB_PASSWORD": "PostgREST đăng nhập PostgreSQL",
+    "CORE_DB_PASSWORD": "Service core đăng nhập PostgreSQL",
+    "CORE_DOWNLOAD_KEY": "Khóa ký đường dẫn tải file",
+    "APISIX_ADMIN_KEY": "Khóa của Admin API của APISIX",
+    "SEAWEEDFS_ACCESS_KEY": "Mã truy cập kho file SeaweedFS",
+    "SEAWEEDFS_SECRET_KEY": "Khóa bí mật của kho file SeaweedFS",
+    "SEAWEEDFS_ADMIN_PASSWORD": "Tài khoản admin của Admin UI của SeaweedFS",
+    "OPERATON_DB_PASSWORD": "Operaton đăng nhập PostgreSQL",
+    "OPERATON_CLIENT_SECRET": "Operaton đăng nhập người dùng qua Keycloak",
+    "CORE_OPERATON_PASSWORD": "Service core gọi REST API của Operaton",
+    "CENTRIFUGO_API_KEY": "Khóa của API của Centrifugo",
+    "CENTRIFUGO_ADMIN_PASSWORD": "Admin web của Centrifugo",
+    "CENTRIFUGO_ADMIN_SECRET": "Khóa ký phiên của Admin web của Centrifugo",
+    "CENTRIFUGO_DB_PASSWORD": "Centrifugo đăng nhập PostgreSQL",
+    "CENTRIFUGO_SUBSCRIPTION_KEY": "Khóa ký quyền vào kênh của Centrifugo",
+    "GRAFANA_CLIENT_SECRET": "Grafana đăng nhập người dùng qua Keycloak",
+}
 CHANNEL_SETTINGS = (
     "TELEGRAM_BOT_TOKEN",
     "TELEGRAM_CHAT_ID",
@@ -37,6 +63,7 @@ RESERVED_PREFIXES = (
     "CORE_",
     "GRAFANA_",
     "KEYCLOAK_",
+    "OPENBAO_",
     "OPERATON_",
     "POSTGREST_",
     "POSTGRES_",
@@ -153,3 +180,46 @@ def overview(home: Path) -> dict[str, Any] | None:
 
 def forget_keys(home: Path, app: str) -> None:
     compose.capture(home, *IN_CORE, *KEYSTORE, "forget", app)
+
+
+def service_keys_in_env(home: Path) -> dict[str, str]:
+    env = read_values(home)
+    return {name: env[name] for name in SERVICE_KEYS if env.get(name)}
+
+
+def move_service_keys(home: Path) -> list[str]:
+    found = service_keys_in_env(home)
+    if found:
+        lines = "".join(f"{name}={value}\n" for name, value in found.items())
+        compose.ask(home, lines, *SETUP, "import")
+        drop_lines(home, found)
+    return list(found)
+
+
+def show_key(home: Path, name: str) -> str:
+    return compose.capture(home, *SETUP[:-1], "--no-deps", SETUP[-1], "show", name).strip()
+
+
+def set_role_passwords(home: Path) -> None:
+    compose.capture(home, *IN_POSTGRES, "sh", "/config/passwords.sh")
+
+
+# Keycloak và Operaton giữ mật khẩu trong cơ sở dữ liệu nên phải đặt lại khi OpenBao có giá trị khác
+def reset_holders(home: Path) -> None:
+    compose.capture(home, "up", "-d", "--wait", "postgres")
+    compose.capture(home, *IN_POSTGRES, "sh", "/config/reset-passwords.sh")
+    account = f"saigonos-{read_values(home)[openbao.KEY_ID]}"
+    compose.capture(
+        home,
+        *("run", "--rm", "-T", "-e", "KEYS_ON_CHANGE=", "keycloak"),
+        *("bootstrap-admin", "user", "--optimized", "--no-prompt", f"--username={account}"),
+        *("--password:env", "KC_BOOTSTRAP_ADMIN_PASSWORD"),
+    )
+
+
+def new_openbao(home: Path) -> None:
+    (home / openbao.UNSEAL_KEY).unlink(missing_ok=True)
+    lines = read_env_lines(home)
+    set_value(lines, openbao.KEY_ID, openbao.prepare(home, None))
+    write_private(home / ".env", "\n".join(lines) + "\n")
+    compose.remove_volumes(home, "openbao-data")

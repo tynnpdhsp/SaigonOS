@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import os
 import stat
 import tarfile
 
@@ -11,7 +12,7 @@ from click.testing import CliRunner
 from saigonos import __version__
 from saigonos.cli import main
 from saigonos.home import init_home
-from saigonos.openbao import KEY_ID, UNSEAL_KEY
+from saigonos.openbao import KEY_ID, UNSEAL_KEY, key_id, read_key
 
 GZIP_HEADER = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"
 DUMP = "pg_dumpall --username=postgres --clean --if-exists"
@@ -26,6 +27,8 @@ def home(tmp_path, cli, docker):
     docker.reply("ps", "\n".join(json.dumps(row) for row in rows))
     (path / "apps" / "nghi-phep").mkdir(parents=True)
     (path / "apps" / "nghi-phep" / "saigonos-app.json").write_text("{}", encoding="utf-8")
+    # Phần giữa gói là dữ liệu không nén được, nên đổi một byte là đổi nội dung
+    (path / "apps" / "nghi-phep" / "anh.bin").write_bytes(os.urandom(8192))
     return path
 
 
@@ -164,6 +167,10 @@ EXPECTED = (
     'psql:<stdin>:9: ERROR:  role "postgres" already exists\n'
 )
 LOAD = "exec -T postgres psql --username=postgres --dbname=postgres --no-psqlrc --quiet"
+IN_POSTGRES = "exec -T -e KEYS_ON_CHANGE= postgres sh /saigonos/run.sh sh"
+SET_ROLES = f"{IN_POSTGRES} /config/passwords.sh"
+RESET = f"{IN_POSTGRES} /config/reset-passwords.sh"
+RECOVER = "run --rm -T -e KEYS_ON_CHANGE= keycloak bootstrap-admin user --optimized --no-prompt"
 
 
 @pytest.fixture
@@ -201,14 +208,16 @@ def test_restore_builds_a_new_working_folder_from_the_bundle(bundle, home, cli, 
     assert (docker.directory / "exec.in").read_bytes() == b"-- ban sao\n"
     assert (docker.directory / "run.in").read_bytes() == b"tep-seaweedfs"
     calls = restore_calls(docker)
-    assert calls[:6] == [
+    assert calls[:7] == [
         "config --format json",
         "volume rm --force moi_postgres-data moi_seaweedfs-data moi_openbao-data moi_etcd-data",
+        "run --rm -T backup -C /openbao -xf -",
         "up -d --wait postgres",
         LOAD,
+        SET_ROLES,
         "run --rm -T backup -C /seaweedfs -xf -",
-        "run --rm -T backup -C /openbao -xf -",
     ]
+    assert RESET not in calls
     assert calls[-2:] == ["up -d --wait", "run --rm apps apply --all"]
     assert not [path for path in target.iterdir() if path.name.startswith(".khoi-phuc-")]
     assert "Đã khôi phục." in result.output
@@ -291,6 +300,36 @@ def test_restore_without_old_key_starts_openbao_from_empty(bundle, home, cli, do
     calls = restore_calls(docker)
     assert "moi_openbao-data" in calls[1]
     assert not any("-C /openbao" in call for call in calls)
+    account = f"saigonos-{key_id(read_key(new))}"
+    assert calls[calls.index(LOAD) + 1 :][:3] == [
+        "up -d --wait postgres",
+        RESET,
+        f"{RECOVER} --username={account} --password:env KC_BOOTSTRAP_ADMIN_PASSWORD",
+    ]
+
+
+@pytest.mark.parametrize("options", [[], ["--new-openbao-key"]], ids=["file-khoa", "khoa-moi"])
+def test_passwords_in_older_bundle_go_to_openbao_before_postgres_starts(
+    home, cli, docker, tmp_path, options
+):
+    env = home / ".env"
+    passwords = "POSTGRES_PASSWORD=cu-1\nKEYCLOAK_ADMIN_PASSWORD=cu-2\n"
+    env.write_text(env.read_text(encoding="utf-8") + passwords, encoding="utf-8")
+    assert cli("backup", "--home", home).exit_code == 0
+    [path] = (home / "backups").iterdir()
+    docker.reply("config", output=json.dumps(CONFIG))
+    (docker.directory / "calls").unlink()
+    target = tmp_path / "moi"
+
+    result = cli("restore", "--home", target, "--yes", *(options or own_key(home)), path)
+
+    assert result.exit_code == 0, result.output
+    calls = restore_calls(docker)
+    assert calls.index("run --rm -T secrets import") < calls.index("up -d --wait postgres")
+    assert (docker.directory / "secrets.in").read_text(encoding="utf-8") == passwords
+    assert "_PASSWORD" not in (target / ".env").read_text(encoding="utf-8")
+    assert SET_ROLES in calls
+    assert RESET not in calls
 
 
 def test_restore_takes_only_one_way_to_open_openbao(bundle, home, cli, tmp_path):

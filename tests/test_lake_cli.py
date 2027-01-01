@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 import pytest
 
-LAKE = "compose exec -T core python -m saigonos_core.lake"
+IN_CORE = "compose exec -T -e KEYS_ON_CHANGE= core sh /saigonos/run.sh"
+LAKE = f"{IN_CORE} python -m saigonos_core.lake"
 
 
 @pytest.fixture

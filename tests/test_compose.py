@@ -307,7 +307,8 @@ def test_remove_passes_purge_and_yes(home, cli, docker):
     assert result.exit_code == 0
     assert docker.calls == [
         f"{home.resolve()}: compose run --rm apps remove nghi-phep --purge --yes",
-        f"{home.resolve()}: compose exec -T core python -m saigonos_core.keystore forget nghi-phep",
+        f"{home.resolve()}: compose exec -T -e KEYS_ON_CHANGE= core sh /saigonos/run.sh "
+        "python -m saigonos_core.keystore forget nghi-phep",
     ]
 
 
