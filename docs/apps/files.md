@@ -78,7 +78,7 @@ window.location.assign(download_url);
 
 Đường dẫn dùng được trong 60 giây và mở được trong trình duyệt mà không cần access token. Trong 60 giây này, bất kỳ ai có đường dẫn đều tải được file. Do đó, ứng dụng chỉ xin đường dẫn ngay trước khi tải và không lưu lại đường dẫn. Chỉ file có trạng thái `clean` mới tải về được. Người dùng chỉ xin được đường dẫn cho file mà mình được đọc.
 
-File được gửi kèm các header `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` và `Cache-Control: no-store`. Do đó, trình duyệt luôn lưu file về máy với tên đã khai báo và không giữ file trong bộ nhớ đệm. Đường dẫn được ký bằng khóa `CORE_DOWNLOAD_KEY` trong file `.env`. Sau khi đổi khóa này và chạy `saigonos up`, các đường dẫn đã cấp không còn dùng được.
+File được gửi kèm các header `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff` và `Cache-Control: no-store`. Do đó, trình duyệt luôn lưu file về máy với tên đã khai báo và không giữ file trong bộ nhớ đệm. Đường dẫn được ký bằng khóa `CORE_DOWNLOAD_KEY`. Sau khi [đổi khóa này](../admin/keys.md#mật-khẩu-giữa-các-service), các đường dẫn đã cấp không còn dùng được.
 
 Các mã lỗi của hai lời gọi:
 

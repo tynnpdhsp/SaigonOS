@@ -7,6 +7,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.17.0] - 2027-01-02
+
 ### Thêm
 
 - Mật khẩu giữa các service được lưu trong OpenBao thay cho file `.env`. Mỗi service chỉ đọc được mật khẩu mà nó dùng, qua một volume nằm trong RAM. Lệnh `docker inspect` không còn in được mật khẩu.
@@ -706,6 +708,7 @@ Phiên bản này không có file release riêng. Các thay đổi dưới đây
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
 [Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.16.0...HEAD
+[1.17.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.17.0
 [1.16.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.16.0
 [1.15.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.15.0
 [1.14.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.14.0

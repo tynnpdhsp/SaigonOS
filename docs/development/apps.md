@@ -13,7 +13,7 @@ Khi sửa bản khai báo, cần tuân theo các quy tắc sau:
 
 Khi sửa việc cài đặt ứng dụng, cần tuân theo các quy tắc sau:
 
-- Chỉ hai service `apps` và `installer` có mật khẩu superuser của PostgreSQL, mật khẩu của tài khoản `admin` trong realm master và khóa Admin API của APISIX. Không thêm `POSTGRES_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD` hay `APISIX_ADMIN_KEY` vào service `core` hay service nhận lời gọi từ bên ngoài. Kiểm thử `test_only_services_that_install_apps_get_admin_secrets` kiểm tra quy tắc này với service `core`.
+- Chỉ hai service `apps` và `installer` có mật khẩu superuser của PostgreSQL, mật khẩu của tài khoản `admin` trong realm master và khóa Admin API của APISIX. Không thêm `POSTGRES_PASSWORD`, `KEYCLOAK_ADMIN_PASSWORD` hay `APISIX_ADMIN_KEY` vào file mẫu `core.ctmpl` hay file mẫu của service nhận lời gọi từ bên ngoài. Kiểm thử `test_only_services_that_install_apps_get_admin_secrets` kiểm tra quy tắc này với service `core`.
 - File SQL của ứng dụng chạy bằng một kết nối đăng nhập bằng role sở hữu schema của ứng dụng. Không chạy file bằng `SET ROLE` hay `SET SESSION AUTHORIZATION` trong phiên của superuser, vì file có thể dùng `RESET ROLE` hoặc `RESET SESSION AUTHORIZATION` để quay về superuser.
 - File SQL chạy qua hàm `core.run_app_sql(script)`, tức lệnh `EXECUTE` bên trong một hàm. Nhờ đó, `COMMIT`, `ROLLBACK` và `SAVEPOINT` trong file bị từ chối. Khi chạy file thẳng bằng giao thức simple query, các câu lệnh trước `COMMIT` được lưu dù file bị lỗi ở sau.
 - Hàm `core.record_migration(name, checksum)` ghi file đã chạy vào `core.migrations` trong cùng transaction với file. Hàm lấy `scope` từ `session_user`, nên một ứng dụng chỉ ghi được cho chính nó.

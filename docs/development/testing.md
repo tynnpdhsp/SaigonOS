@@ -33,11 +33,13 @@ Các nhóm kiểm thử nằm trong thư mục [`tests/integration`](https://git
 | `test_console.py` | Console quản trị, bản nháp và việc cài đặt ứng dụng từ trình duyệt |
 | `test_model_*.py` | Ứng dụng sinh từ `entities`: bảng, công thức, quyền, file, quy trình và tự động hóa |
 | `test_recovery.py` | Sao lưu rồi khôi phục tại chỗ và vào một thư mục làm việc mới |
+| `test_passwords.py` | Đổi và đặt lại mật khẩu giữa các service, khởi động lại theo thứ tự bất kỳ, mất file khóa |
 
 Để chạy một nhóm, chạy `pytest -m integration` với tên file, ví dụ `pytest -m integration tests/integration/test_sample_app.py`. CI chạy song song hai job: `make integration GROUP=apps` gồm các file về ứng dụng, `make integration GROUP=system` gồm các file còn lại.
 
 ## Lưu ý khi viết integration test
 
+- Kiểm thử lấy mật khẩu của các service bằng hàm `Stack.password()`, vì file `.env` không chứa mật khẩu. Mã Python cần mật khẩu của service `core` chạy bằng hàm `Stack.in_core()`.
 - SeaweedFS và ClamAV nằm trong mạng Docker riêng và không mở cổng ra máy cài đặt. Kiểm thử gọi hai service này từ một container tạm gắn vào mạng của chúng. Mẫu mã độc là file EICAR, một file thử vô hại mà mọi phần mềm diệt virus đều nhận ra.
 - Sau khi một service được tạo lại hoặc khởi động lại, API Gateway cần khoảng 1 giây để nhận địa chỉ IP mới. Do đó, kiểm thử dùng hàm `Stack.up()` thay cho lệnh `saigonos up`, và gọi `Stack.wait_until_answers()` trước khi gọi API qua API Gateway.
 - Kiểm thử cần nhiều lời gọi chạy chồng lên nhau thì tạm dừng service bằng `docker compose pause`, gửi các lời gọi, rồi chạy lại service.
