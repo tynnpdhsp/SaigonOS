@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Service bên ngoài
 
-Ứng dụng gọi được service bên ngoài, ví dụ một API AI, mà khóa API không tới trình duyệt. Ứng dụng khai service trong bản khai báo. Quản trị viên đặt khóa trong file `.env`. Service `core` gắn khóa vào lời gọi rồi chuyển lời gọi đi. Lõi không đọc và không sửa nội dung của lời gọi.
+Ứng dụng gọi được service bên ngoài, ví dụ một API AI, mà khóa API không tới trình duyệt. Ứng dụng khai service trong bản khai báo. Quản trị viên nhập khóa trên console. Service `core` gắn khóa vào lời gọi rồi chuyển lời gọi đi. Lõi không đọc và không sửa nội dung của lời gọi.
 
 ## Khai báo service
 
@@ -28,7 +28,7 @@ Ví dụ, để ứng dụng mẫu `phong-may` gọi một service AI, bản kha
 |---|---|---|
 | `name` | Có | Tên service, viết theo quy tắc của tên ứng dụng |
 | `url` | Có | Địa chỉ gốc của service, bắt đầu bằng `https://` hoặc `http://`, có thể kèm đường dẫn |
-| `key` | Có | Tên biến chứa khóa trong file `.env` |
+| `key` | Có | Tên của khóa, hiện trên console để quản trị viên nhập giá trị |
 | `header` | Có | Header mang khóa, ví dụ `Authorization` hoặc `X-Api-Key` |
 | `prefix` | Không | Phần đặt trước khóa trong header, ví dụ `Bearer `. Mặc định để trống |
 | `calls` | Có | Các lời gọi được chuyển tới service, tối đa 20 lời gọi. Mỗi lời gọi gồm phương thức `method` và đường dẫn `path` |
@@ -47,21 +47,19 @@ Phần khai báo tuân theo các quy tắc sau:
 
 ## Đặt khóa
 
-Quản trị viên thêm khóa vào file `.env` của thư mục làm việc rồi chạy `saigonos up`. Ví dụ:
+Sau khi cài đặt ứng dụng, quản trị viên mở trang "Khóa và mật khẩu" của [console](../admin/console.md) và nhập khóa. Service dùng được ngay. Khi cài đặt bằng script, khóa được thêm vào file `.env` của thư mục làm việc rồi chạy `saigonos up`. Ví dụ:
 
 ```
 PHONG_MAY_AI_KEY=khoa-do-dich-vu-cap
 ```
 
-Lệnh `saigonos up` đọc bản khai báo của các ứng dụng trong thư mục `apps`, rồi ghi các khóa đã khai vào file `app-keys.env` của thư mục làm việc. Service `core` chỉ nhận các khóa trong file này, không nhận các mật khẩu khác của file `.env`. File `app-keys.env` do lệnh `saigonos init` và `saigonos up` tạo ra và chỉ tài khoản cài đặt đọc được. Không sửa tay file này. Để đổi hoặc gỡ khóa, sửa file `.env` rồi chạy lại `saigonos up`.
+Lệnh chuyển khóa vào OpenBao rồi xóa dòng này khỏi file `.env`. Cách đổi khóa và quay lại khóa cũ được trình bày ở trang [Khóa và mật khẩu](../admin/keys.md).
 
 Khi chưa có khóa, service ở trạng thái tắt và ứng dụng vẫn chạy. Lệnh `saigonos doctor` ghi trạng thái của từng service, ví dụ:
 
 ```text
-BÌNH THƯỜNG    Service phong-may/ai    đang tắt vì file .env chưa có khóa PHONG_MAY_AI_KEY
+BÌNH THƯỜNG    Service phong-may/ai    đang tắt vì chưa có khóa PHONG_MAY_AI_KEY. Khóa được nhập trên console
 ```
-
-Khi file `.env` đã có khóa nhưng service `core` chưa nhận khóa, dòng này báo lỗi và nhắc chạy `saigonos up`.
 
 ## Gọi service
 
@@ -90,7 +88,7 @@ Service `core` kiểm tra lời gọi theo thứ tự sau:
 2. Ứng dụng đã được cài đặt và có khai service.
 3. Người gọi có ít nhất một role của ứng dụng.
 4. Phương thức và đường dẫn khớp một lời gọi trong `calls`. Đường dẫn chỉ gồm chữ cái không dấu, chữ số và các dấu `.`, `_`, `~`, `-`, `/`. Đường dẫn có một cấp là `.` hoặc `..` bị từ chối.
-5. File `.env` đã có khóa của service.
+5. Service đã có khóa.
 6. Người gọi chưa dùng hết số lời gọi trong một phút theo trường `limit`. Mỗi người dùng được đếm riêng.
 
 Lời gọi chỉ mang tới service các header `Accept`, `Accept-Language`, `Content-Type` và `Last-Event-ID` của trình duyệt. Header `Authorization`, cookie và các header khác của trình duyệt không tới service. Service `core` tự đặt header `Host`, `User-Agent`, `Content-Length`, `Accept-Encoding` với giá trị `identity`, cùng header mang khóa.
@@ -114,7 +112,7 @@ Khi trình duyệt ngắt kết nối, service `core` ngắt luôn kết nối t
 | 413 | Nội dung của lời gọi lớn hơn 1 MB |
 | 429 | Người gọi đã dùng hết số lời gọi trong một phút. Header `Retry-After` cho biết số giây phải chờ |
 | 502 | Không phân giải được tên máy, địa chỉ của service bị chặn, không kết nối được, mất kết nối hoặc service từ chối khóa |
-| 503 | File `.env` chưa có khóa của service |
+| 503 | Service chưa có khóa hoặc OpenBao chưa sẵn sàng |
 | 504 | Service không nhận kết nối hoặc không trả lời kịp |
 
 Lỗi do service `core` trả về có dạng `{"detail": "..."}`. Mã 429 của chính service được chuyển nguyên cho ứng dụng, kèm header `Retry-After` nếu có.

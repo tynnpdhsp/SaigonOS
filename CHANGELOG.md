@@ -7,6 +7,20 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+### Thêm
+
+- OpenBao lưu khóa của service bên ngoài, token của Telegram và mật khẩu SMTP dưới dạng mã hóa. Trang `docs/admin/keys.md` hướng dẫn cách dùng.
+- Trang "Khóa và mật khẩu" trên console: nhập, đổi, xóa khóa, cấu hình Telegram và email, gửi thử, xem ai đã đổi khóa và dùng lại một trong 10 bản gần nhất. Giá trị mới có hiệu lực ngay, không phải khởi động lại.
+- Console hiện các nhóm Telegram vừa có tin gửi tới bot để chọn, không phải tìm mã nhóm trong log.
+- Lệnh `saigonos restore` có tùy chọn `--openbao-key` để khôi phục sang máy khác và `--new-openbao-key` khi đã mất file khóa.
+
+### Thay đổi
+
+- Lệnh `saigonos init` tạo file khóa `openbao/unseal.key`. Gói sao lưu không có file này, nên cần giữ riêng một bản.
+- Lệnh `saigonos up` chuyển khóa của ứng dụng, `TELEGRAM_*` và `SMTP_*` từ file `.env` vào OpenBao rồi xóa khỏi file này. File `app-keys.env` không còn được dùng.
+- Lệnh `saigonos apply` nhận khóa của ứng dụng vừa cài đặt ngay, không phải chạy lại `saigonos up`.
+- Lệnh `saigonos remove --purge` xóa cả khóa của ứng dụng.
+
 ## [1.15.0] - 2026-12-31
 
 ### Thêm

@@ -22,12 +22,12 @@ Bốn cổng quản trị của APISIX, Keycloak, SeaweedFS và Centrifugo chỉ
 
 Một số giá trị không có tùy chọn riêng mà được ghi thẳng vào file `.env`. Các giá trị này gồm:
 
-- Cấu hình [Telegram và email](notifications.md).
 - Dải mạng được mở [trang quản trị](access-rules.md#trang-quản-trị).
 - Chế độ của [tường lửa ứng dụng web](waf.md#chế-độ-chỉ-ghi-log).
 - [Múi giờ](#múi-giờ) của hệ thống.
-- Khóa của [service bên ngoài](../apps/external-services.md#đặt-khóa) mà ứng dụng dùng.
 - Dải [mạng nội bộ](../apps/external-services.md#service-trong-mạng-nội-bộ) mà service bên ngoài được phép nằm trong đó.
+
+Khóa của service bên ngoài, cấu hình Telegram và email được nhập trên console, như ở trang [Khóa và mật khẩu](keys.md).
 
 Ví dụ, để đổi cổng HTTP thành 8080:
 

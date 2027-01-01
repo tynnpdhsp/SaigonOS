@@ -18,6 +18,7 @@ Caddy chỉ chạy khi triển khai lên [máy chủ chưa có reverse proxy](do
 | Identity và SSO, mã OTP | Keycloak |
 | Quản lý dữ liệu có cấu trúc, REST API, Row-Level Security, audit log | PostgreSQL, PostgREST |
 | Quản lý dữ liệu phi cấu trúc, quét mã độc | SeaweedFS, ClamAV |
+| Lưu khóa và mật khẩu dưới dạng mã hóa | OpenBao |
 | Luồng công việc (Workflow) | Operaton |
 | Cập nhật tức thời | Centrifugo |
 | Tải lên, tải về và chia sẻ file, danh sách việc của quy trình, thông báo qua Telegram và email, gọi API của service bên ngoài, console quản trị và trang tạo ứng dụng, trang cổng, màn hình sinh từ mô hình dữ liệu | Core API (FastAPI) |

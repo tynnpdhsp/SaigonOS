@@ -21,7 +21,7 @@ Trang này nói về ứng dụng do lập trình viên viết và đóng gói. 
 
 ![Kế hoạch cài đặt ứng dụng mẫu phong-may](../assets/console/console-plan.png)
 
-Để cập nhật một ứng dụng, tải lên gói của phiên bản mới theo cùng các bước. Ứng dụng có dùng [service bên ngoài](../apps/external-services.md) cần khóa trong file `.env`. Kế hoạch ghi tên các khóa mới. Khóa được thêm trên máy chủ, rồi chạy lại `saigonos up`.
+Để cập nhật một ứng dụng, tải lên gói của phiên bản mới theo cùng các bước. Ứng dụng có dùng [service bên ngoài](../apps/external-services.md) cần khóa. Kế hoạch ghi tên các khóa mới. Sau khi cài đặt, khóa được nhập ở trang [Khóa và mật khẩu](keys.md).
 
 Kết quả giống khi [cài đặt bằng lệnh trên máy chủ](../apps/manifest.md#cài-đặt-ứng-dụng). Hai cách dùng chung được với nhau.
 
