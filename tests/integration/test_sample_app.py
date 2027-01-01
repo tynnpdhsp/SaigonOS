@@ -52,7 +52,7 @@ def core(stack, user, method, path, body=None):
 
 
 def engine(stack, path):
-    account = f"core:{stack.env['CORE_OPERATON_PASSWORD']}"
+    account = f"core:{stack.password('CORE_OPERATON_PASSWORD')}"
     command = ["exec", "-T", "operaton", "curl", "--silent", "--fail", "--user", account]
     result = stack.compose_result(*command, f"{ENGINE}{path}")
     assert result.returncode == 0, result.stdout + result.stderr

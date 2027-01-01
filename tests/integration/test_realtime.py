@@ -423,7 +423,7 @@ def outbox_size(stack, channel=None):
 
 @contextmanager
 def listening(stack, user, channels):
-    key = {"X-API-Key": stack.env["CENTRIFUGO_API_KEY"]}
+    key = {"X-API-Key": stack.password("CENTRIFUGO_API_KEY")}
     with stack.realtime() as client:
         client_id = client.connect(stack.token(user))["connect"]["client"]
         for channel in channels:
@@ -673,7 +673,7 @@ def test_only_internal_port_is_published_on_loopback(stack):
 
 
 def test_server_api_requires_key(stack):
-    key = stack.env["CENTRIFUGO_API_KEY"]
+    key = stack.password("CENTRIFUGO_API_KEY")
 
     missing = internal(stack, "POST", "/api/info", body={})
     wrong = internal(stack, "POST", "/api/info", body={}, headers={"X-API-Key": "sai"})
@@ -686,7 +686,7 @@ def test_server_api_requires_key(stack):
 def test_admin_web_requires_password(stack):
     page = internal(stack, "GET", "/")
     wrong = internal(stack, "POST", "/admin/auth", form={"password": "sai-mat-khau"})
-    password = stack.env["CENTRIFUGO_ADMIN_PASSWORD"]
+    password = stack.password("CENTRIFUGO_ADMIN_PASSWORD")
     right = internal(stack, "POST", "/admin/auth", form={"password": password})
     token = json.loads(right.body)["token"]
     forged = {"Authorization": "token khong-hop-le"}
@@ -958,7 +958,9 @@ def test_expired_channel_token_is_refused(stack):
     claims = {"sub": member.id, "channel": channel, "exp": int(time.time()) - 1}
 
     with connected_as(stack, member) as client:
-        reply = subscribe(client, channel, signed(claims, stack.env["CENTRIFUGO_SUBSCRIPTION_KEY"]))
+        reply = subscribe(
+            client, channel, signed(claims, stack.password("CENTRIFUGO_SUBSCRIPTION_KEY"))
+        )
 
     assert error_of(reply) == TOKEN_EXPIRED
 

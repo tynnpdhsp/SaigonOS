@@ -78,5 +78,5 @@ saigonos up
 Metrics, log và dữ liệu của Grafana vẫn nằm trong các volume `prometheus-data`, `loki-data` và `grafana-data`. Khi dùng trực tiếp Docker Compose, chạy lệnh sau trước lệnh `docker compose up -d --wait`:
 
 ```bash
-docker compose rm --stop --force socket-proxy exporter prometheus loki-probe loki alloy grafana
+docker compose rm --stop --force socket-proxy exporter prometheus loki alloy grafana
 ```

@@ -83,7 +83,7 @@ IMAGES = {
     ),
     "busybox:1.38.0-musl": Image(
         "GPL-2.0-only",
-        "Cung cấp lệnh wget tĩnh cho healthcheck của Loki khi giám sát được bật",
+        "Cung cấp lệnh busybox tĩnh cho hai image không có shell là PostgREST và Loki",
         "https://busybox.net/downloads/busybox-1.38.0.tar.bz2",
     ),
     "caddy:2.11.9-alpine": Image(
@@ -123,7 +123,7 @@ IMAGES = {
     ),
     "openbao/openbao:2.7.4": Image(
         "MPL-2.0",
-        "Lưu khóa của service bên ngoài, token của Telegram và mật khẩu SMTP dưới dạng mã hóa",
+        "Lưu khóa nhập trên console và mật khẩu giữa các service dưới dạng mã hóa",
         "https://github.com/openbao/openbao/tree/v2.7.4",
     ),
     "openpolicyagent/opa:1.22.4": Image(

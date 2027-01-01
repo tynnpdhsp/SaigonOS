@@ -266,6 +266,7 @@ class Stack:
         self.home = home
         self.docker = shutil.which("docker")
         self.context = None
+        self.passwords = {}
 
     def saigonos(self, *args):
         command = [sys.executable, "-m", "saigonos", *args, "--home", str(self.home)]
@@ -284,10 +285,21 @@ class Stack:
     def restore(self, bundle, *options):
         return self.ready(self.saigonos("restore", "--yes", *map(str, options), str(bundle)))
 
+    def password(self, name):
+        if name not in self.passwords:
+            shown = self.saigonos("keys", "show", name)
+            assert shown.returncode == 0, shown.stderr
+            self.passwords[name] = shown.stdout.strip()
+        return self.passwords[name]
+
+    def in_core(self, *command, **options):
+        loaded = ("-e", "KEYS_ON_CHANGE=", "core", "sh", "/saigonos/run.sh")
+        return self.compose_result("exec", "-T", *loaded, *command, **options)
+
     def keystore(self, *command, given=None):
         module = ("python", "-m", "saigonos_core.keystore")
         text = None if given is None else json.dumps(given)
-        result = self.compose_result("exec", "-T", "core", *module, *command, input=text)
+        result = self.in_core(*module, *command, input=text)
         assert result.returncode == 0, result.stderr
         return json.loads(result.stdout)
 
@@ -368,7 +380,7 @@ class Stack:
         return self.call("POST", url, form=form)
 
     def admin(self, method, path, body=None, realm=REALM):
-        reply = self.master_login("admin", self.env["KEYCLOAK_ADMIN_PASSWORD"])
+        reply = self.master_login("admin", self.password("KEYCLOAK_ADMIN_PASSWORD"))
         assert reply.status == 200, reply.body
         token = json.loads(reply.body)["access_token"]
         return self.call(
@@ -377,7 +389,7 @@ class Stack:
 
     def gateway_admin(self, method, path, body=None):
         url = f"http://127.0.0.1:{self.env['SAIGONOS_ADMIN_PORT']}/apisix/admin{path}"
-        headers = {"X-API-KEY": self.env["APISIX_ADMIN_KEY"]}
+        headers = {"X-API-KEY": self.password("APISIX_ADMIN_KEY")}
         return self.call(method, url, body=body, headers=headers)
 
     def create_client(self):
@@ -573,7 +585,7 @@ class Stack:
         url = (
             f"http://127.0.0.1:3100/loki/api/v1/query_range?since=15m&limit=50&query={quote(query)}"
         )
-        result = self.exec("loki", "/probe/busybox", "wget", "-q", "-O", "-", url)
+        result = self.exec("loki", "/tools/busybox", "wget", "-q", "-O", "-", url)
         if result.returncode != 0:
             return []
         streams = json.loads(result.stdout)["data"]["result"]
@@ -659,8 +671,7 @@ class Stack:
 
     @property
     def s3_key(self):
-        env = self.env
-        return env["SEAWEEDFS_ACCESS_KEY"], env["SEAWEEDFS_SECRET_KEY"]
+        return self.password("SEAWEEDFS_ACCESS_KEY"), self.password("SEAWEEDFS_SECRET_KEY")
 
     def storage_call(self, method, url, key=None, body=None):
         image = self.inspect(self.container("seaweedfs"), "{{.Config.Image}}")

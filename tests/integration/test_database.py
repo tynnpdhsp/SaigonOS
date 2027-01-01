@@ -491,18 +491,18 @@ def test_login_roles_of_services_have_connection_limits(stack):
 
 
 def test_role_over_its_connection_limit_is_refused_while_other_roles_connect(stack):
-    env = stack.env
-
     def login(password, *command):
         return stack.compose_result("exec", "-T", "-e", f"PGPASSWORD={password}", *command)
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         held = pool.submit(
-            login, env["CENTRIFUGO_DB_PASSWORD"], "postgres", "sh", "-c", HOLD_CONNECTIONS
+            login,
+            stack.password("CENTRIFUGO_DB_PASSWORD"),
+            *("postgres", "sh", "-c", HOLD_CONNECTIONS),
         )
         time.sleep(1)
         other = login(
-            env["POSTGREST_DB_PASSWORD"],
+            stack.password("POSTGREST_DB_PASSWORD"),
             "postgres",
             "psql",
             "-h",

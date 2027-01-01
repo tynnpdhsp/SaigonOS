@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Cấu hình
 
-Cấu hình được đặt bằng các tùy chọn của lệnh `saigonos init`. Lệnh này chạy lại được nhiều lần. Các mật khẩu đã tạo và các dòng được thêm bằng tay vào file `.env` được giữ nguyên. Sau khi đổi cấu hình, chạy `saigonos up` để áp dụng.
+Cấu hình được đặt bằng các tùy chọn của lệnh `saigonos init`. Lệnh này chạy lại được nhiều lần. Các dòng được thêm bằng tay vào file `.env` được giữ nguyên. Sau khi đổi cấu hình, chạy `saigonos up` để áp dụng.
 
 | Tùy chọn | Mặc định | Ý nghĩa |
 |---|---|---|
@@ -27,7 +27,7 @@ Một số giá trị không có tùy chọn riêng mà được ghi thẳng và
 - [Múi giờ](#múi-giờ) của hệ thống.
 - Dải [mạng nội bộ](../apps/external-services.md#service-trong-mạng-nội-bộ) mà service bên ngoài được phép nằm trong đó.
 
-Khóa của service bên ngoài, cấu hình Telegram và email được nhập trên console, như ở trang [Khóa và mật khẩu](keys.md).
+File `.env` không chứa mật khẩu. Mật khẩu giữa các service được lưu trong OpenBao. Khóa của service bên ngoài, cấu hình Telegram và email được nhập trên console. Trang [Khóa và mật khẩu](keys.md) trình bày cả hai nhóm.
 
 Ví dụ, để đổi cổng HTTP thành 8080:
 

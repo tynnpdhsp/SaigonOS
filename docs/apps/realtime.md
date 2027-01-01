@@ -116,10 +116,10 @@ Lời gọi `history` phải có `limit`. Chỉ client đang nghe kênh mới đ
 
 ## API của server và Admin web
 
-API của server và Admin web của Centrifugo nằm ở cổng 9480, chỉ truy cập được từ chính máy cài đặt. Lời gọi API của server cần header `X-API-Key` với giá trị `CENTRIFUGO_API_KEY` trong file `.env`. Ví dụ, lệnh sau xem thông tin các node của Centrifugo:
+API của server và Admin web của Centrifugo nằm ở cổng 9480, chỉ truy cập được từ chính máy cài đặt. Lời gọi API của server cần header `X-API-Key` với giá trị của mật khẩu `CENTRIFUGO_API_KEY`. Ví dụ, lệnh sau xem thông tin các node của Centrifugo:
 
 ```bash
-curl -X POST -H "X-API-Key: $(grep CENTRIFUGO_API_KEY ~/saigonos/.env | cut -d= -f2)" -d '{}' http://127.0.0.1:9480/api/info
+curl -X POST -H "X-API-Key: $(saigonos keys show CENTRIFUGO_API_KEY)" -d '{}' http://127.0.0.1:9480/api/info
 ```
 
 Admin web ở địa chỉ http://127.0.0.1:9480/ dùng để xem số kết nối và gọi thử API của server, với mật khẩu là giá trị `CENTRIFUGO_ADMIN_PASSWORD`.

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Centrifugo
 
-Cấu hình của Centrifugo nằm trong file [`src/saigonos/stack/config/centrifugo/config.yaml`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/config/centrifugo/config.yaml). Các mật khẩu và các giá trị phụ thuộc file `.env` được đặt bằng biến môi trường `CENTRIFUGO_*` trong file [`compose.yaml`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/compose.yaml). Biến môi trường được ưu tiên hơn file cấu hình.
+Cấu hình của Centrifugo nằm trong file [`src/saigonos/stack/config/centrifugo/config.yaml`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/config/centrifugo/config.yaml). Các giá trị phụ thuộc file `.env` được đặt bằng biến môi trường `CENTRIFUGO_*` trong file [`compose.yaml`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/compose.yaml). Các mật khẩu cũng là biến `CENTRIFUGO_*`, lấy [từ OpenBao](openbao.md#mật-khẩu-giữa-các-service). Biến môi trường được ưu tiên hơn file cấu hình.
 
 Khi sửa cấu hình hoặc route của Centrifugo, cần tuân theo các quy tắc sau:
 

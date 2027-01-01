@@ -111,7 +111,7 @@ def link_of(stack, token, file):
 
 
 def signed_link(stack, file, expires):
-    key = stack.env["CORE_DOWNLOAD_KEY"].encode()
+    key = stack.password("CORE_DOWNLOAD_KEY").encode()
     signature = hmac.new(key, f"{file['id']}:{expires}".encode(), hashlib.sha256).hexdigest()
     return f"{stack.url}/core/files/{file['id']}/content?expires={expires}&signature={signature}"
 
