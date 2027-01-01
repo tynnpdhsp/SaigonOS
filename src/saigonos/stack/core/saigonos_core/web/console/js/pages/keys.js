@@ -7,6 +7,7 @@ import { facts, panel, tag, tile } from "../../../shared/js/components/panel.js"
 import { lines, row, table } from "../../../shared/js/components/table.js";
 import { moment } from "../../../shared/js/utils/format.js";
 import { askEmail, askKey, askTelegram, askTestEmail, showHistory } from "../components/keyforms.js";
+import { passwordsPanel } from "../components/passwords.js";
 import { appPath, callText, channelState, securityText } from "../model/keys.js";
 import { listKeys, removeKey, testChannel } from "../services/keys.js";
 
@@ -20,11 +21,12 @@ const changed = (item) => (item.changed_at ? [moment(item.changed_at), item.chan
 const shown = (main, sub, none) => (main ? lines(main, sub) : h("span", { class: "muted nowrap" }, none));
 
 export async function keysPage({ signal, go }) {
-  const { services, telegram, email } = await listKeys(signal);
+  const found = await listKeys(signal);
+  const { services, telegram, email, passwords, rotation } = found;
   const ready = services.filter((service) => service.ready).length;
   const problem = h("div");
   const say = (kind, text) => problem.replaceChildren(notice(kind, text));
-  const attempt = (work) => () => work().catch((error) => say("error", error.message));
+  const attempt = (work) => (...given) => work(...given).catch((error) => say("error", error.message));
   const after = (done, text = SAVED) => done && go(PAGE, text);
 
   const history = (path, title) => button("Lịch sử", attempt(async () => after(await showHistory(path, title), "Đã dùng lại bản cũ.")), { kind: "secondary" });
@@ -80,7 +82,7 @@ export async function keysPage({ signal, go }) {
 
   return {
     title: "Khóa và mật khẩu",
-    text: "Khóa của service bên ngoài, bot Telegram và máy chủ gửi email. Giá trị được lưu mã hóa và không hiện lại.",
+    text: "Mọi khóa và mật khẩu được lưu mã hóa. Giá trị đã lưu không hiện lại.",
     content: [
       problem,
       h(
@@ -89,6 +91,7 @@ export async function keysPage({ signal, go }) {
         tile("Khóa của ứng dụng", `${ready}/${services.length}`, ready < services.length ? `${services.length - ready} service đang thiếu khóa` : "Mọi service đã có khóa", ready < services.length),
         tile("Telegram", channelState(telegram).text, telegram.ready ? (telegram.chat_id ? "Gửi vào nhóm và gửi riêng" : "Chỉ gửi riêng từng người") : "Thông báo không gửi qua Telegram", !telegram.ready),
         tile("Email", channelState(email).text, email.ready ? email.host : "Thông báo không gửi qua email", !email.ready),
+        tile("Mật khẩu giữa các service", String(passwords.length), rotation.every_days ? `Tự đổi mỗi ${rotation.every_days} ngày` : "Không tự đổi"),
       ),
       panel(
         "Khóa của ứng dụng",
@@ -127,6 +130,7 @@ export async function keysPage({ signal, go }) {
           ["Người gửi", email.name ? `${email.name}, ${email.sender}` : email.sender],
         ],
       }),
+      passwordsPanel(found, { go, attempt }),
     ],
   };
 }

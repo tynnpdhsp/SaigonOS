@@ -2,6 +2,7 @@
 import { api } from "../../../shared/js/services/api.js";
 
 export const listKeys = (signal) => api("keys", { signal });
+export const saveRotation = (days) => api("keys/rotation", { method: "PUT", json: { every_days: days } });
 export const saveKey = (path, value) => api(`keys/${path}`, { method: "PUT", json: { value } });
 export const saveChannel = (name, settings) => api(`keys/${name}`, { method: "PUT", json: settings });
 export const testChannel = (name, body = {}) => api(`keys/${name}/test`, { method: "POST", json: body });

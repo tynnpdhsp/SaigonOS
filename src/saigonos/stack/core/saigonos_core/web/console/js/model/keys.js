@@ -5,10 +5,18 @@ export const SECURITY = [
   { value: "tls", title: "TLS, cổng 465" },
   { value: "none", title: "Không mã hóa, không đăng nhập" },
 ];
+export const CYCLES = [
+  { value: "", title: "Không tự đổi" },
+  { value: "30", title: "Tự đổi mỗi 30 ngày" },
+  { value: "90", title: "Tự đổi mỗi 90 ngày" },
+  { value: "180", title: "Tự đổi mỗi 180 ngày" },
+  { value: "365", title: "Tự đổi mỗi năm" },
+];
 const ACTIONS = {
   set: "Nhập trên console",
   reuse: "Dùng lại bản cũ",
   import: "Chuyển từ file .env",
+  rotate: "Tự tạo giá trị mới",
 };
 const REFUSED = 502;
 
