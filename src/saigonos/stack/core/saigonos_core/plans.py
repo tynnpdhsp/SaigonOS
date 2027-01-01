@@ -16,10 +16,7 @@ from saigonos_core.manifest import Manifest
 from saigonos_core.starting import fresh_starts
 
 OLDER = "Gói này là phiên bản {version}, cũ hơn phiên bản {installed} đang cài đặt."
-NEW_KEY = (
-    "Service {name} cần khóa {key}. Hãy thêm khóa vào file .env của máy chủ "
-    "rồi chạy lệnh saigonos up."
-)
+NEW_KEY = "Service {name} cần khóa {key}. Quản trị viên nhập khóa ở trang Khóa và mật khẩu."
 
 REINSTALLED = "Cài đặt lại ứng dụng đã gỡ, dữ liệu cũ được dùng tiếp."
 FIRST_TIME = "Cài đặt mới ứng dụng."

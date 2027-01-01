@@ -877,7 +877,7 @@ class Manifest(BaseModel):
         max_length=SERVICES,
         description=(
             "Các service bên ngoài mà ứng dụng gọi qua service core. Service core gắn khóa "
-            "trong file .env vào lời gọi, nên khóa không tới trình duyệt."
+            "lưu trong OpenBao vào lời gọi, nên khóa không tới trình duyệt."
         ),
     )
 
