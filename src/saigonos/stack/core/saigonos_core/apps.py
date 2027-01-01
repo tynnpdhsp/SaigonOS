@@ -61,6 +61,8 @@ SETTINGS = (
     "OPERATON_URL",
     "CORE_OPERATON_PASSWORD",
 )
+PASSWORDS = {"KEYCLOAK_ADMIN_PASSWORD", "APISIX_ADMIN_KEY", "CORE_OPERATON_PASSWORD"}
+NOT_STARTED = "Hệ thống chưa chạy. Hãy khởi động hệ thống bằng lệnh saigonos up rồi chạy lại."
 
 Say = Callable[[str], None]
 
@@ -177,6 +179,8 @@ def check(folder: str, plan: bool = False) -> int:
 
 def admin_settings() -> Services:
     missing = [name for name in SETTINGS if not os.environ.get(name)]
+    if PASSWORDS.intersection(missing):
+        raise ApplyError(NOT_STARTED)
     if missing:
         raise ApplyError(f"Service apps thiếu biến môi trường {', '.join(missing)}.")
     url, username, password, site_url, gateway, key, engine, secret = (
