@@ -304,6 +304,7 @@ class Stack:
         return json.loads(result.stdout)
 
     def ready(self, result):
+        self.passwords.clear()
         if result.returncode == 0:
             if "caddy" in self.compose("config", "--services").split():
                 self.trust_caddy()

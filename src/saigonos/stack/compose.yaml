@@ -1071,6 +1071,7 @@ services:
       OPERATON_URL: http://operaton:8080/operaton/engine-rest
       OPENBAO_URL: http://openbao:8200
       OPENBAO_SECRET_FILE: /run/openbao/installer.secret
+      KEYS_OPTIONAL: "true"
     volumes:
       - ./apps:/apps:ro
       - ./openbao/installer.secret:/run/openbao/installer.secret:ro

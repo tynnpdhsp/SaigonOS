@@ -261,7 +261,7 @@ def test_installer_and_apps_service_install_with_same_settings():
         "JWT_ISSUER: ${SAIGONOS_URL:?}/auth/realms/saigonos",
         "JWKS_URL: http://keycloak:8080/auth/realms/saigonos/protocol/openid-connect/certs",
     }
-    assert settings("apps") <= settings("installer")
+    assert settings("apps") - settings("installer") == {'KEYS_OPTIONAL: "true"'}
 
 
 def image_of(name):

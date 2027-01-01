@@ -7,6 +7,10 @@ tools="${KEYS_TOOLS:-}"
 change="${KEYS_ON_CHANGE:-}"
 main=$$
 
+# Lệnh kiểm tra ứng dụng chạy được cả khi hệ thống chưa khởi động
+if [ "${KEYS_OPTIONAL:-}" = true ] && [ ! -s "$file" ]; then
+    exec "$@"
+fi
 until [ -s "$file" ]; do
     $tools sleep 1
 done

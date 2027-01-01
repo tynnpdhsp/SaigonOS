@@ -90,7 +90,8 @@ def test_one_changed_password_restarts_only_service_that_uses_it(stack):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Đã đổi POSTGREST_DB_PASSWORD: PostgREST đăng nhập PostgreSQL" in result.stdout
     wait_for(
-        lambda: started_at(stack)["postgrest"] != before["postgrest"], "PostgREST chưa chạy lại"
+        lambda: started_at(stack).get("postgrest") not in (None, before["postgrest"]),
+        "PostgREST chưa chạy lại",
     )
     works(stack)
     after = started_at(stack)

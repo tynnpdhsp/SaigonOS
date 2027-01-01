@@ -76,6 +76,7 @@ select = ["E", "W", "F", "I", "UP", "B", "S", "SIM", "C4", "PTH", "RUF"]
 "tests/*" = ["S101", "S104", "S105", "S106"]
 "tests/core/test_model_programs.py" = ["S608"]
 "tests/test_fetch_*.py" = ["S603"]
+"tests/test_run_keys.py" = ["S603"]
 "tests/integration/*" = ["S603", "S608"]
 
 [tool.pytest.ini_options]
