@@ -7,6 +7,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
+from app_api import refresh
 from console_api import Console
 
 pytestmark = pytest.mark.integration
@@ -241,6 +242,7 @@ def desk(stack, service, tmp_path_factory):
     applied = stack.saigonos("apply", str(folder))
     assert applied.returncode == 0, applied.stdout + applied.stderr
     desk = Desk(stack, Console(stack), service)
+    refresh(stack)
     desk.set_key(KEY, SECRET)
     desk.set_key(LOOKUP_KEY, "khoa-tra-cuu")
     return desk

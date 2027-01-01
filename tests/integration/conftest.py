@@ -327,6 +327,7 @@ class Stack:
             check=False,
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=timeout,
             input=input,
         )

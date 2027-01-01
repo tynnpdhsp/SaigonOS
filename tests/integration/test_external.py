@@ -512,7 +512,8 @@ def test_reply_after_seventy_seconds_still_reaches_browser(caddy_stack, listed):
 
 
 def sent_key(stack, listed, ai):
-    reply = call(stack, "POST", CHAT, listed["token"], body={"messages": []})
+    token = stack.app_token(listed["user"], APP)
+    reply = call(stack, "POST", CHAT, token, body={"messages": []})
     assert reply.status == 200, reply.body
     return ai.requests[-1][2]["authorization"]
 

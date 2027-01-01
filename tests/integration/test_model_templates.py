@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 import json
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
-from app_api import AppApi, named, refresh
+from app_api import AppApi, named, refresh, today_of
 from console_api import Console
 
 pytestmark = pytest.mark.integration
@@ -73,7 +73,7 @@ def letters(stack, console):
 
 
 def test_incoming_letter_goes_from_the_register_to_the_report(letters):
-    api, table, today = letters.api, "van_ban_den", date.today()
+    api, table, today = letters.api, "van_ban_den", today_of(letters.stack)
     reply = letters.came("812/SNV-VP", today)
     [added] = json.loads(reply.body)
     row = added["id"]
@@ -122,7 +122,8 @@ def test_outgoing_letters_are_numbered_only_when_signed(letters):
         assert letters.moves(letters.leader, table, row, "ky_van_ban", **signer) == "cho_phat_hanh"
         numbers.append(api.row(letters.staff, table, row)["so_ky_hieu"])
     file = api.upload(letters.clerk, "ban-ky.png")
-    sent = {"ngay_van_ban": date.today().isoformat(), "ban_phat_hanh": [{"id": file}]}
+    today = today_of(letters.stack).isoformat()
+    sent = {"ngay_van_ban": today, "ban_phat_hanh": [{"id": file}]}
 
     assert numbers == ["01/QĐ-VP", "02/BC-VP"]
     assert letters.press(letters.clerk, table, row, "phat_hanh").status == 400
