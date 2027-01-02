@@ -48,6 +48,33 @@ sudo rm -rf ~/saigonos/data/caddy
 
 Caddy gửi header `Strict-Transport-Security` (HSTS). Sau lần truy cập đầu tiên, trình duyệt chỉ kết nối tới tên miền này bằng HTTPS trong một năm.
 
+### Thêm trang web khác vào Caddy
+
+Caddy của SaigonOS dùng cổng 80 và 443, nên trang web khác trên cùng máy chủ cũng nhận kết nối qua Caddy này. Mỗi trang web được khai báo trong một file có đuôi `.caddy`, đặt trong thư mục `~/saigonos/config/caddy/sites`. Ví dụ, file `trang-khac.caddy` sau chuyển tên miền `web.example.com` tới một chương trình đang chạy ở cổng 8090 của máy chủ:
+
+```caddyfile
+web.example.com {
+	reverse_proxy 127.0.0.1:8090
+}
+```
+
+Sau khi thêm hoặc sửa file, kiểm tra cấu hình:
+
+```bash
+cd ~/saigonos
+docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile
+```
+
+Khi lệnh in `Valid configuration`, khởi động lại Caddy để dùng cấu hình mới:
+
+```bash
+docker compose restart caddy
+```
+
+Không khởi động lại Caddy khi lệnh kiểm tra báo lỗi, vì khi đó Caddy không chạy được và SaigonOS cũng không truy cập được.
+
+Lệnh `saigonos init` và việc [khôi phục từ gói sao lưu](backup.md#khôi-phục) giữ nguyên các file trong thư mục này, nhưng ghi đè file `Caddyfile`. Do đó, không khai báo trang web khác trong `Caddyfile`. Lệnh `saigonos down` dừng cả Caddy nên các trang web này cũng dừng theo. Gói sao lưu không có các file này, nên cần giữ riêng một bản.
+
 ### Tắt Caddy
 
 ```bash

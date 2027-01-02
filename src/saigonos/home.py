@@ -38,11 +38,17 @@ BYTECODE_FOLDER = "__pycache__"
 CODE_FOLDER = Path("core", "saigonos_core")
 SHIPPED_FILE = Path(".shipped-files")
 PROCESS_FOLDER = Path("config", "operaton", "processes")
+SITES_FOLDER = Path("config", "caddy", "sites")
 APPS_FOLDER = Path("apps")
 BACKUP_FOLDER = Path("backups")
 OLD_KEY_FILE = Path("app-keys.env")
 OWNER_KEY = "SAIGONOS_OWNER"
-WORK_FOLDERS = {PROCESS_FOLDER: 0o755, APPS_FOLDER: 0o755, BACKUP_FOLDER: 0o700}
+WORK_FOLDERS = {
+    PROCESS_FOLDER: 0o755,
+    SITES_FOLDER: 0o755,
+    APPS_FOLDER: 0o755,
+    BACKUP_FOLDER: 0o700,
+}
 GLOB_SPECIALS = "*?\\[]{}"
 
 
