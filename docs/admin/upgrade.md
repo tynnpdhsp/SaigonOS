@@ -33,3 +33,5 @@ Lệnh `saigonos init` cập nhật file `compose.yaml`, thư mục `config` và
 Khi cập nhật từ phiên bản trước 1.16, lệnh `saigonos init` tạo file khóa mở OpenBao. Hãy giữ riêng một bản của [file này](keys.md#file-khóa-mở-openbao). Lệnh `saigonos up` chuyển khóa của các ứng dụng, cấu hình Telegram và email từ file `.env` vào OpenBao, rồi in tên các giá trị đã chuyển.
 
 Khi cập nhật từ phiên bản trước 1.17, lệnh `saigonos up` chuyển cả mật khẩu giữa các service từ file `.env` vào OpenBao mà không đổi giá trị. Script đọc mật khẩu từ file `.env` cần chuyển sang lệnh như `saigonos keys show POSTGRES_PASSWORD`. Tên các mật khẩu nằm ở trang [Khóa và mật khẩu](keys.md#mật-khẩu-giữa-các-service).
+
+Khi cập nhật từ phiên bản trước 1.17.1, phần khai báo của trang web khác đã thêm vào file `config/caddy/Caddyfile` sẽ bị ghi đè. Trước khi chạy `saigonos init`, tạo thư mục `config/caddy/sites` rồi chuyển phần này sang [một file trong thư mục đó](deploy.md#thêm-trang-web-khác-vào-caddy).

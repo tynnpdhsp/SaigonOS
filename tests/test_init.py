@@ -90,9 +90,10 @@ def test_init_copies_stack_files(home):
     ("path", "kept"),
     [
         ("config/operaton/processes", "nghi-phep.bpmn"),
+        ("config/caddy/sites", "trang-khac.caddy"),
         ("apps", "nghi-phep/saigonos-app.json"),
     ],
-    ids=["thu-muc-bpmn", "thu-muc-ung-dung"],
+    ids=["thu-muc-bpmn", "thu-muc-trang-web", "thu-muc-ung-dung"],
 )
 def test_init_creates_work_folder_and_keeps_its_files(home, path, kept):
     folder = home / path

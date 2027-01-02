@@ -7,6 +7,10 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+### Sửa lỗi
+
+- Trang web khác dùng chung Caddy không còn bị mất khi chạy `saigonos init` hoặc khôi phục từ gói sao lưu. Mỗi trang web được khai báo trong một file của thư mục `config/caddy/sites`. Mục "Thêm trang web khác vào Caddy" của `docs/admin/deploy.md` hướng dẫn cách làm. Phần khai báo đã thêm vào file `Caddyfile` cần được chuyển sang thư mục này trước khi cập nhật.
+
 ## [1.17.0] - 2027-01-02
 
 ### Thêm

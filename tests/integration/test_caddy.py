@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 import secrets
+import socket
 import time
 
 import pytest
@@ -88,6 +89,42 @@ def test_websocket_of_centrifugo_works_through_caddy(caddy_stack):
 
     assert client.accepted
     assert reply["connect"]["expires"] is True
+
+
+def validate(stack):
+    return stack.exec("caddy", "caddy", "validate", "--config", "/etc/caddy/Caddyfile")
+
+
+def test_other_site_stays_after_init_and_is_served_beside_system(caddy_stack):
+    with socket.create_server(("127.0.0.1", 0)) as probe:
+        port = probe.getsockname()[1]
+    site = caddy_stack.home / "config" / "caddy" / "sites" / "trang-khac.caddy"
+    site.write_text(f'https://localhost:{port} {{\n\trespond "trang khac"\n}}\n', encoding="utf-8")
+
+    updated = caddy_stack.saigonos("init")
+    checked = validate(caddy_stack)
+    caddy_stack.compose("restart", "caddy")
+    waited = caddy_stack.compose_result("up", "--detach", "--wait", "--no-deps", "caddy")
+    reply = caddy_stack.call("GET", f"https://localhost:{port}/")
+    doctor = caddy_stack.saigonos("doctor")
+
+    assert updated.returncode == 0, updated.stderr
+    assert checked.returncode == 0, checked.stderr
+    assert waited.returncode == 0, waited.stderr
+    assert (reply.status, reply.body) == (200, b"trang khac")
+    assert doctor.returncode == 0, doctor.stdout
+
+
+def test_wrong_site_is_found_by_validate_before_restart(caddy_stack):
+    site = caddy_stack.home / "config" / "caddy" / "sites" / "sai.caddy"
+    site.write_text("web.example.com {\n\treverse_prox 127.0.0.1:8090\n}\n", encoding="utf-8")
+
+    checked = validate(caddy_stack)
+    site.unlink()
+
+    assert checked.returncode == 1
+    assert "sai.caddy:2: unrecognized directive: reverse_prox" in checked.stderr
+    assert validate(caddy_stack).returncode == 0
 
 
 def test_certificate_is_kept_after_down_with_volumes(caddy_stack):
