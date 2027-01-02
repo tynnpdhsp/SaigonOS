@@ -43,7 +43,7 @@ Phần khai báo tuân theo các quy tắc sau:
 - Địa chỉ bắt đầu bằng `http://` vẫn hợp lệ, nhưng lệnh kiểm tra in cảnh báo vì khóa được gửi đi mà không được mã hóa. Chỉ nên dùng `http://` trong mạng nội bộ tin cậy.
 - Header mang khóa không được là header mà service `core` tự đặt: `Accept-Encoding`, `Connection`, `Content-Length`, `Content-Type`, `Cookie`, `Host`, `Keep-Alive`, `Proxy-Authorization`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding` và `Upgrade`.
 - Tên khóa gồm chữ hoa không dấu, chữ số và dấu gạch dưới. Tên bắt đầu bằng tên ứng dụng viết hoa, dấu gạch ngang đổi thành dấu gạch dưới, rồi tới một dấu gạch dưới. Ví dụ, ứng dụng `phong-may` dùng tên `PHONG_MAY_AI_KEY`.
-- Tên khóa không bắt đầu bằng nhóm biến của lõi: `APISIX_`, `CADDY_`, `CENTRIFUGO_`, `COMPOSE_`, `CORE_`, `GRAFANA_`, `KEYCLOAK_`, `OPERATON_`, `POSTGREST_`, `POSTGRES_`, `SAIGONOS_`, `SEAWEEDFS_`, `SMTP_` và `TELEGRAM_`.
+- Tên khóa không bắt đầu bằng nhóm biến của lõi: `APISIX_`, `CADDY_`, `CENTRIFUGO_`, `COMPOSE_`, `CORE_`, `GRAFANA_`, `KEYCLOAK_`, `OPENBAO_`, `OPERATON_`, `POSTGREST_`, `POSTGRES_`, `SAIGONOS_`, `SEAWEEDFS_`, `SMTP_` và `TELEGRAM_`.
 
 ## Đặt khóa
 

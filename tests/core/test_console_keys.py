@@ -11,6 +11,7 @@ from saigonos_core.keystore import EMAIL, LOCK, RECORD, TELEGRAM
 from saigonos_core.main import create_app
 from saigonos_core.openbao import OpenBaoUnavailableError
 from saigonos_core.outcome import FAILED, SENT, Outcome
+from saigonos_core.rotation import KEYS as PASSWORDS
 from saigonos_core.telegram import TelegramError
 
 KEYS = "/console/api/keys"
@@ -43,6 +44,8 @@ class FakeConsole:
     def __init__(self):
         self.services = [SERVICE]
         self.rows = []
+        self.rotation = {"every_days": None, "rotated_at": NOW}
+        self.rotation |= {"failed_job": None, "failed_at": None}
 
     async def open(self):
         pass
@@ -64,12 +67,19 @@ class FakeConsole:
         found = [row for row in self.rows if row["path"] == values[0] and row["action"] != "delete"]
         return list({row["version"]: row for row in found}.values())
 
+    async def fetchrow(self, query):
+        assert query == module.ROTATION
+        return self.rotation
+
     async def fetchval(self, query, *values):
         assert query == module.DECLARED
         return any((row["app"], row["key"]) == values for row in self.services)
 
     async def execute(self, query, *values):
         if query == LOCK:
+            return
+        if query == module.SET_SCHEDULE:
+            self.rotation["every_days"] = values[0]
             return
         assert query == RECORD
         names = ("path", "version", "action", "changed_by", "changed_name")
@@ -114,6 +124,7 @@ CALLS = [
     ("PUT", "/apps/phong-may/PHONG_MAY_AI_KEY"),
     ("PUT", "/telegram"),
     ("PUT", "/email"),
+    ("PUT", "/rotation"),
     ("POST", "/telegram/test"),
     ("POST", "/email/test"),
     ("GET", f"/history/{APP_KEY}"),
@@ -162,6 +173,44 @@ def test_new_system_lists_declared_keys_and_empty_channels(client, admin):
     assert (found["telegram"]["ready"], found["telegram"]["has_token"]) == (False, False)
     assert found["telegram"]["receive"] is True
     assert (found["email"]["ready"], found["email"]["host"]) == (False, "")
+
+
+def test_passwords_of_services_are_listed_without_values(client, admin, vault, database):
+    vault.write("services/CORE_DOWNLOAD_KEY", {"value": "gia-tri-cu"})
+    vault.write("services/CORE_DOWNLOAD_KEY", {"value": "gia-tri-moi"})
+    row = {"path": "services/CORE_DOWNLOAD_KEY", "version": 2, "action": "rotate"}
+    database.rows.append(row | {"changed_by": None, "changed_name": "Lịch tự đổi"})
+    database.rows[0]["changed_at"] = NOW
+
+    shown = client.get(KEYS, headers=admin)
+
+    found = {item["name"]: item for item in shown.json()["passwords"]}
+    assert list(found) == list(PASSWORDS)
+    assert found["CORE_DOWNLOAD_KEY"] == {
+        "name": "CORE_DOWNLOAD_KEY",
+        "purpose": "Khóa ký đường dẫn tải file",
+        "used_by": ["core"],
+        "changed_at": "2027-01-02T02:00:00Z",
+        "changed_name": "Lịch tự đổi",
+    }
+    assert found["POSTGRES_PASSWORD"]["changed_at"] is None
+    assert shown.json()["rotation"] == {
+        "every_days": None,
+        "rotated_at": "2027-01-02T03:30:00Z",
+        "failed_job": None,
+        "failed_at": None,
+    }
+    assert "gia-tri" not in shown.text
+
+
+def test_schedule_is_saved_and_only_listed_cycles_are_accepted(client, admin):
+    assert client.put(f"{KEYS}/rotation", headers=admin, json={"every_days": 90}).is_success
+    assert read(client, admin)["rotation"]["every_days"] == 90
+    for wrong in (0, 45, "90"):
+        reply = client.put(f"{KEYS}/rotation", headers=admin, json={"every_days": wrong})
+        assert reply.status_code == 422
+    assert client.put(f"{KEYS}/rotation", headers=admin, json={"every_days": None}).is_success
+    assert read(client, admin)["rotation"]["every_days"] is None
 
 
 def test_key_is_saved_and_never_shown_again(client, admin, vault):

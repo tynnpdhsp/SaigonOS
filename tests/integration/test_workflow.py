@@ -196,7 +196,7 @@ def operaton_client(stack):
 
 
 def realm_text(stack, method, locale, text=None):
-    reply = stack.master_login("admin", stack.env["KEYCLOAK_ADMIN_PASSWORD"])
+    reply = stack.master_login("admin", stack.password("KEYCLOAK_ADMIN_PASSWORD"))
     token = json.loads(reply.body)["access_token"]
     url = f"{stack.keycloak}/admin/realms/saigonos/localization/{locale}"
     if method == "GET":
@@ -227,7 +227,7 @@ def process_id(stack, container, name):
 
 
 def core_account(stack):
-    return f"core:{stack.env['CORE_OPERATON_PASSWORD']}"
+    return f"core:{stack.password('CORE_OPERATON_PASSWORD')}"
 
 
 def wait_until_core_account_works(stack, timeout=30):
@@ -674,7 +674,7 @@ def test_client_of_operaton_allows_only_login_through_browser(stack):
     form = {
         "grant_type": "password",
         "client_id": "operaton",
-        "client_secret": stack.env["OPERATON_CLIENT_SECRET"],
+        "client_secret": stack.password("OPERATON_CLIENT_SECRET"),
         "username": "admin",
         "password": "khong-dung",
     }
@@ -881,12 +881,15 @@ def test_two_new_files_with_same_process_deploy_nothing(stack):
     assert versions(stack, "hai_ban") == []
 
 
-def test_wrong_password_of_core_costs_one_login_attempt(stack):
+def test_wrong_password_of_core_costs_one_login_attempt(stack, tmp_path):
+    wrong = tmp_path / "env"
+    wrong.write_text("CORE_OPERATON_PASSWORD='sai-mat-khau'\n", encoding="utf-8")
+    given = ("--volume", f"{wrong}:/tmp/env:ro", "--env", "KEYS_FILE=/tmp/env")
     files = {"mat-khau-mot.bpmn": bpmn("mat_khau_mot"), "mat-khau-hai.bpmn": bpmn("mat_khau_hai")}
     query = "--command=SELECT attempts_ FROM act_id_user WHERE id_ = 'core'"
     options = ["psql", "--username=postgres", "--dbname=operaton", "--tuples-only", "--no-align"]
     with bpmn_files(stack, files):
-        code, lines, errors = deploy(stack, "--env", "CORE_OPERATON_PASSWORD=sai-mat-khau")
+        code, lines, errors = deploy(stack, *given)
         attempts = stack.exec("postgres", *options, query).stdout.strip()
         restore_core(stack)
 

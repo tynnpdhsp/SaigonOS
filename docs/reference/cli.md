@@ -14,6 +14,10 @@ Lệnh `saigonos` có trong môi trường đã cài package `saigonos`, như �
 | `audit verify` | Kiểm tra chuỗi mã băm của audit log | [Kiểm tra audit log](../admin/audit-log.md) |
 | `backup` | Tạo gói sao lưu | [Sao lưu và khôi phục](../admin/backup.md) |
 | `restore` | Khôi phục hệ thống từ một gói sao lưu | [Sao lưu và khôi phục](../admin/backup.md#khôi-phục) |
+| `keys list` | Liệt kê mật khẩu giữa các service | [Khóa và mật khẩu](../admin/keys.md#mật-khẩu-giữa-các-service) |
+| `keys show` | In giá trị của một mật khẩu | [Khóa và mật khẩu](../admin/keys.md#mật-khẩu-giữa-các-service) |
+| `keys rotate` | Đổi mật khẩu giữa các service | [Khóa và mật khẩu](../admin/keys.md#mật-khẩu-giữa-các-service) |
+| `keys reset` | Đặt lại mật khẩu của các service theo OpenBao | [Khóa và mật khẩu](../admin/keys.md#đặt-lại-mật-khẩu) |
 | `lake run` | Chốt số liệu và lưu trữ dữ liệu cũ ngay | [Hồ dữ liệu](../admin/data-lake.md#hẹn-giờ) |
 | `lake query` | Truy vấn hồ dữ liệu bằng SQL của DuckDB | [Hồ dữ liệu](../admin/data-lake.md#truy-vấn-hồ) |
 | `lake verify` | Kiểm tra mã băm của các file trong hồ dữ liệu | [Hồ dữ liệu](../admin/data-lake.md#kiểm-tra-mã-băm) |

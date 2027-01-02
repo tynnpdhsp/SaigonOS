@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+{{ with secret "saigonos/data/services/SEAWEEDFS_ACCESS_KEY" }}AWS_ACCESS_KEY_ID='{{ .Data.data.value | replaceAll "'" "'\\''" }}'{{ end }}
+{{ with secret "saigonos/data/services/SEAWEEDFS_SECRET_KEY" }}AWS_SECRET_ACCESS_KEY='{{ .Data.data.value | replaceAll "'" "'\\''" }}'{{ end }}
+{{ with secret "saigonos/data/services/SEAWEEDFS_ADMIN_PASSWORD" }}WEED_ADMIN_PASSWORD='{{ .Data.data.value | replaceAll "'" "'\\''" }}'{{ end }}

@@ -68,7 +68,7 @@ Lệnh `saigonos` chỉ có trong môi trường `saigonos`. Do đó, mỗi lầ
 saigonos init
 ```
 
-Lệnh tạo thư mục làm việc `~/saigonos`, gồm file `compose.yaml`, thư mục `config`, thư mục `apps` chứa các ứng dụng và file `.env` chứa các mật khẩu ngẫu nhiên. Thư mục `openbao` chứa [file khóa mở OpenBao](admin/keys.md#file-khóa-mở-openbao). Hãy giữ riêng một bản của file `openbao/unseal.key`, vì gói sao lưu không có file này.
+Lệnh tạo thư mục làm việc `~/saigonos`, gồm file `compose.yaml`, thư mục `config`, thư mục `apps` chứa các ứng dụng và file `.env` chứa cấu hình. Thư mục `openbao` chứa [file khóa mở OpenBao](admin/keys.md#file-khóa-mở-openbao). Hãy giữ riêng một bản của file `openbao/unseal.key`, vì gói sao lưu không có file này.
 
 Hệ thống dùng các cổng 9080, 9180, 9280, 9380 và 9480. Khi một cổng đã có chương trình khác dùng, chọn cổng khác theo trang [Cấu hình](admin/configuration.md).
 
@@ -143,13 +143,13 @@ Với cấu hình mặc định, hệ thống chỉ truy cập được từ ch�
 | http://127.0.0.1:9380/ | Admin UI của SeaweedFS | Tài khoản `admin`, mật khẩu là giá trị `SEAWEEDFS_ADMIN_PASSWORD` |
 | http://127.0.0.1:9480/ | Admin web của Centrifugo | Mật khẩu là giá trị `CENTRIFUGO_ADMIN_PASSWORD` |
 
-Bốn địa chỉ cuối chỉ mở được trên chính máy cài đặt, kể cả khi hệ thống đã mở cho máy khác. Các mật khẩu và khóa nằm trong file `~/saigonos/.env`. Ví dụ, để xem mật khẩu của tài khoản `admin`:
+Bốn địa chỉ cuối chỉ mở được trên chính máy cài đặt, kể cả khi hệ thống đã mở cho máy khác. Các mật khẩu này được lưu [trong OpenBao](admin/keys.md#mật-khẩu-giữa-các-service). Ví dụ, để xem mật khẩu của tài khoản `admin`:
 
 ```bash
-grep KEYCLOAK_ADMIN_PASSWORD ~/saigonos/.env
+saigonos keys show KEYCLOAK_ADMIN_PASSWORD
 ```
 
-Mỗi khi hệ thống khởi động, service `realm` dùng tài khoản `admin` để cập nhật hai realm của Keycloak. Do đó, không xóa tài khoản này và không bật OTP cho tài khoản này. Sau khi đổi mật khẩu của tài khoản, cần ghi mật khẩu mới vào dòng `KEYCLOAK_ADMIN_PASSWORD` của file `.env`.
+Mỗi khi hệ thống khởi động, service `realm` dùng tài khoản `admin` để cập nhật hai realm của Keycloak. Do đó, không xóa tài khoản này và không bật OTP cho tài khoản này. Mật khẩu của tài khoản được đổi bằng lệnh `saigonos keys rotate KEYCLOAK_ADMIN_PASSWORD`, không đổi trong Keycloak.
 
 ## Tài khoản quản trị
 

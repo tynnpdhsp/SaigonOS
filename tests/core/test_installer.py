@@ -23,9 +23,11 @@ from saigonos_core.installer import (
     UNEXPECTED,
     WORK,
     Installer,
+    PasswordsChangedError,
     bundles,
 )
 from saigonos_core.manifest import MANIFEST
+from saigonos_core.rotation import KEYS, SCHEDULE
 from saigonos_core.tokens import TokenVerifier
 
 MANIFEST_DATA = {
@@ -62,6 +64,7 @@ class FakeDatabase:
         self.state = None
         self.people = []
         self.listeners = {}
+        self.due = False
         self.closed = 0
 
     async def add_listener(self, channel, callback):
@@ -76,7 +79,7 @@ class FakeDatabase:
         self.packages[package_id] = SimpleNamespace(size=size or len(content), parts=parts)
         return package_id
 
-    def add_job(self, action, token=None, sub="", app=None, package_id=None, age=0):
+    def add_job(self, action, token=None, sub="", app=None, package_id=None, age=0, keys=None):
         job_id = len(self.jobs) + 1
         self.jobs[job_id] = {
             "id": job_id,
@@ -86,6 +89,7 @@ class FakeDatabase:
             "requested_by": sub,
             "requested_name": "Lê Gia Bảo",
             "created_at": datetime.now(UTC) - timedelta(seconds=age),
+            "keys": keys,
             "status": "waiting",
             "lines": [],
             "plan": None,
@@ -121,17 +125,25 @@ class FakeDatabase:
         else:
             assert query == installer.CLEAN
 
-    async def fetchrow(self, query):
-        assert query == installer.TAKE
+    async def fetchrow(self, query, *values):
+        if query == installer.PLANNED:
+            keys, name = values
+            self.add_job("rotate", sub="schedule", keys=keys)["requested_name"] = name
+        else:
+            assert query == installer.TAKE
         waiting = [job for job in self.jobs.values() if job["status"] == "waiting"]
         if not waiting:
             return None
         waiting[0]["status"] = "running"
         kept = ("id", "action", "app", "package_id", "requested_by", "requested_name")
-        kept += ("created_at",)
+        kept += ("created_at", "keys")
         return {name: waiting[0][name] for name in kept} | {"token": self.tokens[waiting[0]["id"]]}
 
     async def fetchval(self, query, package_id, *part):
+        if query == installer.DUE:
+            assert package_id == installer.ROTATE_AT
+            due, self.due = self.due, False
+            return due or None
         found = self.packages.get(package_id)
         if found is None:
             return None
@@ -171,7 +183,9 @@ def backups(tmp_path):
 @pytest.fixture
 def worker(realm, folder, backups, tmp_path):
     verifier = TokenVerifier(realm.issuer, realm.url)
-    return Installer(verifier, folder, backups, tmp_path / "alive", beat=0.05)
+    passwords = tmp_path / "env"
+    passwords.write_text("POSTGRES_PASSWORD='mot'\n", encoding="utf-8")
+    return Installer(verifier, folder, backups, tmp_path / "alive", beat=0.05, passwords=passwords)
 
 
 @pytest.fixture
@@ -475,16 +489,85 @@ def test_main_reads_settings_of_realm(monkeypatch):
     seen = []
 
     async def run(self):
-        seen.append((self.verifier.issuer, self.folder, self.keycloak))
+        seen.append((self.verifier.issuer, self.folder, self.keycloak, self.change))
 
     monkeypatch.setattr(Installer, "run", run)
     monkeypatch.setattr(apps, "admin_settings", lambda: SimpleNamespace(keycloak="keycloak"))
     monkeypatch.setenv("JWT_ISSUER", "https://dx.example.com/auth/realms/saigonos")
     monkeypatch.setenv("JWKS_URL", "http://keycloak:8080/certs")
+    monkeypatch.setenv("OPERATON_URL", "http://operaton:8080/operaton/engine-rest")
+    monkeypatch.setenv("OPENBAO_URL", "http://openbao:8200")
+    monkeypatch.setenv("OPENBAO_SECRET_FILE", "/run/openbao/installer.secret")
 
     installer.main()
 
-    assert seen == [("https://dx.example.com/auth/realms/saigonos", apps.APPS, "keycloak")]
+    [(issuer, folder, keycloak, change)] = seen
+    assert (issuer, folder) == ("https://dx.example.com/auth/realms/saigonos", apps.APPS)
+    holders = change.keywords["holders"]
+    assert (keycloak, holders.keycloak) == ("keycloak", "keycloak")
+    assert holders.operaton_url == "http://operaton:8080/operaton/engine-rest"
+    assert change.keywords["vault"].role == "installer"
+
+
+@pytest.mark.parametrize("done", [True, False], ids=["xong", "loi"])
+def test_passwords_are_changed_for_admin_who_asked(realm, worker, database, done):
+    asked = []
+
+    def change(names, actor, say):
+        asked.append((names, actor))
+        say("Đã đổi CORE_DOWNLOAD_KEY")
+        return done
+
+    worker.change = change
+    job = database.add_job("rotate", admin_token(realm), realm.subject, keys=["CORE_DOWNLOAD_KEY"])
+
+    run(worker, database, job)
+
+    assert asked == [(["CORE_DOWNLOAD_KEY"], (realm.subject, "Lê Gia Bảo"))]
+    assert job["lines"] == ["Đã đổi CORE_DOWNLOAD_KEY"]
+    assert job["status"] == ("done" if done else "failed")
+
+
+def test_passwords_are_not_changed_without_valid_token(realm, worker, database):
+    worker.change = lambda *_, **__: pytest.fail("không được đổi")
+    job = database.add_job("rotate", None, realm.subject, keys=["CORE_DOWNLOAD_KEY"])
+
+    run(worker, database, job)
+
+    assert (job["status"], job["lines"]) == ("failed", [REFUSED])
+
+
+def finished(worker):
+    return asyncio.run(asyncio.wait_for(worker.run(), 10))
+
+
+def test_schedule_changes_every_password_then_service_restarts_with_new_ones(worker, database):
+    asked = []
+
+    def change(names, actor, say):
+        asked.append((names, actor))
+        worker.passwords.write_text("POSTGRES_PASSWORD='hai'\n", encoding="utf-8")
+        return True
+
+    worker.change, database.due = change, True
+    with pytest.raises(PasswordsChangedError):
+        finished(worker)
+
+    assert asked == [(list(KEYS), SCHEDULE)]
+    [job] = database.jobs.values()
+    assert (job["status"], job["requested_name"]) == ("done", "Lịch tự đổi")
+
+
+@pytest.mark.parametrize("text", ["POSTGRES_PASSWORD='hai'\n", ""], ids=["doi", "trong"])
+def test_service_restarts_only_when_file_has_other_passwords(worker, database, text):
+    worker.passwords.write_text(text, encoding="utf-8")
+
+    if text:
+        with pytest.raises(PasswordsChangedError):
+            finished(worker)
+    else:
+        with pytest.raises(TimeoutError):
+            asyncio.run(asyncio.wait_for(worker.run(), 0.3))
 
 
 def followed(worker, database, *notes):

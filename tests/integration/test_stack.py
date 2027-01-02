@@ -379,7 +379,7 @@ def test_keycloak_port_listens_on_loopback_only(stack):
 
 def test_gateway_refuses_every_path_of_realm_master(stack):
     statuses = {path: stack.call("GET", f"{stack.url}{path}").status for path in MASTER_PATHS}
-    password = stack.env["KEYCLOAK_ADMIN_PASSWORD"]
+    password = stack.password("KEYCLOAK_ADMIN_PASSWORD")
 
     login = stack.master_login("admin", password, f"{stack.url}/auth")
 
@@ -393,7 +393,7 @@ def test_master_admin_console_works_through_keycloak_port(stack):
     environment = json.loads(ENVIRONMENT.search(page.body.decode())[1])
     discovery = json.loads(stack.call("GET", f"{stack.keycloak}{MASTER_DISCOVERY}").body)
 
-    action, location, token = console_login(stack, stack.env["KEYCLOAK_ADMIN_PASSWORD"])
+    action, location, token = console_login(stack, stack.password("KEYCLOAK_ADMIN_PASSWORD"))
 
     assert page.status == 200
     assert {environment[key] for key in ("authUrl", "adminBaseUrl", "serverBaseUrl")} == {

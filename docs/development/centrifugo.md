@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 # Centrifugo
 
-Cấu hình của Centrifugo nằm trong file [`src/saigonos/stack/config/centrifugo/config.yaml`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/config/centrifugo/config.yaml). Các mật khẩu và các giá trị phụ thuộc file `.env` được đặt bằng biến môi trường `CENTRIFUGO_*` trong file [`compose.yaml`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/compose.yaml). Biến môi trường được ưu tiên hơn file cấu hình.
+Cấu hình của Centrifugo nằm trong file [`src/saigonos/stack/config/centrifugo/config.yaml`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/config/centrifugo/config.yaml). Các giá trị phụ thuộc file `.env` được đặt bằng biến môi trường `CENTRIFUGO_*` trong file [`compose.yaml`](https://github.com/tynnpdhsp/SaigonOS/blob/main/src/saigonos/stack/compose.yaml). Các mật khẩu cũng là biến `CENTRIFUGO_*`, lấy [từ OpenBao](openbao.md#mật-khẩu-giữa-các-service). Biến môi trường được ưu tiên hơn file cấu hình.
 
 Khi sửa cấu hình hoặc route của Centrifugo, cần tuân theo các quy tắc sau:
 
@@ -29,7 +29,7 @@ Bảng `core.outbox` theo mẫu của Centrifugo. Consumer `outbox` của Centri
 
 - Role `centrifugo` chỉ có quyền `SELECT` và `DELETE` trên bảng `core.outbox`. Centrifugo không cần quyền nào khác. Không cấp thêm quyền cho role này.
 - Trigger `notify` của bảng gửi NOTIFY tới kênh `core_outbox` khi có dòng mới. Giá trị `partition_notification_channel` trong file cấu hình phải trùng tên kênh này. Nếu hai tên lệch nhau, Centrifugo chỉ đọc bảng 5 giây một lần theo `partition_poll_interval`.
-- Chuỗi kết nối của consumer chứa mật khẩu, nên được đặt bằng biến `CENTRIFUGO_CONSUMERS_OUTBOX_POSTGRESQL_DSN` trong file `compose.yaml`. Tên biến chứa tên consumer viết hoa. Khi đổi tên consumer, cần đổi cả tên biến.
+- Chuỗi kết nối của consumer chứa mật khẩu, nên được đặt bằng biến `CENTRIFUGO_CONSUMERS_OUTBOX_POSTGRESQL_DSN` trong file mẫu `centrifugo.ctmpl` của service `agent`. Tên biến chứa tên consumer viết hoa. Khi đổi tên consumer, cần đổi cả tên biến.
 - Centrifugo dừng ngay khi không kết nối được cơ sở dữ liệu lúc khởi động. Do đó, service `centrifugo` chờ service `migrate` chạy xong. Service `migrate` chờ service `databases` tạo role `centrifugo`.
 - Với lỗi không thể thử lại, ví dụ kênh thuộc namespace chưa khai báo, Centrifugo ghi log rồi bỏ tin. Do đó, khi thêm namespace, cần khai báo namespace trong `channel.namespaces` và thêm vào biểu thức kiểm tra kênh của hàm `core.publish`.
 - Với lỗi tạm thời, Centrifugo thử lại tin bị lỗi sau tối đa 5 giây. Các tin sau phải chờ tin này.

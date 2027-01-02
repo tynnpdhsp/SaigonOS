@@ -7,6 +7,7 @@ from itertools import takewhile
 import pytest
 
 from saigonos.home import MONITORING_PROFILE, OPTIONAL_SERVICES
+from saigonos.keys import SERVICE_KEYS
 from saigonos.openbao import ROLES
 from saigonos_core.database import POOL_SIZE
 
@@ -126,6 +127,8 @@ def test_each_service_gets_only_its_own_login_of_openbao():
     assert users_of("/unseal.key") == ["openbao"]
     assert users_of("/setup.secret") == ["openbao", "secrets"]
     assert users_of("/core.secret") == ["secrets", "core"]
+    assert users_of("/agent.secret") == ["secrets", "agent"]
+    assert users_of("/installer.secret") == ["secrets", "installer", "apps"]
 
 
 def test_openbao_is_reached_only_from_its_internal_network():
@@ -135,13 +138,72 @@ def test_openbao_is_reached_only_from_its_internal_network():
     assert [name for name in services() if "- secrets" in block(name, "networks")] == [
         "openbao",
         "secrets",
+        "agent",
         "core",
+        "installer",
+        "apps",
     ]
     assert "  secrets:\n    internal: true\n" in COMPOSE.split("\nnetworks:\n", 1)[1]
-    for name in ("openbao", "secrets"):
+    for name in ("openbao", "secrets", "agent"):
         assert "read_only: true" in services()[name]
         assert 'cap_drop: ["ALL"]' in services()[name]
         assert 'security_opt: ["no-new-privileges:true"]' in services()[name]
+
+
+KEY_GROUPS = {
+    "apisix": ["apisix", "routes"],
+    "centrifugo": ["centrifugo"],
+    "core": ["core"],
+    "database": ["postgres", "migrate", "databases"],
+    "grafana": ["grafana"],
+    "installer": ["installer", "apps"],
+    "keycloak": ["keycloak"],
+    "operaton": ["operaton"],
+    "postgrest": ["jwks", "postgrest"],
+    "processes": ["processes"],
+    "realm": ["realm"],
+    "seaweedfs": ["seaweedfs"],
+}
+
+
+def test_passwords_of_services_are_not_in_settings_of_any_container():
+    names = re.findall(r"\$\{([A-Z][A-Z0-9_]*)", COMPOSE)
+
+    assert [name for name in names if name in SERVICE_KEYS] == ["POSTGRES_PASSWORD"]
+    assert "OLD_PASSWORDS: ${POSTGRES_PASSWORD:+1}" in services()["secrets"]
+
+
+@pytest.mark.parametrize("group", KEY_GROUPS)
+def test_each_service_reads_only_its_own_passwords_from_memory(group):
+    volume = f"keys-{group}"
+    folder = CONFIG / "openbao" / "agent"
+
+    assert users_of(f"- {volume}:/run/saigonos:ro") == KEY_GROUPS[group]
+    assert users_of(f"- {volume}:") == ["agent", *KEY_GROUPS[group]]
+    assert f"- {volume}:/run/saigonos/{group}" in services()["agent"]
+    assert f"\n  {volume}: *memory\n" in COMPOSE
+    assert (folder / f"{group}.ctmpl").is_file()
+    for name in KEY_GROUPS[group]:
+        [entrypoint] = [line for line in services()[name] if line.startswith("entrypoint:")]
+        assert '"/saigonos/run.sh"' in entrypoint
+        assert "- ./config/openbao/run.sh:/saigonos/run.sh:ro" in services()[name]
+
+
+def test_long_running_services_follow_changes_of_their_passwords():
+    wrapped = {name for group in KEY_GROUPS.values() for name in group} & set(LONG_RUNNING)
+
+    assert setting("postgres", "KEYS_ON_CHANGE") == "sh /config/passwords.sh"
+    for name in wrapped - {"postgres", "installer"}:
+        assert setting(name, "KEYS_ON_CHANGE") == "restart", name
+        assert "init: true" in services()[name], name
+    assert not [line for line in services()["installer"] if line.startswith("KEYS_ON_CHANGE")]
+
+
+def test_passwords_stay_in_memory():
+    memory = COMPOSE.split("x-memory: &memory\n", 1)[1].split("\n\n", 1)[0]
+
+    assert "type: tmpfs" in memory
+    assert "device: tmpfs" in memory
 
 
 def test_openbao_opens_its_store_with_key_file_and_every_policy_is_set_up():
@@ -157,13 +219,15 @@ def test_core_reads_local_networks_that_external_services_may_reach():
     assert "SERVICE_NETWORKS: ${SAIGONOS_SERVICE_NETWORKS:-}" in services()["core"]
 
 
-@pytest.mark.parametrize("name", ["apps", "installer"])
-def test_only_services_that_install_apps_get_admin_secrets(name):
-    secrets = ("POSTGRES_PASSWORD", "KEYCLOAK_ADMIN_PASSWORD", "APISIX_ADMIN_KEY")
+def test_only_services_that_install_apps_get_admin_secrets():
+    folder = CONFIG / "openbao" / "agent"
+    installer, core = (
+        (folder / f"{name}.ctmpl").read_text(encoding="utf-8") for name in ("installer", "core")
+    )
 
-    for secret in secrets:
-        assert any(f"${{{secret}:?}}" in line for line in services()[name])
-        assert not any(secret in line for line in services()["core"])
+    for secret in ("POSTGRES_PASSWORD", "KEYCLOAK_ADMIN_PASSWORD", "APISIX_ADMIN_KEY"):
+        assert f"services/{secret}" in installer
+        assert f"services/{secret}" not in core
 
 
 def test_installer_has_no_port_no_privileges_and_writes_only_apps_folder():
@@ -175,7 +239,13 @@ def test_installer_has_no_port_no_privileges_and_writes_only_apps_folder():
     assert 'cap_drop: ["ALL"]' in installer
     assert 'security_opt: ["no-new-privileges:true"]' in installer
     assert "user: ${SAIGONOS_OWNER:?}" in installer
-    assert block("installer", "volumes") == ["- ./apps:/apps", "- ./backups:/backups:ro"]
+    assert block("installer", "volumes") == [
+        "- ./apps:/apps",
+        "- ./backups:/backups:ro",
+        "- ./openbao/installer.secret:/run/openbao/installer.secret:ro",
+        "- ./config/openbao/run.sh:/saigonos/run.sh:ro",
+        "- keys-installer:/run/saigonos:ro",
+    ]
     assert block("installer", "tmpfs") == ["- /tmp"]
     assert [name for name, lines in services().items() if "- ./apps:/apps" in lines] == [
         "installer"
@@ -191,7 +261,7 @@ def test_installer_and_apps_service_install_with_same_settings():
         "JWT_ISSUER: ${SAIGONOS_URL:?}/auth/realms/saigonos",
         "JWKS_URL: http://keycloak:8080/auth/realms/saigonos/protocol/openid-connect/certs",
     }
-    assert settings("apps") <= settings("installer")
+    assert settings("apps") - settings("installer") == {'KEYS_OPTIONAL: "true"'}
 
 
 def image_of(name):
@@ -263,7 +333,7 @@ def test_service_on_docker_network_ignores_search_domain_of_host(name):
 def test_services_have_ten_minutes_to_start_and_thirty_seconds_to_answer_each_check():
     assert {setting(name, "start_period") for name in LONG_RUNNING} == {"600s"}
     assert {setting(name, "timeout") for name in LONG_RUNNING} == {"30s"}
-    assert {setting(name, "start_interval") for name in LONG_RUNNING} <= {"2s", "3s"}
+    assert {setting(name, "start_interval") for name in LONG_RUNNING} <= {"1s", "2s", "3s"}
 
 
 def test_apisix_starts_one_worker_per_cpu_up_to_four():
@@ -271,7 +341,8 @@ def test_apisix_starts_one_worker_per_cpu_up_to_four():
     config = (CONFIG / "apisix" / "config.yaml").read_text(encoding="utf-8")
     script = (CONFIG / "apisix" / "start.sh").read_text(encoding="utf-8").splitlines()
 
-    assert 'entrypoint: ["bash", "/usr/local/apisix/saigonos/start.sh"]' in apisix
+    start = '["sh", "/saigonos/run.sh", "bash", "/usr/local/apisix/saigonos/start.sh"]'
+    assert f"entrypoint: {start}" in apisix
     assert "- ./config/apisix/start.sh:/usr/local/apisix/saigonos/start.sh:ro" in apisix
     assert "  worker_processes: ${{SAIGONOS_APISIX_WORKERS}}\n" in config
     assert script[-3:] == [
@@ -401,14 +472,14 @@ def test_log_collector_runs_as_user_of_its_image_without_capabilities():
 
 
 def test_loki_reports_nothing_and_checks_readiness_with_static_busybox():
-    probe, loki = services()["loki-probe"], services()["loki"]
+    tools, loki = services()["tools"], services()["loki"]
     config = (files("saigonos") / "stack" / "config" / "loki" / "config.yaml").read_text("utf-8")
 
-    assert 'restart: "no"' in probe
-    assert "network_mode: none" in probe
-    assert loki[loki.index("loki-probe:") + 1] == "condition: service_completed_successfully"
-    assert "- probe:/probe:ro" in loki
-    assert "/probe/busybox" in next(line for line in loki if line.startswith("test:"))
+    assert 'restart: "no"' in tools
+    assert "network_mode: none" in tools
+    assert loki[loki.index("tools:") + 1] == "condition: service_completed_successfully"
+    assert "- tools:/tools:ro" in loki
+    assert "/tools/busybox" in next(line for line in loki if line.startswith("test:"))
     assert "analytics:\n  reporting_enabled: false\n" in config
     assert "retention_period: 168h" in config
 
@@ -474,13 +545,13 @@ def connection_limits():
 
 def test_connection_pools_fit_limits_of_roles_and_max_connections():
     operaton = (CONFIG / "operaton" / "production.yml").read_text(encoding="utf-8")
-    dsn = setting("centrifugo", "CENTRIFUGO_CONSUMERS_OUTBOX_POSTGRESQL_DSN")
+    centrifugo = (CONFIG / "openbao" / "agent" / "centrifugo.ctmpl").read_text(encoding="utf-8")
     pools = {
         "keycloak": int(setting("keycloak", "KC_DB_POOL_MAX_SIZE")),
         "authenticator": int(setting("postgrest", "PGRST_DB_POOL")),
         "operaton": int(re.search(r"\n      maximum-pool-size: (\d+)\n", operaton)[1]),
         "core_service": POOL_SIZE,
-        "centrifugo": int(re.fullmatch(r"postgresql://\S+\?pool_max_conns=(\d+)", dsn)[1]),
+        "centrifugo": int(re.search(r"\?pool_max_conns=(\d+)", centrifugo)[1]),
     }
     limits = connection_limits()
     [maximum] = [line for line in block("postgres", "command") if "max_connections=" in line]

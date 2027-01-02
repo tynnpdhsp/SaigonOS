@@ -215,14 +215,13 @@ class Operaton:
             logger.error(
                 "Operaton từ chối tài khoản core %s lần liên tiếp. "
                 "Service core ngừng gọi Operaton cho tới khi khởi động lại. "
-                "Hãy khôi phục giá trị đúng của CORE_OPERATON_PASSWORD trong file .env "
-                "rồi chạy saigonos up",
+                "Hãy chạy saigonos keys reset để đặt lại mật khẩu của tài khoản này",
                 refusals,
             )
         else:
             logger.warning(
                 "Operaton từ chối tài khoản core. Service core ngừng gọi Operaton trong %s giây. "
-                "Hãy kiểm tra giá trị CORE_OPERATON_PASSWORD trong file .env",
+                "Nếu lỗi lặp lại, hãy chạy saigonos keys reset",
                 self.pause,
             )
 

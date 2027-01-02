@@ -7,6 +7,7 @@ import shutil
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from tempfile import gettempdir
 from time import monotonic
@@ -20,16 +21,21 @@ from saigonos_core.app_database import ApplyError, app_state, connect
 from saigonos_core.app_folders import keep_new, locked, put_in_place, remove_copy, restore_old
 from saigonos_core.app_keycloak import AdminApi
 from saigonos_core.callers import administers
+from saigonos_core.keystore import Actor
 from saigonos_core.manifest import check_app
+from saigonos_core.openbao import from_environment
 from saigonos_core.packages import PackageError, unpack
 from saigonos_core.people import refresh
 from saigonos_core.plans import Plan, plan_of
+from saigonos_core.rotation import KEYS, ROTATE, SCHEDULE, Holders, rotate_and_record
 from saigonos_core.tokens import InvalidTokenError, KeysUnavailableError, TokenVerifier
 
 CHANNEL = "app_jobs"
 PEOPLE = "people"
 PEOPLE_EVERY = 60
 BEAT = 30
+WATCH = 3
+SETTLE = 8
 FLUSH = 0.5
 RETRY = 5
 LONGEST_WAIT = timedelta(minutes=10)
@@ -37,6 +43,8 @@ BACKUPS = Path("/backups")
 BACKUPS_SHOWN = 20
 WORK = ".packages"
 ALIVE = Path(gettempdir()) / "installer"
+PASSWORDS = Path("/run/saigonos/env")
+ROTATE_AT = 3
 
 BREAK = """
 UPDATE core.app_jobs SET status = 'failed', finished_at = now(), lines = lines || $1::text
@@ -49,7 +57,7 @@ WITH taken AS (
     RETURNING *
 )
 SELECT taken.id, taken.action, taken.app, taken.package_id, taken.requested_by,
-    taken.requested_name, taken.created_at, tokens.token
+    taken.requested_name, taken.created_at, taken.keys, tokens.token
 FROM taken LEFT JOIN core.app_job_tokens AS tokens ON tokens.job_id = taken.id
 """
 FORGET = "DELETE FROM core.app_job_tokens WHERE job_id = $1"
@@ -76,6 +84,20 @@ SET seen_at = now(), disk_free = $1, disk_total = $2, backups = $3::jsonb
 PEOPLE_SEEN = """
 UPDATE core.installer_state
 SET people_at = CASE WHEN $1::text IS NULL THEN now() ELSE people_at END, people_error = $1
+"""
+
+DUE = """
+UPDATE core.key_rotation SET tried_at = now()
+WHERE now() >= rotated_at + make_interval(days => every_days)
+    AND (tried_at IS NULL OR now() >= tried_at + interval '15 minutes')
+    AND extract(hour FROM now() AT TIME ZONE core.system_timezone()) = $1
+RETURNING id
+"""
+PLANNED = """
+INSERT INTO core.app_jobs (action, keys, status, started_at, requested_by, requested_name)
+VALUES ('rotate', $1, 'running', now(), 'schedule', $2)
+RETURNING id, action, app, package_id, requested_by, requested_name, created_at, keys,
+    NULL::text AS token
 """
 
 STOPPED = "Service installer đã dừng giữa chừng. Hãy kiểm tra trang Ứng dụng rồi thử lại."
@@ -105,7 +127,12 @@ class Job(NamedTuple):
     requested_by: str
     requested_name: str | None
     created_at: datetime
+    keys: list[str] | None
     token: str | None
+
+
+class PasswordsChangedError(Exception):
+    pass
 
 
 class Result(NamedTuple):
@@ -146,7 +173,12 @@ class Installer:
         alive: Path = ALIVE,
         beat: float = BEAT,
         keycloak: AdminApi | None = None,
+        change: Callable[..., bool] | None = None,
+        passwords: Path = PASSWORDS,
     ) -> None:
+        self.change = change
+        self.passwords = passwords
+        self.known = self.read_passwords()
         self.verifier = verifier
         self.keycloak = keycloak
         self.people_due = 0.0
@@ -154,6 +186,17 @@ class Installer:
         self.backups = backups
         self.alive = alive
         self.beat = beat
+
+    def read_passwords(self) -> str:
+        try:
+            return self.passwords.read_text(encoding="utf-8")
+        except OSError:
+            return ""
+
+    # Dừng để Docker chạy lại service với mật khẩu mới, chỉ dừng khi không có yêu cầu nào đang chạy
+    def check_passwords(self) -> None:
+        if (self.read_passwords() or self.known) != self.known:
+            raise PasswordsChangedError
 
     async def run(self) -> None:
         while True:
@@ -180,12 +223,25 @@ class Installer:
         await connection.execute(BREAK, STOPPED)
         while True:
             wake.clear()
+            self.check_passwords()
             await self.report(connection)
             while (row := await connection.fetchrow(TAKE)) is not None:
                 await self.work(connection, Job(**row))
+            await self.follow_schedule(connection)
             await self.follow_people(connection)
+            await self.rest(wake)
+
+    async def rest(self, wake: asyncio.Event) -> None:
+        until = monotonic() + self.beat
+        while not wake.is_set() and monotonic() < until:
+            self.check_passwords()
             with suppress(TimeoutError):
-                await asyncio.wait_for(wake.wait(), self.beat)
+                await asyncio.wait_for(wake.wait(), min(WATCH, self.beat))
+
+    async def follow_schedule(self, connection: asyncpg.Connection) -> None:
+        if await connection.fetchval(DUE, ROTATE_AT) is not None:
+            row = await connection.fetchrow(PLANNED, list(KEYS), SCHEDULE.name)
+            await self.work(connection, Job(**row), SCHEDULE)
 
     async def follow_people(self, connection: asyncpg.Connection) -> None:
         if self.keycloak is None or monotonic() < self.people_due:
@@ -205,13 +261,15 @@ class Installer:
         await connection.execute(SEEN, disk.free, disk.total, json.dumps(bundles(self.backups)))
         self.alive.touch()
 
-    async def work(self, connection: asyncpg.Connection, job: Job) -> None:
+    async def work(
+        self, connection: asyncpg.Connection, job: Job, actor: Actor | None = None
+    ) -> None:
         logger.info("Bắt đầu yêu cầu %s: %s %s", job.id, job.action, job.app or "")
         await connection.execute(FORGET, job.id)
         lines: list[str] = []
         work = self.folder / WORK / str(job.id)
         try:
-            result = await self.outcome(connection, job, work, lines)
+            result = await self.outcome(connection, job, work, lines, actor)
         finally:
             await asyncio.to_thread(shutil.rmtree, work, ignore_errors=True)
         await self.write(connection, job, lines)
@@ -222,16 +280,29 @@ class Installer:
             await connection.execute(SIGN, result.app, job.requested_name, job.created_at)
             await connection.execute(DROP, job.package_id)
         logger.info("Xong yêu cầu %s: %s", job.id, status)
+        if job.action == ROTATE:
+            # Chờ agent ghi mật khẩu mới rồi mới nhận yêu cầu khác
+            await asyncio.sleep(min(SETTLE, self.beat))
+            self.check_passwords()
 
     async def outcome(
-        self, connection: asyncpg.Connection, job: Job, work: Path, lines: list[str]
+        self,
+        connection: asyncpg.Connection,
+        job: Job,
+        work: Path,
+        lines: list[str],
+        actor: Actor | None,
     ) -> Result:
         try:
-            await asyncio.to_thread(check_requester, self.verifier, job)
+            if actor is None:
+                await asyncio.to_thread(check_requester, self.verifier, job)
+                actor = Actor(job.requested_by, job.requested_name)
             work.mkdir(parents=True)
             if job.package_id is not None:
                 await self.fetch(connection, job.package_id, work / "package")
-            task = asyncio.create_task(asyncio.to_thread(self.perform, job, work, lines.append))
+            task = asyncio.create_task(
+                asyncio.to_thread(self.perform, job, work, lines.append, actor)
+            )
             while not task.done():
                 await asyncio.wait({task}, timeout=FLUSH)
                 await self.write(connection, job, lines)
@@ -260,7 +331,11 @@ class Installer:
             if output.tell() != size:
                 raise PackageError(NO_PACKAGE)
 
-    def perform(self, job: Job, work: Path, say: Say) -> Result:
+    def perform(self, job: Job, work: Path, say: Say, actor: Actor) -> Result:
+        if job.action == ROTATE:
+            return Result(
+                self.change is not None and self.change(job.keys or [], actor=actor, say=say)
+            )
         if job.action == "remove":
             return self.remove(job.app or "", say)
         folder = unpack(work / "package", work / "app")
@@ -311,7 +386,13 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     os.umask(0o022)
     verifier = TokenVerifier(os.environ["JWT_ISSUER"], os.environ["JWKS_URL"])
-    asyncio.run(Installer(verifier, keycloak=apps.admin_settings().keycloak).run())
+    keycloak = apps.admin_settings().keycloak
+    holders = Holders(keycloak, os.environ["OPERATON_URL"])
+    change = partial(rotate_and_record, vault=from_environment(), holders=holders)
+    try:
+        asyncio.run(Installer(verifier, keycloak=keycloak, change=change).run())
+    except PasswordsChangedError:
+        logger.info("Mật khẩu đã đổi, service chạy lại để dùng mật khẩu mới")
 
 
 if __name__ == "__main__":

@@ -147,7 +147,10 @@ local GROUPS_MAPPER = {
     },
 }
 
+local ADMIN_USERNAME = os.getenv("KEYCLOAK_ADMIN_USERNAME")
+local RECOVERY_USERNAME = os.getenv("KEYCLOAK_RECOVERY_USERNAME")
 local keycloak_url = os.getenv("KEYCLOAK_URL")
+local admin_password = os.getenv("KEYCLOAK_ADMIN_PASSWORD")
 local master_frontend_url = os.getenv("MASTER_FRONTEND_URL")
 local saigonos_url = os.getenv("SAIGONOS_URL")
 local operaton_secret = os.getenv("OPERATON_CLIENT_SECRET")
@@ -196,23 +199,60 @@ local function find(items, name)
     end
 end
 
-local function log_in()
+local function try_log_in(username)
+    token = nil
     local form = ngx.encode_args({
         grant_type = "password",
         client_id = "admin-cli",
-        username = os.getenv("KEYCLOAK_ADMIN_USERNAME"),
-        password = os.getenv("KEYCLOAK_ADMIN_PASSWORD"),
+        username = username,
+        password = admin_password,
     })
     local path = "/realms/master/protocol/openid-connect/token"
     local response = send("POST", path, form, "application/x-www-form-urlencoded")
+    if response.body:find('"invalid_grant"', 1, true) then
+        return false
+    end
     if response.status ~= 200 then
-        fail(
-            "Không đăng nhập được realm master của Keycloak: "
-                .. response.body
-                .. "\nMật khẩu của tài khoản quản trị phải trùng giá trị KEYCLOAK_ADMIN_PASSWORD trong file .env."
-        )
+        fail("Không đăng nhập được realm master của Keycloak: " .. response.body)
     end
     token = cjson.decode(response.body).access_token
+    return true
+end
+
+local function log_in()
+    if not try_log_in(ADMIN_USERNAME) then
+        fail(
+            "Keycloak từ chối mật khẩu của tài khoản admin trong realm master. "
+                .. "Mật khẩu này khác giá trị KEYCLOAK_ADMIN_PASSWORD trong OpenBao. "
+                .. "Hãy chạy saigonos keys reset để đặt lại."
+        )
+    end
+end
+
+local function master_user(username)
+    return call("GET", MASTER .. "/users?exact=true&username=" .. ngx.escape_uri(username))[1]
+end
+
+-- Tài khoản tạm do lệnh saigonos keys reset tạo, chỉ dùng để đặt lại mật khẩu của admin
+local function recover_admin()
+    if not try_log_in(RECOVERY_USERNAME) then
+        return
+    end
+    local admin = master_user(ADMIN_USERNAME)
+    if not admin then
+        fail("Realm " .. MASTER .. " của Keycloak không có tài khoản " .. ADMIN_USERNAME)
+    end
+    local credential = { type = "password", temporary = false, value = admin_password }
+    call("PUT", MASTER .. "/users/" .. admin.id .. "/reset-password", credential)
+    call("DELETE", MASTER .. "/attack-detection/brute-force/users/" .. admin.id)
+    print("Đã đặt lại mật khẩu của tài khoản " .. ADMIN_USERNAME .. " theo giá trị trong OpenBao")
+end
+
+local function drop_recovery_account()
+    local account = master_user(RECOVERY_USERNAME)
+    if account then
+        call("DELETE", MASTER .. "/users/" .. account.id)
+    end
 end
 
 local function secure_master()
@@ -816,7 +856,11 @@ local function setup_admin_clients()
     return changed
 end
 
-log_in()
+if not try_log_in(ADMIN_USERNAME) then
+    recover_admin()
+    log_in()
+end
+drop_recovery_account()
 secure_master()
 local changed = secure_realm()
 changed = set_language() or changed

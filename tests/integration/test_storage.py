@@ -136,7 +136,7 @@ def test_admin_ui_requires_password(stack):
     api = f"{admin_ui(stack)}/api/s3/buckets"
 
     wrong, wrong_session = admin_ui_login(stack, "admin", "sai-mat-khau")
-    right, session = admin_ui_login(stack, "admin", stack.env["SEAWEEDFS_ADMIN_PASSWORD"])
+    right, session = admin_ui_login(stack, "admin", stack.password("SEAWEEDFS_ADMIN_PASSWORD"))
 
     assert page.status == 307
     assert page.headers["Location"].endswith("/login")
@@ -196,25 +196,25 @@ def test_killed_seaweedfs_restarts_by_itself(stack):
     assert stack.s3("GET", path, stack.s3_key) == (200, content)
 
 
-def test_seaweedfs_accepts_only_new_key_after_change_in_env(stack):
+def test_seaweedfs_accepts_only_new_key_given_in_env(stack):
     path, content = put_file(stack, "clean")
-    old_key = stack.s3_key
-    env_file = stack.home / ".env"
-    lines = env_file.read_text(encoding="utf-8").splitlines()
-    changed = [
-        f"SEAWEEDFS_SECRET_KEY={secrets.token_hex(16)}"
-        if line.startswith("SEAWEEDFS_SECRET_KEY=")
-        else line
-        for line in lines
-    ]
-    env_file.write_text("\n".join(changed) + "\n", encoding="utf-8")
+    old_key, new_key = stack.s3_key, secrets.token_hex(16)
+    container = stack.container("seaweedfs")
+    started = stack.inspect(container, "{{.State.StartedAt}}")
+    with (stack.home / ".env").open("a", encoding="utf-8") as env:
+        env.write(f"SEAWEEDFS_SECRET_KEY={new_key}\n")
 
     result = stack.up()
 
     assert result.returncode == 0, result.stderr
-    assert stack.s3_key != old_key
-    assert stack.s3("GET", path, old_key)[0] == 403
+    assert "Đã chuyển 1 mật khẩu của các service" in result.stdout
+    assert new_key not in (stack.home / ".env").read_text(encoding="utf-8")
+    stack.passwords.clear()
+    assert stack.s3_key == (old_key[0], new_key)
+    wait_for(lambda: stack.inspect(container, "{{.State.StartedAt}}") != started)
+    wait_for(lambda: stack.inspect(container, "{{.State.Health.Status}}") == "healthy")
     assert stack.s3("GET", path, stack.s3_key) == (200, content)
+    assert stack.s3("GET", path, old_key)[0] == 403
 
 
 def test_clamav_finds_eicar_and_passes_clean_file(stack):

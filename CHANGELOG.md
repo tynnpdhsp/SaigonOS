@@ -7,6 +7,24 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.17.0] - 2027-01-02
+
+### Thêm
+
+- Mật khẩu giữa các service được lưu trong OpenBao thay cho file `.env`. Mỗi service chỉ đọc được mật khẩu mà nó dùng, qua một volume nằm trong RAM. Lệnh `docker inspect` không còn in được mật khẩu.
+- Trang "Khóa và mật khẩu" của console có mục "Mật khẩu giữa các service": đổi một hoặc mọi mật khẩu bằng một nút, hoặc đặt lịch tự đổi theo chu kỳ 30, 90, 180 hoặc 365 ngày. Các service tự chạy lại với mật khẩu mới.
+- Nhóm lệnh `saigonos keys`: `list` liệt kê mật khẩu, `show` in một giá trị, `rotate` đổi mật khẩu, `reset` đặt lại mật khẩu trong PostgreSQL, Keycloak và Operaton theo OpenBao. Khi đã mất file khóa, `saigonos keys reset --new-openbao-key` giúp hệ thống chạy lại mà không mất dữ liệu.
+
+### Thay đổi
+
+- Lệnh `saigonos up` chuyển 19 mật khẩu giữa các service từ file `.env` vào OpenBao rồi xóa khỏi file này. Giá trị được giữ nguyên. Script đọc mật khẩu từ file `.env` cần chuyển sang lệnh `saigonos keys show`.
+- Lệnh `saigonos up` dừng khi thiếu file khóa mở OpenBao và chỉ cách xử lý.
+- Service một lần `loki-probe` đổi tên thành `tools` và luôn chạy. PostgREST cũng dùng lệnh `busybox` mà service này chép ra.
+
+### Sửa lỗi
+
+- Console tự đăng xuất người dùng khi service `core` hoặc Keycloak đang khởi động lại. Nay trang chỉ báo lỗi tạm thời.
+
 ## [1.16.0] - 2027-01-02
 
 ### Thêm
@@ -690,6 +708,7 @@ Phiên bản này không có file release riêng. Các thay đổi dưới đây
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
 [Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.16.0...HEAD
+[1.17.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.17.0
 [1.16.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.16.0
 [1.15.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.15.0
 [1.14.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.14.0

@@ -14,3 +14,8 @@ path "saigonos/data/channels/*" {
 path "saigonos/metadata/channels/*" {
   capabilities = ["read", "list"]
 }
+
+# Console hiện lần đổi cuối của mật khẩu giữa các service, không đọc được giá trị
+path "saigonos/metadata/services/*" {
+  capabilities = ["read", "list"]
+}

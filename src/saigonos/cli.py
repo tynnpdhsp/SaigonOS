@@ -46,10 +46,22 @@ from saigonos.home import (
     SettingsError,
     disabled_services,
     init_home,
+    parse_env,
+    read_env_lines,
     read_url,
 )
-from saigonos.keys import BEFORE_CORE, IN_CORE, forget_keys, move_keys
-from saigonos.openbao import UNSEAL_KEY, UnsealKeyError
+from saigonos.keys import (
+    BEFORE_CORE,
+    IN_CORE,
+    SERVICE_KEYS,
+    forget_keys,
+    move_keys,
+    move_service_keys,
+    new_openbao,
+    reset_holders,
+    show_key,
+)
+from saigonos.openbao import KEY_ID, LOST_KEY, UNSEAL_KEY, UnsealKeyError, check_key
 
 PORT = click.IntRange(1, 65535)
 DEFAULT_PORTS = {"http": 80, "https": 443}
@@ -58,7 +70,7 @@ MARK_WIDTH = max(len(label) for label, _ in MARKS.values())
 COLUMN_GAP = " " * 4
 CHECK_FOLDER = "/check"
 START = ("up", "-d", "--wait")
-LAKE = ("exec", "-T", "core", "python", "-m", "saigonos_core.lake")
+LAKE = (*IN_CORE, "python", "-m", "saigonos_core.lake")
 
 home_option = click.option(
     "--home",
@@ -133,7 +145,7 @@ def main() -> None:
     short_help="Tạo thư mục làm việc và file .env.",
     help=(
         "Tạo thư mục làm việc gồm file compose.yaml, thư mục config và file .env "
-        "chứa mật khẩu ngẫu nhiên.\n\n"
+        "chứa cấu hình. File khóa mở OpenBao nằm trong thư mục openbao.\n\n"
         "Khi chạy lại, lệnh cập nhật file compose.yaml và thư mục config. "
         "Các giá trị đã có trong file .env được giữ nguyên, trừ những giá trị "
         "được chỉ định lại bằng tùy chọn."
@@ -273,19 +285,19 @@ def init(
         click.echo("Giám sát: bật")
     if result.default_app:
         click.echo(f"Ứng dụng mặc định: {result.default_app}")
-    if result.new_secrets:
-        click.echo(f"Đã tạo {result.new_secrets} mật khẩu ngẫu nhiên trong file .env.")
-    else:
-        click.echo("Các mật khẩu trong file .env được giữ nguyên.")
     if result.new_key:
-        click.echo(
-            f"Đã tạo file khóa mở OpenBao {home / UNSEAL_KEY}. Hãy giữ riêng một bản của file "
-            "này, vì gói sao lưu không có file này."
-        )
+        tell_new_key(home)
     start = "saigonos up"
     if ctx.get_parameter_source("home") is ParameterSource.COMMANDLINE:
         start += f" --home {shlex.quote(str(home))}"
     click.echo(f"Để khởi động, chạy lệnh: {start}")
+
+
+def tell_new_key(home: Path) -> None:
+    click.echo(
+        f"Đã tạo file khóa mở OpenBao {home / UNSEAL_KEY}. Hãy giữ riêng một bản của file "
+        "này, vì gói sao lưu không có file này."
+    )
 
 
 def run_compose(ctx: click.Context, home: Path, *args: str) -> None:
@@ -346,11 +358,33 @@ def keys_to_openbao(home: Path, where: tuple[str, ...]) -> None:
         click.echo(f"Chưa chuyển được từ file .env vào OpenBao {problem}.", err=True)
 
 
-def start(ctx: click.Context, home: Path) -> None:
+def service_keys_to_openbao(home: Path) -> None:
+    try:
+        moved = move_service_keys(home)
+    except (compose.ComposeError, OSError) as error:
+        raise click.ClickException(
+            f"Chưa chuyển được mật khẩu của các service từ file .env vào OpenBao: {error}"
+        ) from error
+    if moved:
+        click.echo(f"Đã chuyển {len(moved)} mật khẩu của các service từ file .env vào OpenBao.")
+
+
+# Thiếu file khóa thì Docker tự tạo một thư mục trùng tên
+def check_home(home: Path) -> None:
     try:
         compose.command(home)
+        expected = parse_env(read_env_lines(home)).get(KEY_ID)
+        if expected is not None:
+            check_key(home / UNSEAL_KEY, expected)
     except compose.ComposeError as error:
         raise click.ClickException(str(error)) from error
+    except UnsealKeyError as error:
+        raise click.ClickException(f"{error} {LOST_KEY}") from error
+
+
+def start(ctx: click.Context, home: Path) -> None:
+    check_home(home)
+    service_keys_to_openbao(home)
     remove_disabled_services(home)
     # Chuyển khóa trước khi core chạy, để core không coi kênh gửi là chưa cấu hình
     keys_to_openbao(home, BEFORE_CORE)
@@ -604,6 +638,97 @@ def restore(
         raise click.ClickException(f"Không khôi phục được từ gói {bundle}: {error}") from error
     start(ctx, home)
     click.echo("Đã khôi phục. Hãy chạy saigonos doctor và saigonos audit verify để kiểm tra.")
+
+
+@main.group(help="Xem và đổi mật khẩu giữa các service, lưu trong OpenBao.")
+def keys() -> None:
+    pass
+
+
+@keys.command("list", help="Liệt kê tên và công dụng của các mật khẩu.")
+def keys_list() -> None:
+    width = max(map(len, SERVICE_KEYS))
+    for name, purpose in SERVICE_KEYS.items():
+        click.echo(f"{name:<{width}}{COLUMN_GAP}{purpose}")
+
+
+@keys.command("show", help="In giá trị của mật khẩu TÊN. OpenBao phải đang chạy.")
+@home_option
+@click.argument("name", metavar="TÊN", type=click.Choice(list(SERVICE_KEYS)))
+def keys_show(home: Path, name: str) -> None:
+    try:
+        click.echo(show_key(home, name))
+    except compose.ComposeError as error:
+        raise click.ClickException(str(error)) from error
+
+
+@keys.command(
+    "rotate",
+    short_help="Đổi mật khẩu giữa các service.",
+    help=(
+        "Đổi các mật khẩu TÊN thành giá trị ngẫu nhiên mới, hoặc mọi mật khẩu khi dùng --all. "
+        "Các service dùng mật khẩu đó tự chạy lại, thường dưới một phút. Hệ thống phải đang chạy."
+    ),
+)
+@home_option
+@click.option("--all", "every", is_flag=True, help="Đổi mọi mật khẩu.")
+@click.option("--yes", is_flag=True, help="Không hỏi lại trước khi đổi.")
+@click.argument("names", metavar="[TÊN]...", nargs=-1, type=click.Choice(list(SERVICE_KEYS)))
+@click.pass_context
+def keys_rotate(
+    ctx: click.Context, home: Path, every: bool, yes: bool, names: tuple[str, ...]
+) -> None:
+    if every == bool(names):
+        raise click.UsageError("Hãy ghi tên các mật khẩu cần đổi, hoặc dùng --all")
+    if not yes:
+        click.confirm("Các service dùng mật khẩu này sẽ chạy lại. Tiếp tục?", abort=True)
+    run_compose(ctx, home, "run", "--rm", "apps", "rotate", *names)
+
+
+@keys.command(
+    "reset",
+    short_help="Đặt lại mật khẩu của các service theo OpenBao.",
+    help=(
+        "Khởi động lại hệ thống và đặt lại mật khẩu trong PostgreSQL, Keycloak và Operaton theo "
+        "giá trị trong OpenBao. Dùng khi hai nơi khác nhau, ví dụ sau khi đổi mật khẩu của tài "
+        "khoản admin ngay trong Keycloak.\n\n"
+        "Khi đã mất file khóa mở OpenBao, tùy chọn --new-openbao-key tạo file khóa và kho mới. "
+        "Dữ liệu trong cơ sở dữ liệu và kho file được giữ nguyên."
+    ),
+)
+@home_option
+@click.option(
+    "--new-openbao-key",
+    "new_key",
+    is_flag=True,
+    help=(
+        "Tạo file khóa và kho OpenBao mới. Khóa của ứng dụng, cấu hình Telegram và email phải "
+        "nhập lại trên console."
+    ),
+)
+@click.option("--yes", is_flag=True, help="Không hỏi lại trước khi đặt lại.")
+@click.pass_context
+def keys_reset(ctx: click.Context, home: Path, new_key: bool, yes: bool) -> None:
+    if not new_key:
+        check_home(home)
+    if not yes:
+        lost = (
+            "Khóa của ứng dụng, cấu hình Telegram và email đã nhập trên console sẽ mất. "
+            if new_key
+            else ""
+        )
+        click.confirm(f"{lost}Hệ thống dừng vài phút để khởi động lại. Tiếp tục?", abort=True)
+    try:
+        compose.capture(home, "down")
+        if new_key:
+            new_openbao(home)
+        move_service_keys(home)
+        reset_holders(home)
+    except (compose.ComposeError, OSError) as error:
+        raise click.ClickException(f"Chưa đặt lại được mật khẩu: {error}") from error
+    if new_key:
+        tell_new_key(home)
+    start(ctx, home)
 
 
 @main.group(help="Làm việc với audit log của cơ sở dữ liệu.")

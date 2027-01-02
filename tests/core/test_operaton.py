@@ -321,9 +321,7 @@ def test_refusal_pauses_calls_without_contacting_operaton(server, operaton, cloc
 
     assert sent_while_paused == 1
     assert len(server.requests) == 2
-    assert refusals_logged(caplog) == [
-        f"{REFUSED} Hãy kiểm tra giá trị CORE_OPERATON_PASSWORD trong file .env"
-    ]
+    assert refusals_logged(caplog) == [f"{REFUSED} Nếu lỗi lặp lại, hãy chạy saigonos keys reset"]
 
 
 def test_core_stops_calling_operaton_after_refusals_in_a_row(server, operaton, clock, caplog):
@@ -342,7 +340,7 @@ def test_core_stops_calling_operaton_after_refusals_in_a_row(server, operaton, c
     assert refusals_logged(caplog)[-1] == (
         "Operaton từ chối tài khoản core 5 lần liên tiếp. "
         "Service core ngừng gọi Operaton cho tới khi khởi động lại. "
-        "Hãy khôi phục giá trị đúng của CORE_OPERATON_PASSWORD trong file .env rồi chạy saigonos up"
+        "Hãy chạy saigonos keys reset để đặt lại mật khẩu của tài khoản này"
     )
 
 

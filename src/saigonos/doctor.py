@@ -17,7 +17,7 @@ from saigonos import compose
 from saigonos.apps import NAME, AppFolderError, app_folders, has_pages, read_manifest
 from saigonos.audit import PSQL
 from saigonos.home import APPS_FOLDER, DEFAULT_APP_KEY, parse_env, read_env_lines
-from saigonos.keys import declared_keys, overview, waiting
+from saigonos.keys import declared_keys, overview, service_keys_in_env, waiting
 
 REALM_PATH = "/auth/realms/saigonos"
 TOKEN_PATH = f"{REALM_PATH}/protocol/openid-connect/token"
@@ -566,7 +566,11 @@ def service_key_checks(home: Path, stored: dict[str, list[str]]) -> list[Check]:
 
 def waiting_checks(home: Path) -> list[Check]:
     found = waiting(home)
-    names = [*found["settings"], *(item["key"] for item in found["keys"])]
+    names = [
+        *service_keys_in_env(home),
+        *found["settings"],
+        *(item["key"] for item in found["keys"]),
+    ]
     if not names:
         return []
     detail = f"{', '.join(names)} còn nằm trong file .env. Hãy chạy saigonos up"

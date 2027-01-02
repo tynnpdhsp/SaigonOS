@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-const ACTIONS = { install: "Cài đặt", remove: "Gỡ", check: "Lập kế hoạch" };
+const ACTIONS = { install: "Cài đặt", remove: "Gỡ", check: "Lập kế hoạch", rotate: "Đổi mật khẩu" };
 const STATES = {
   waiting: ["Đang chờ", "gold"],
   running: ["Đang thực hiện", "blue"],

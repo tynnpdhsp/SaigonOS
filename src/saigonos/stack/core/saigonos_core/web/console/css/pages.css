@@ -138,6 +138,30 @@ form > .account-actions {
   }
 }
 
+.panel-note {
+  display: grid;
+  gap: 12px;
+  padding: 16px 24px;
+}
+
+.panel-note > p {
+  color: var(--muted);
+}
+
+.panel-note > * {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .panel-note {
+    padding: 16px;
+  }
+}
+
+.row-actions .input {
+  width: auto;
+}
+
 .address-text {
   overflow-wrap: anywhere;
 }

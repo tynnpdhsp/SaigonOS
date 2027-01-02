@@ -278,7 +278,7 @@ def test_core_rejects_expired_token_by_itself(stack):
 
 
 def test_anon_cannot_reuse_query_plan_made_for_user(stack, nested):
-    result = stack.exec("core", "python", "-c", PLANS, nested)
+    result = stack.in_core("python", "-c", PLANS, nested)
 
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [ALLOWED] * 3 + ["42501"]

@@ -18,6 +18,7 @@ from typing import BinaryIO, NamedTuple
 
 from saigonos import __version__, compose, openbao
 from saigonos.home import APPS_FOLDER, init_home, parse_env
+from saigonos.keys import move_service_keys, reset_holders, set_role_passwords
 
 MANIFEST = "manifest.json"
 SUMS = "SHA256SUMS"
@@ -247,8 +248,17 @@ def put_files(home: Path, work: Path) -> None:
         tar.extractall(apps, filter="data")
 
 
+def unpack_volume(home: Path, source: Path, service: str) -> None:
+    compose.from_file(home, source, "run", "--rm", "-T", "backup", "-C", f"/{service}", "-xf", "-")
+
+
+# PostgreSQL lấy mật khẩu từ OpenBao nên dữ liệu của OpenBao phải có trước
 def load_data(home: Path, work: Path) -> None:
     compose.remove_volumes(home, *RESET_VOLUMES)
+    keys_kept = (work / OPENBAO).is_file()
+    if keys_kept:
+        unpack_volume(home, work / OPENBAO, VAULT)
+    keys_kept = bool(move_service_keys(home)) or keys_kept
     compose.capture(home, "up", "-d", "--wait", "postgres")
     errors = compose.from_file(
         home,
@@ -269,11 +279,11 @@ def load_data(home: Path, work: Path) -> None:
     ]
     if unexpected:
         raise BundleError(f"PostgreSQL báo lỗi khi nạp cơ sở dữ liệu: {unexpected[0]}")
-    for service, name in ((SEAWEEDFS, FILES), (VAULT, OPENBAO)):
-        if (work / name).is_file():
-            compose.from_file(
-                home, work / name, "run", "--rm", "-T", "backup", "-C", f"/{service}", "-xf", "-"
-            )
+    if keys_kept:
+        set_role_passwords(home)
+    else:
+        reset_holders(home)
+    unpack_volume(home, work / FILES, SEAWEEDFS)
     if (work / CADDY).is_file():
         caddy = home / CADDY_FOLDER
         caddy.mkdir(parents=True, exist_ok=True)

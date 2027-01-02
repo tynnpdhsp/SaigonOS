@@ -1,4 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
+# Volume nằm trong RAM, nên mật khẩu của các service không được ghi ra ổ cứng
+x-memory: &memory
+  driver_opts:
+    type: tmpfs
+    device: tmpfs
+    o: size=1m,mode=0755
+
 services:
   zoneinfo:
     image: postgres:18.6-alpine
@@ -13,13 +20,121 @@ services:
       - /var/lib/postgresql
     entrypoint: ["sh", "/config/copy.sh"]
 
+  tools:
+    image: busybox:1.38.0-musl
+    restart: "no"
+    network_mode: none
+    environment:
+      TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
+    volumes:
+      - tools:/tools
+    command: ["sh", "-c", "cp /bin/busybox /tools/.busybox && mv -f /tools/.busybox /tools/busybox"]
+
+  openbao:
+    image: openbao/openbao:2.7.4
+    restart: unless-stopped
+    dns_search: .
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    ulimits:
+      core: 0
+    entrypoint: ["bao", "server", "-config=/config/server.hcl"]
+    environment:
+      TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
+    networks:
+      - secrets
+    volumes:
+      - openbao-data:/openbao/file
+      - ./config/openbao:/config:ro
+      - ./openbao/unseal.key:/run/openbao/unseal.key:ro
+      - ./openbao/setup.secret:/run/openbao/setup.secret:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8200/v1/sys/health"]
+      interval: 30s
+      timeout: 30s
+      retries: 3
+      start_period: 600s
+      start_interval: 2s
+
+  secrets:
+    image: openbao/openbao:2.7.4
+    restart: "no"
+    dns_search: .
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      openbao:
+        condition: service_healthy
+    environment:
+      TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
+      BAO_ADDR: http://openbao:8200
+      OLD_PASSWORDS: ${POSTGRES_PASSWORD:+1}
+    networks:
+      - secrets
+    volumes:
+      - ./config/openbao:/config:ro
+      - ./openbao/setup.secret:/run/openbao/setup.secret:ro
+      - ./openbao/core.secret:/run/openbao/core.secret:ro
+      - ./openbao/agent.secret:/run/openbao/agent.secret:ro
+      - ./openbao/installer.secret:/run/openbao/installer.secret:ro
+    entrypoint: ["sh", "/config/setup.sh"]
+
+  agent:
+    image: openbao/openbao:2.7.4
+    restart: unless-stopped
+    dns_search: .
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    ulimits:
+      core: 0
+    # root không có capability nào vẫn ghi được vào các volume trong RAM vì volume thuộc root
+    user: "0:0"
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    entrypoint: ["bao", "agent", "-config=/config/agent/agent.hcl", "-log-level=warn"]
+    environment:
+      TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
+    networks:
+      - secrets
+    volumes:
+      - ./config/openbao:/config:ro
+      - ./openbao/agent.role:/run/openbao/agent.role:ro
+      - ./openbao/agent.secret:/run/openbao/agent.secret:ro
+      - keys-apisix:/run/saigonos/apisix
+      - keys-centrifugo:/run/saigonos/centrifugo
+      - keys-core:/run/saigonos/core
+      - keys-database:/run/saigonos/database
+      - keys-grafana:/run/saigonos/grafana
+      - keys-installer:/run/saigonos/installer
+      - keys-keycloak:/run/saigonos/keycloak
+      - keys-operaton:/run/saigonos/operaton
+      - keys-postgrest:/run/saigonos/postgrest
+      - keys-processes:/run/saigonos/processes
+      - keys-realm:/run/saigonos/realm
+      - keys-seaweedfs:/run/saigonos/seaweedfs
+    healthcheck:
+      test: ["CMD", "sh", "-c", "for folder in /run/saigonos/*; do test -s $$folder/env || exit 1; done"]
+      interval: 30s
+      timeout: 30s
+      retries: 3
+      start_period: 600s
+      start_interval: 1s
+
   postgres:
     image: postgres:18.6-alpine
     restart: unless-stopped
     dns_search: .
+    init: true
     depends_on:
       zoneinfo:
         condition: service_completed_successfully
+      agent:
+        condition: service_healthy
+    entrypoint: ["sh", "/saigonos/run.sh", "docker-entrypoint.sh"]
     command:
       - postgres
       - -c
@@ -31,14 +146,15 @@ services:
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       POSTGRES_DB: saigonos
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
-      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
-      POSTGREST_DB_PASSWORD: ${POSTGREST_DB_PASSWORD:?}
+      KEYS_ON_CHANGE: sh /config/passwords.sh
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./config/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./config/postgres:/config:ro
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-database:/run/saigonos:ro
     healthcheck:
-      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=postgres", "--dbname=saigonos"]
+      test: ["CMD-SHELL", "pg_isready --host=127.0.0.1 --username=postgres --dbname=saigonos && [ -e /tmp/passwords-set ]"]
       interval: 30s
       timeout: 30s
       retries: 3
@@ -53,26 +169,29 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    init: true
+    entrypoint: ["sh", "/saigonos/run.sh", "/opt/keycloak/bin/kc.sh"]
     command: ["start", "--optimized", "--import-realm"]
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
-      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?}
       KC_DB_POOL_MAX_SIZE: "20"
       KC_HTTP_ENABLED: "true"
       KC_HOSTNAME: ${SAIGONOS_URL:?}/auth
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_PROXY_HEADERS: xforwarded
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
       JAVA_OPTS_KC_HEAP: -Xms128m -Xmx512m
+      KEYS_ON_CHANGE: restart
     ports:
       - host_ip: 127.0.0.1
         published: ${SAIGONOS_KEYCLOAK_PORT:?}
         target: 8080
     volumes:
       - ./config/keycloak/realm.json:/opt/keycloak/data/import/realm.json:ro
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-keycloak:/run/saigonos:ro
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /auth/health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '^HTTP/1.1 200' <&3"]
       interval: 30s
@@ -131,9 +250,11 @@ services:
         condition: service_completed_successfully
       zoneinfo:
         condition: service_completed_successfully
+      agent:
+        condition: service_healthy
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
-      APISIX_ADMIN_KEY: ${APISIX_ADMIN_KEY:?}
+      KEYS_ON_CHANGE: restart
       SAIGONOS_HTTP_PORT: ${SAIGONOS_HTTP_PORT:?}
       SAIGONOS_MAX_FILE_SIZE: ${SAIGONOS_MAX_FILE_SIZE:?}
     ports:
@@ -153,7 +274,10 @@ services:
       - ./config/apisix/saigonos-waf.lua:/usr/local/apisix/saigonos/apisix/plugins/saigonos-waf.lua:ro
       - wasm:/usr/local/apisix/wasm:ro
       - zoneinfo:/usr/share/zoneinfo:ro
-    entrypoint: ["bash", "/usr/local/apisix/saigonos/start.sh"]
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-apisix:/run/saigonos:ro
+    init: true
+    entrypoint: ["sh", "/saigonos/run.sh", "bash", "/usr/local/apisix/saigonos/start.sh"]
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/7085 && printf 'GET /status/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '^HTTP/1.1 200' <&3"]
       interval: 30s
@@ -221,14 +345,15 @@ services:
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       APISIX_ADMIN_URL: http://apisix:9180
-      APISIX_ADMIN_KEY: ${APISIX_ADMIN_KEY:?}
       SAIGONOS_URL: ${SAIGONOS_URL:?}
       SAIGONOS_WAF_MODE: ${SAIGONOS_WAF_MODE:-block}
       SAIGONOS_DEFAULT_APP: ${SAIGONOS_DEFAULT_APP:-}
       SAIGONOS_PROFILES: ${COMPOSE_PROFILES:-}
     volumes:
       - ./config/apisix:/config:ro
-    entrypoint: ["sh", "-c"]
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-apisix:/run/saigonos:ro
+    entrypoint: ["sh", "/saigonos/run.sh", "sh", "-c"]
     command: ["resty -I /usr/local/apisix/deps/share/lua/5.1 /config/load-routes.lua /config/routes/*.json /config/global-rules/*.json"]
 
   realm:
@@ -243,14 +368,14 @@ services:
       KEYCLOAK_URL: http://keycloak:8080/auth
       MASTER_FRONTEND_URL: http://localhost:${SAIGONOS_KEYCLOAK_PORT:?}/auth
       KEYCLOAK_ADMIN_USERNAME: admin
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      KEYCLOAK_RECOVERY_USERNAME: saigonos-${OPENBAO_KEY_ID:-}
       SAIGONOS_URL: ${SAIGONOS_URL:?}
-      OPERATON_CLIENT_SECRET: ${OPERATON_CLIENT_SECRET:?}
-      GRAFANA_CLIENT_SECRET: ${GRAFANA_CLIENT_SECRET:?}
       SAIGONOS_PROFILES: ${COMPOSE_PROFILES:-}
     volumes:
       - ./config/keycloak:/config:ro
-    entrypoint: ["resty", "-I", "/usr/local/apisix/deps/share/lua/5.1", "/config/setup-realm.lua"]
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-realm:/run/saigonos:ro
+    entrypoint: ["sh", "/saigonos/run.sh", "resty", "-I", "/usr/local/apisix/deps/share/lua/5.1", "/config/setup-realm.lua"]
 
   jwks:
     image: postgres:18.6-alpine
@@ -267,14 +392,15 @@ services:
       PGHOST: postgres
       PGDATABASE: saigonos
       PGUSER: authenticator
-      PGPASSWORD: ${POSTGREST_DB_PASSWORD:?}
     volumes:
       - jwks:/jwks
       - ./config/postgrest:/config:ro
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-postgrest:/run/saigonos:ro
     # tmpfs thay cho volume vô danh mà image postgres tự tạo ở đường dẫn này
     tmpfs:
       - /var/lib/postgresql
-    entrypoint: ["sh", "/config/fetch-jwks.sh"]
+    entrypoint: ["sh", "/saigonos/run.sh", "sh", "/config/fetch-jwks.sh"]
 
   migrate:
     image: postgres:18.6-alpine
@@ -290,13 +416,13 @@ services:
       PGHOST: postgres
       PGDATABASE: saigonos
       PGUSER: postgres
-      PGPASSWORD: ${POSTGRES_PASSWORD:?}
-      CORE_DB_PASSWORD: ${CORE_DB_PASSWORD:?}
     volumes:
       - ./config/postgres:/config:ro
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-database:/run/saigonos:ro
     tmpfs:
       - /var/lib/postgresql
-    entrypoint: ["sh", "/config/migrate.sh"]
+    entrypoint: ["sh", "/saigonos/run.sh", "sh", "/config/migrate.sh"]
     command: ["core", "/config/migrations"]
 
   databases:
@@ -311,14 +437,13 @@ services:
       PGHOST: postgres
       PGDATABASE: postgres
       PGUSER: postgres
-      PGPASSWORD: ${POSTGRES_PASSWORD:?}
-      OPERATON_DB_PASSWORD: ${OPERATON_DB_PASSWORD:?}
-      CENTRIFUGO_DB_PASSWORD: ${CENTRIFUGO_DB_PASSWORD:?}
     volumes:
       - ./config/postgres:/config:ro
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-database:/run/saigonos:ro
     tmpfs:
       - /var/lib/postgresql
-    entrypoint: ["psql", "--no-psqlrc", "--quiet", "--set=ON_ERROR_STOP=1", "--file=/config/databases.sql"]
+    entrypoint: ["sh", "/saigonos/run.sh", "psql", "--no-psqlrc", "--quiet", "--set=ON_ERROR_STOP=1", "--file=/config/databases.sql"]
 
   postgrest:
     image: postgrest/postgrest:v16.5
@@ -337,12 +462,17 @@ services:
         condition: service_completed_successfully
       zoneinfo:
         condition: service_completed_successfully
+      tools:
+        condition: service_completed_successfully
+    # image của PostgREST không có shell nên dùng busybox tĩnh do service tools chép vào
+    init: true
+    entrypoint: ["/tools/busybox", "sh", "/saigonos/run.sh"]
+    command: ["/bin/postgrest"]
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       PGHOST: postgres
       PGDATABASE: saigonos
       PGUSER: authenticator
-      PGPASSWORD: ${POSTGREST_DB_PASSWORD:?}
       PGRST_DB_SCHEMAS: api
       PGRST_DB_POOL: "10"
       PGRST_DB_PRE_CONFIG: core.pre_config
@@ -356,9 +486,14 @@ services:
       PGRST_OPENAPI_SERVER_PROXY_URI: ${SAIGONOS_URL:?}/api
       PGRST_ADMIN_SERVER_HOST: 0.0.0.0
       PGRST_ADMIN_SERVER_PORT: 3001
+      KEYS_TOOLS: /tools/busybox
+      KEYS_ON_CHANGE: restart
     volumes:
       - jwks:/jwks:ro
       - zoneinfo:/usr/share/zoneinfo:ro
+      - tools:/tools:ro
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-postgrest:/run/saigonos:ro
     healthcheck:
       test: ["CMD", "postgrest", "--ready"]
       interval: 30s
@@ -374,6 +509,10 @@ services:
     depends_on:
       zoneinfo:
         condition: service_completed_successfully
+      agent:
+        condition: service_healthy
+    init: true
+    entrypoint: ["sh", "/saigonos/run.sh", "/entrypoint.sh"]
     command:
       - mini
       - -ip=seaweedfs
@@ -387,9 +526,7 @@ services:
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       S3_BUCKET: quarantine,clean,lake
-      AWS_ACCESS_KEY_ID: ${SEAWEEDFS_ACCESS_KEY:?}
-      AWS_SECRET_ACCESS_KEY: ${SEAWEEDFS_SECRET_KEY:?}
-      WEED_ADMIN_PASSWORD: ${SEAWEEDFS_ADMIN_PASSWORD:?}
+      KEYS_ON_CHANGE: restart
     ports:
       - host_ip: 127.0.0.1
         published: ${SAIGONOS_SEAWEEDFS_PORT:?}
@@ -400,6 +537,8 @@ services:
       - seaweedfs-data:/data
       - ./config/seaweedfs:/config:ro
       - zoneinfo:/usr/share/zoneinfo:ro
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-seaweedfs:/run/saigonos:ro
     healthcheck:
       test: ["CMD", "sh", "/config/healthcheck.sh"]
       interval: 30s
@@ -452,54 +591,6 @@ services:
       start_period: 600s
       start_interval: 2s
 
-  openbao:
-    image: openbao/openbao:2.7.4
-    restart: unless-stopped
-    dns_search: .
-    read_only: true
-    cap_drop: ["ALL"]
-    security_opt: ["no-new-privileges:true"]
-    ulimits:
-      core: 0
-    entrypoint: ["bao", "server", "-config=/config/server.hcl"]
-    environment:
-      TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
-    networks:
-      - secrets
-    volumes:
-      - openbao-data:/openbao/file
-      - ./config/openbao:/config:ro
-      - ./openbao/unseal.key:/run/openbao/unseal.key:ro
-      - ./openbao/setup.secret:/run/openbao/setup.secret:ro
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8200/v1/sys/health"]
-      interval: 30s
-      timeout: 30s
-      retries: 3
-      start_period: 600s
-      start_interval: 2s
-
-  secrets:
-    image: openbao/openbao:2.7.4
-    restart: "no"
-    dns_search: .
-    read_only: true
-    cap_drop: ["ALL"]
-    security_opt: ["no-new-privileges:true"]
-    depends_on:
-      openbao:
-        condition: service_healthy
-    environment:
-      TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
-      BAO_ADDR: http://openbao:8200
-    networks:
-      - secrets
-    volumes:
-      - ./config/openbao:/config:ro
-      - ./openbao/setup.secret:/run/openbao/setup.secret:ro
-      - ./openbao/core.secret:/run/openbao/core.secret:ro
-    entrypoint: ["sh", "/config/setup.sh"]
-
   core:
     build: ./core
     pull_policy: build
@@ -516,6 +607,9 @@ services:
         condition: service_completed_successfully
       secrets:
         condition: service_completed_successfully
+    init: true
+    entrypoint: ["sh", "/saigonos/run.sh"]
+    command: ["uvicorn", "saigonos_core.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--timeout-keep-alive", "75", "--no-access-log"]
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       JWT_ISSUER: ${SAIGONOS_URL:?}/auth/realms/saigonos
@@ -524,26 +618,23 @@ services:
       PGHOST: postgres
       PGDATABASE: saigonos
       PGUSER: core_service
-      PGPASSWORD: ${CORE_DB_PASSWORD:?}
       S3_URL: http://seaweedfs:8333
-      S3_ACCESS_KEY: ${SEAWEEDFS_ACCESS_KEY:?}
-      S3_SECRET_KEY: ${SEAWEEDFS_SECRET_KEY:?}
       MAX_FILE_SIZE: ${SAIGONOS_MAX_FILE_SIZE:?}
-      DOWNLOAD_KEY: ${CORE_DOWNLOAD_KEY:?}
       CLAMAV_HOST: clamav
       CLAMAV_PORT: "3310"
       OPERATON_URL: http://operaton:8080/operaton/engine-rest
-      OPERATON_PASSWORD: ${CORE_OPERATON_PASSWORD:?}
-      SUBSCRIPTION_KEY: ${CENTRIFUGO_SUBSCRIPTION_KEY:?}
       SAIGONOS_URL: ${SAIGONOS_URL:?}
       TELEGRAM_API_URL: ${TELEGRAM_API_URL:-https://api.telegram.org}
       OPENBAO_URL: http://openbao:8200
       LAKE_TIMEZONE: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       SERVICE_NETWORKS: ${SAIGONOS_SERVICE_NETWORKS:-}
       SAIGONOS_PROFILES: ${COMPOSE_PROFILES:-}
+      KEYS_ON_CHANGE: restart
     volumes:
       - ./apps:/apps:ro
       - ./openbao/core.secret:/run/openbao/core.secret:ro
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-core:/run/saigonos:ro
     networks:
       - default
       - storage
@@ -570,7 +661,7 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-    entrypoint: ["python", "-m", "saigonos_core.installer"]
+    entrypoint: ["sh", "/saigonos/run.sh", "python", "-m", "saigonos_core.installer"]
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       JWT_ISSUER: ${SAIGONOS_URL:?}/auth/realms/saigonos
@@ -578,18 +669,22 @@ services:
       PGHOST: postgres
       PGDATABASE: saigonos
       PGUSER: postgres
-      PGPASSWORD: ${POSTGRES_PASSWORD:?}
       KEYCLOAK_URL: http://keycloak:8080/auth
       KEYCLOAK_ADMIN_USERNAME: admin
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
       SAIGONOS_URL: ${SAIGONOS_URL:?}
       APISIX_ADMIN_URL: http://apisix:9180
-      APISIX_ADMIN_KEY: ${APISIX_ADMIN_KEY:?}
       OPERATON_URL: http://operaton:8080/operaton/engine-rest
-      CORE_OPERATON_PASSWORD: ${CORE_OPERATON_PASSWORD:?}
+      OPENBAO_URL: http://openbao:8200
+      OPENBAO_SECRET_FILE: /run/openbao/installer.secret
     volumes:
       - ./apps:/apps
       - ./backups:/backups:ro
+      - ./openbao/installer.secret:/run/openbao/installer.secret:ro
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-installer:/run/saigonos:ro
+    networks:
+      - default
+      - secrets
     # /tmp có sẵn trong image với quyền 1777 nên container khởi động lại vẫn ghi được
     tmpfs:
       - /tmp
@@ -610,19 +705,21 @@ services:
         condition: service_healthy
       databases:
         condition: service_completed_successfully
+    init: true
+    entrypoint: ["sh", "/saigonos/run.sh"]
     command: ["./operaton.sh", "--production", "--webapps", "--rest", "--oauth2"]
     # tini gửi SIGINT cho cả nhóm tiến trình, run.sh của image chờ Java tắt xong rồi mới thoát
     stop_signal: SIGINT
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       SAIGONOS_URL: ${SAIGONOS_URL:?}
-      OPERATON_DB_PASSWORD: ${OPERATON_DB_PASSWORD:?}
-      OPERATON_CLIENT_SECRET: ${OPERATON_CLIENT_SECRET:?}
-      CORE_OPERATON_PASSWORD: ${CORE_OPERATON_PASSWORD:?}
       JAVA_OPTS: -Xms128m -Xmx512m
       TINI_KILL_PROCESS_GROUP: "1"
+      KEYS_ON_CHANGE: restart
     volumes:
       - ./config/operaton/production.yml:/operaton/configuration/production.yml:ro
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-operaton:/run/saigonos:ro
       # file trong thư mục public được Operaton dùng thay cho file cùng đường dẫn của plugin
       - ./config/operaton/sso-logout.js:/operaton/public/plugin-webapp/sso-logout-plugin/app/plugin.js:ro
     healthcheck:
@@ -643,10 +740,11 @@ services:
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       OPERATON_URL: http://operaton:8080/operaton/engine-rest
-      CORE_OPERATON_PASSWORD: ${CORE_OPERATON_PASSWORD:?}
     volumes:
       - ./config/operaton:/config:ro
-    entrypoint: ["sh", "-c"]
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-processes:/run/saigonos:ro
+    entrypoint: ["sh", "/saigonos/run.sh", "sh", "-c"]
     command: ["resty -I /usr/local/apisix/deps/share/lua/5.1 /config/deploy-processes.lua /config/processes/*.bpmn"]
 
   centrifugo:
@@ -660,16 +758,14 @@ services:
         condition: service_completed_successfully
       zoneinfo:
         condition: service_completed_successfully
+    init: true
+    entrypoint: ["sh", "/saigonos/run.sh"]
     command: ["centrifugo", "--config", "/centrifugo/config.yaml"]
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       CENTRIFUGO_CLIENT_TOKEN_ISSUER: ${SAIGONOS_URL:?}/auth/realms/saigonos
-      CENTRIFUGO_CLIENT_SUBSCRIPTION_TOKEN_HMAC_SECRET_KEY: ${CENTRIFUGO_SUBSCRIPTION_KEY:?}
       CENTRIFUGO_CLIENT_ALLOWED_ORIGINS: ${CENTRIFUGO_ALLOWED_ORIGIN:?}
-      CENTRIFUGO_HTTP_API_KEY: ${CENTRIFUGO_API_KEY:?}
-      CENTRIFUGO_ADMIN_PASSWORD: ${CENTRIFUGO_ADMIN_PASSWORD:?}
-      CENTRIFUGO_ADMIN_SECRET: ${CENTRIFUGO_ADMIN_SECRET:?}
-      CENTRIFUGO_CONSUMERS_OUTBOX_POSTGRESQL_DSN: postgresql://centrifugo:${CENTRIFUGO_DB_PASSWORD:?}@postgres:5432/saigonos?pool_max_conns=4
+      KEYS_ON_CHANGE: restart
     ports:
       - host_ip: 127.0.0.1
         published: ${SAIGONOS_CENTRIFUGO_PORT:?}
@@ -677,6 +773,8 @@ services:
     volumes:
       - ./config/centrifugo/config.yaml:/centrifugo/config.yaml:ro
       - zoneinfo:/usr/share/zoneinfo:ro
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-centrifugo:/run/saigonos:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9000/health"]
       interval: 30s
@@ -814,24 +912,13 @@ services:
       start_period: 600s
       start_interval: 2s
 
-  loki-probe:
-    image: busybox:1.38.0-musl
-    profiles: ["monitoring"]
-    restart: "no"
-    network_mode: none
-    environment:
-      TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
-    volumes:
-      - probe:/probe
-    command: ["sh", "-c", "cp /bin/busybox /probe/.busybox && mv -f /probe/.busybox /probe/busybox"]
-
   loki:
     image: grafana/loki:3.7.10
     profiles: ["monitoring"]
     restart: unless-stopped
     dns_search: .
     depends_on:
-      loki-probe:
+      tools:
         condition: service_completed_successfully
     command: ["-config.file=/etc/loki/config.yaml"]
     environment:
@@ -841,10 +928,10 @@ services:
     volumes:
       - loki-data:/loki
       - ./config/loki/config.yaml:/etc/loki/config.yaml:ro
-      # image của Loki không có shell, healthcheck dùng busybox tĩnh do loki-probe chép vào
-      - probe:/probe:ro
+      # image của Loki không có shell, healthcheck dùng busybox tĩnh do service tools chép vào
+      - tools:/tools:ro
     healthcheck:
-      test: ["CMD", "/probe/busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3100/ready"]
+      test: ["CMD", "/tools/busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3100/ready"]
       interval: 30s
       timeout: 30s
       retries: 3
@@ -890,7 +977,13 @@ services:
     profiles: ["monitoring"]
     restart: unless-stopped
     dns_search: .
+    depends_on:
+      agent:
+        condition: service_healthy
+    init: true
+    entrypoint: ["sh", "/saigonos/run.sh", "/run.sh"]
     environment:
+      KEYS_ON_CHANGE: restart
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       GF_SERVER_ROOT_URL: ${SAIGONOS_URL:?}/grafana/
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
@@ -902,7 +995,6 @@ services:
       GF_AUTH_GENERIC_OAUTH_NAME: Keycloak
       GF_AUTH_GENERIC_OAUTH_AUTO_LOGIN: "true"
       GF_AUTH_GENERIC_OAUTH_CLIENT_ID: grafana
-      GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET: ${GRAFANA_CLIENT_SECRET:?}
       GF_AUTH_GENERIC_OAUTH_SCOPES: openid profile email
       GF_AUTH_GENERIC_OAUTH_USE_PKCE: "true"
       GF_AUTH_GENERIC_OAUTH_AUTH_URL: ${SAIGONOS_URL:?}/auth/realms/saigonos/protocol/openid-connect/auth
@@ -938,6 +1030,8 @@ services:
       - ./config/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./config/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
       - ./config/grafana/dashboards:/etc/grafana/dashboards:ro
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-grafana:/run/saigonos:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/grafana/api/health"]
       interval: 30s
@@ -964,23 +1058,28 @@ services:
     profiles: ["apps"]
     restart: "no"
     dns_search: .
-    entrypoint: ["python", "-m", "saigonos_core.apps"]
+    entrypoint: ["sh", "/saigonos/run.sh", "python", "-m", "saigonos_core.apps"]
     environment:
       TZ: ${SAIGONOS_TIMEZONE:-Asia/Ho_Chi_Minh}
       PGHOST: postgres
       PGDATABASE: saigonos
       PGUSER: postgres
-      PGPASSWORD: ${POSTGRES_PASSWORD:?}
       KEYCLOAK_URL: http://keycloak:8080/auth
       KEYCLOAK_ADMIN_USERNAME: admin
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
       SAIGONOS_URL: ${SAIGONOS_URL:?}
       APISIX_ADMIN_URL: http://apisix:9180
-      APISIX_ADMIN_KEY: ${APISIX_ADMIN_KEY:?}
       OPERATON_URL: http://operaton:8080/operaton/engine-rest
-      CORE_OPERATON_PASSWORD: ${CORE_OPERATON_PASSWORD:?}
+      OPENBAO_URL: http://openbao:8200
+      OPENBAO_SECRET_FILE: /run/openbao/installer.secret
+      KEYS_OPTIONAL: "true"
     volumes:
       - ./apps:/apps:ro
+      - ./openbao/installer.secret:/run/openbao/installer.secret:ro
+      - ./config/openbao/run.sh:/saigonos/run.sh:ro
+      - keys-installer:/run/saigonos:ro
+    networks:
+      - default
+      - secrets
 
 volumes:
   zoneinfo:
@@ -992,10 +1091,22 @@ volumes:
   clamav-data:
   openbao-data:
   prometheus-data:
-  probe:
+  tools:
   loki-data:
   alloy-data:
   grafana-data:
+  keys-apisix: *memory
+  keys-centrifugo: *memory
+  keys-core: *memory
+  keys-database: *memory
+  keys-grafana: *memory
+  keys-installer: *memory
+  keys-keycloak: *memory
+  keys-operaton: *memory
+  keys-postgrest: *memory
+  keys-processes: *memory
+  keys-realm: *memory
+  keys-seaweedfs: *memory
 
 networks:
   storage:

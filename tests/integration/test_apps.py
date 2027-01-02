@@ -1165,7 +1165,7 @@ def test_lake_query_cannot_reach_files_or_network_of_server(stack, text):
 
 
 def flip_byte(stack, key):
-    result = stack.exec("core", "python", "-c", FLIP, key)
+    result = stack.in_core("python", "-c", FLIP, key)
     assert result.returncode == 0, result.stdout + result.stderr
 
 
@@ -1755,7 +1755,7 @@ def process_app(folder, name, task="Xử lý yêu cầu", extra=""):
 
 
 def operaton_rest(stack, *options, input=None):
-    account = f"core:{stack.env['CORE_OPERATON_PASSWORD']}"
+    account = f"core:{stack.password('CORE_OPERATON_PASSWORD')}"
     command = ["exec", "-T", "operaton", "curl", "--silent", "--fail", "--user", account]
     result = stack.compose_result(*command, *options, input=input)
     assert result.returncode == 0, result.stdout + result.stderr

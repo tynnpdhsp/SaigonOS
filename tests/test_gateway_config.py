@@ -376,4 +376,5 @@ def test_routes_and_realm_services_know_which_profiles_are_on():
     for service in ("routes", "realm"):
         block = COMPOSE.split(f"\n  {service}:\n", 1)[1].split("\n\n", 1)[0]
         assert "SAIGONOS_PROFILES: ${COMPOSE_PROFILES:-}" in block
-    assert "GRAFANA_CLIENT_SECRET: ${GRAFANA_CLIENT_SECRET:?}" in COMPOSE.split("\n  realm:\n")[1]
+    template = files("saigonos") / "stack" / "config" / "openbao" / "agent" / "realm.ctmpl"
+    assert "GRAFANA_CLIENT_SECRET='" in template.read_text(encoding="utf-8")

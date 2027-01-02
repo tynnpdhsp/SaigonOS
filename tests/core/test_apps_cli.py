@@ -297,16 +297,23 @@ def test_error_of_keycloak_stops_apply_before_finish(folder, applied, capsys):
 
 
 def test_apply_needs_settings_of_keycloak_and_apisix(folder, applied, capsys, monkeypatch):
-    monkeypatch.delenv("KEYCLOAK_ADMIN_PASSWORD")
     monkeypatch.setenv("SAIGONOS_URL", "")
-    monkeypatch.delenv("APISIX_ADMIN_KEY")
+    monkeypatch.delenv("APISIX_ADMIN_URL")
 
     assert apps.main(["apply", "don-tu"]) == 1
     assert (applied.calls, applied.events) == ([], [])
     assert capsys.readouterr().out == (
-        "Service apps thiếu biến môi trường KEYCLOAK_ADMIN_PASSWORD, SAIGONOS_URL, "
-        "APISIX_ADMIN_KEY.\n"
+        "Service apps thiếu biến môi trường SAIGONOS_URL, APISIX_ADMIN_URL.\n"
     )
+
+
+def test_apply_without_passwords_tells_to_start_the_system(folder, applied, capsys, monkeypatch):
+    for name in apps.PASSWORDS:
+        monkeypatch.delenv(name)
+
+    assert apps.main(["apply", "don-tu"]) == 1
+    assert (applied.calls, applied.events) == ([], [])
+    assert capsys.readouterr().out == f"{apps.NOT_STARTED}\n"
 
 
 def test_apply_reports_error_of_database(folder, applied, capsys):

@@ -13,6 +13,7 @@ const RESULTS = {
   install: ["Đã cài đặt ứng dụng.", "Chưa cài đặt được ứng dụng. Hệ thống giữ bản đang dùng trước đó."],
   remove: ["Đã gỡ ứng dụng. Dữ liệu được giữ lại.", "Chưa gỡ được ứng dụng."],
   check: ["Đã lập kế hoạch.", "Chưa lập được kế hoạch."],
+  rotate: ["Đã đổi mật khẩu. Các service đang chạy lại, một số trang mở chậm trong khoảng một phút.", "Chưa đổi được hết mật khẩu."],
 };
 
 export function jobResult(job, app) {
@@ -36,6 +37,7 @@ export async function jobPage({ params: [id], signal }) {
   const box = h("div");
 
   async function draw(job) {
+    const rotating = job.action === "rotate";
     const [state, kind] = stateOf(job);
     const app = finished(job) && job.app ? (await api("apps", { signal })).find((item) => item.name === job.app) : null;
     box.replaceChildren(
@@ -44,7 +46,7 @@ export async function jobPage({ params: [id], signal }) {
         panel(
           "Thông tin",
           facts([
-            ["Ứng dụng", app?.title ?? job.app ?? ""],
+            rotating ? ["Số mật khẩu", String(job.keys.length)] : ["Ứng dụng", app?.title ?? job.app ?? ""],
             ["Người yêu cầu", job.requested_name ?? ""],
             ["Gửi lúc", moment(job.created_at)],
             ["Kết quả", tag(state, kind)],
@@ -64,5 +66,11 @@ export async function jobPage({ params: [id], signal }) {
       }
     });
   }
-  return { title: `Yêu cầu ${id}`, text: `${actionOf(job)} ứng dụng`, back: ["ung-dung", "Ứng dụng"], content: [box] };
+  const rotating = job.action === "rotate";
+  return {
+    title: `Yêu cầu ${id}`,
+    text: rotating ? actionOf(job) : `${actionOf(job)} ứng dụng`,
+    back: rotating ? ["khoa", "Khóa và mật khẩu"] : ["ung-dung", "Ứng dụng"],
+    content: [box],
+  };
 }

@@ -57,6 +57,9 @@ async function exchange(form) {
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: CLIENT, ...form }),
   });
+  if (reply.status >= 500) {
+    throw new Error("Hệ thống đang chạy lại. Hãy thử lại sau ít giây.");
+  }
   if (!reply.ok) {
     return false;
   }

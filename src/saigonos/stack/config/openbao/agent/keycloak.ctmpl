@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: Apache-2.0
+{{ with secret "saigonos/data/services/KEYCLOAK_DB_PASSWORD" }}KC_DB_PASSWORD='{{ .Data.data.value | replaceAll "'" "'\\''" }}'{{ end }}
+{{ with secret "saigonos/data/services/KEYCLOAK_ADMIN_PASSWORD" }}KC_BOOTSTRAP_ADMIN_PASSWORD='{{ .Data.data.value | replaceAll "'" "'\\''" }}'{{ end }}

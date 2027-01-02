@@ -17,6 +17,7 @@ from saigonos_core.app_keycloak import (
     CLIENT_UPDATED,
     DEFAULT_SCOPES,
     OWNER,
+    RESET_ADVICE,
     ROLE_CREATED,
     ROLE_REMOVED,
     ROLE_UPDATED,
@@ -726,23 +727,22 @@ def test_second_401_is_reported(server):
     ("reply", "reason"),
     [
         (
-            (401, {"error": "invalid_grant", "error_description": "Invalid user credentials"}),
-            ": Invalid user credentials.",
+            (400, {"error": "invalid_grant", "error_description": "Invalid user credentials"}),
+            f": Invalid user credentials. {RESET_ADVICE}",
         ),
         ((200, {"token_type": "Bearer"}), ': {"token_type": "Bearer"}.'),
         ((502, b"<html>Bad Gateway</html>"), ": <html>Bad Gateway</html>."),
     ],
     ids=["sai-mat-khau", "thieu-token", "khong-phai-json"],
 )
-def test_refused_login_points_to_admin_password(server, reply, reason):
+def test_failed_login_tells_reason_and_points_to_reset_when_password_is_refused(
+    server, reply, reason
+):
     server.logins.append(reply)
 
     message = failure(lambda: admin(server).call("GET", "/roles/a"))
 
-    assert message == (
-        f"Không đăng nhập được realm master của Keycloak{reason} Mật khẩu của tài khoản admin "
-        "phải trùng giá trị KEYCLOAK_ADMIN_PASSWORD trong file .env."
-    )
+    assert message == f"Không đăng nhập được realm master của Keycloak{reason}"
 
 
 def test_missing_item_gives_none_only_when_allowed(server):

@@ -11,11 +11,11 @@ from saigonos.cli import main
 from saigonos.home import (
     BYTECODE_FOLDER,
     GLOB_SPECIALS,
-    SECRET_KEYS,
     SHIPPED_FILE,
     copy_tree,
     origin_pattern,
 )
+from saigonos.keys import SERVICE_KEYS
 from saigonos.openbao import KEY_ID, UNSEAL_KEY, key_id
 
 STACK = files("saigonos").joinpath("stack")
@@ -30,7 +30,6 @@ SETTING_KEYS = [
     "SAIGONOS_CENTRIFUGO_PORT",
     "SAIGONOS_MAX_FILE_SIZE",
     "SAIGONOS_OWNER",
-    *SECRET_KEYS,
     "OPENBAO_KEY_ID",
 ]
 HTTPS_URL = "https://dx.example.com"
@@ -131,11 +130,10 @@ def test_bytecode_folders_are_not_copied(tmp_path):
     assert copied == ["core", "core/main.py"]
 
 
-def test_init_writes_env_with_defaults_and_random_secrets(home):
+def test_init_writes_env_with_defaults_and_without_passwords(home):
     result = init("--home", home)
 
     env = read_env(home)
-    generated = [env[key] for key in SECRET_KEYS]
     assert list(env) == SETTING_KEYS
     assert env["SAIGONOS_URL"] == "http://localhost:9080"
     assert env["CENTRIFUGO_ALLOWED_ORIGIN"] == "http://localhost:9080"
@@ -146,12 +144,9 @@ def test_init_writes_env_with_defaults_and_random_secrets(home):
     assert env["SAIGONOS_SEAWEEDFS_PORT"] == "9380"
     assert env["SAIGONOS_CENTRIFUGO_PORT"] == "9480"
     assert env["SAIGONOS_MAX_FILE_SIZE"] == "10"
-    assert all(re.fullmatch(r"[A-Za-z0-9]{32}", value) for value in generated)
-    assert len(set(generated)) == len(generated)
     assert not (home / ".env.tmp").exists()
     assert "Địa chỉ truy cập: http://localhost:9080\n" in result.output
     assert "Địa chỉ lắng nghe: 127.0.0.1:9080\n" in result.output
-    assert f"Đã tạo {len(SECRET_KEYS)} mật khẩu ngẫu nhiên" in result.output
 
 
 def test_env_defines_exactly_the_variables_required_by_compose(home):
@@ -201,7 +196,6 @@ def test_init_again_keeps_env_and_restores_stack_files(home):
     assert env_file.read_text(encoding="utf-8") == before
     assert (home / "compose.yaml").read_bytes() == STACK.joinpath("compose.yaml").read_bytes()
     assert extra_route.exists()
-    assert "Các mật khẩu trong file .env được giữ nguyên." in result.output
 
 
 def test_init_removes_files_dropped_by_new_version_and_keeps_files_of_others(home):
@@ -245,22 +239,18 @@ def test_init_over_version_without_list_removes_only_old_code_of_core(home):
     assert (home / "core" / "saigonos_core" / "main.py").is_file()
 
 
-def test_init_fills_only_missing_and_empty_values(home):
-    kept = "da-co"
+def test_init_keeps_passwords_of_older_version_until_they_are_moved(home):
+    older = [f"{name}=cu-{index}" for index, name in enumerate(SERVICE_KEYS)]
     home.mkdir()
-    (home / ".env").write_text(
-        f"POSTGRES_PASSWORD={kept}\nKEYCLOAK_DB_PASSWORD=\nSAIGONOS_ADMIN_PORT=9999\n",
-        encoding="utf-8",
-    )
+    (home / ".env").write_text("\n".join([*older, "SAIGONOS_ADMIN_PORT=9999"]), encoding="utf-8")
 
     result = init("--home", home)
 
-    env = read_env(home)
-    assert set(env) == set(SETTING_KEYS)
-    assert env["POSTGRES_PASSWORD"] == kept
-    assert len(env["KEYCLOAK_DB_PASSWORD"]) == 32
-    assert env["SAIGONOS_ADMIN_PORT"] == "9999"
-    assert f"Đã tạo {len(SECRET_KEYS) - 1} mật khẩu ngẫu nhiên" in result.output
+    lines = (home / ".env").read_text(encoding="utf-8").splitlines()
+    assert result.exit_code == 0
+    assert lines[: len(older)] == older
+    assert set(read_env(home)) == {*SETTING_KEYS, *SERVICE_KEYS}
+    assert read_env(home)["SAIGONOS_ADMIN_PORT"] == "9999"
 
 
 @pytest.mark.parametrize(

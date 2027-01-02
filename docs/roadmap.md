@@ -3,7 +3,6 @@
 
 Trang này ghi các việc chưa có trong phiên bản hiện tại của lõi và dự kiến làm sau.
 
-- Mật khẩu giữa các service được lưu trong OpenBao thay cho file `.env`, như các [khóa nhập trên console](admin/keys.md), và đổi được bằng một nút hoặc theo lịch.
 - Chữ ký số: lõi ký số file và kiểm tra chữ ký số, để mọi ứng dụng dùng chung.
 - Trộn biểu mẫu: lõi sinh file PDF từ mẫu và dữ liệu, thay cho việc mỗi ứng dụng tự sinh.
 - Nạp dữ liệu theo lô từ file hoặc từ hệ thống khác, chạy theo lịch.

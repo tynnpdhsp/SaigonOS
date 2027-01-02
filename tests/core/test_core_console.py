@@ -133,6 +133,7 @@ class FakeConsole:
             "requested_name": values[4],
             "created_at": NOW,
             "finished_at": None,
+            "keys": values[5],
             "lines": [],
             "plan": None,
         }

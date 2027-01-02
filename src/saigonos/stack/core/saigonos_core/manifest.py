@@ -132,6 +132,7 @@ RESERVED_KEY_PREFIXES = (
     "CORE_",
     "GRAFANA_",
     "KEYCLOAK_",
+    "OPENBAO_",
     "OPERATON_",
     "POSTGREST_",
     "POSTGRES_",

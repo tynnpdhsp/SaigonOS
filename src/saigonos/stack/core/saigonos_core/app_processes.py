@@ -32,8 +32,8 @@ STILL_DELETING = (
     "Route, client, role và dữ liệu của ứng dụng chưa bị xóa. Hãy chạy lại lệnh sau vài phút."
 )
 REFUSED = (
-    "Operaton từ chối tài khoản core. Hãy kiểm tra giá trị CORE_OPERATON_PASSWORD "
-    "trong file .env. Sau mỗi lần đăng nhập sai, Operaton tạm khóa tài khoản này."
+    "Operaton từ chối tài khoản core. Sau mỗi lần đăng nhập sai, Operaton tạm khóa tài khoản này. "
+    "Nếu lỗi lặp lại, hãy chạy saigonos keys reset."
 )
 
 

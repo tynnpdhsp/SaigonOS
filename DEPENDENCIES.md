@@ -47,7 +47,7 @@ Cột giấy phép ghi giấy phép của phần mềm chính trong image. Giấ
 | Image | Phiên bản | Giấy phép | Mô tả | Nguồn |
 |---|---|---|---|---|
 | apache/apisix | 3.19.0-ubuntu | Apache-2.0 | Làm API Gateway cho mọi lời gọi từ bên ngoài | https://github.com/apache/apisix/tree/3.19.0 |
-| busybox | 1.38.0-musl | GPL-2.0-only | Cung cấp lệnh wget tĩnh cho healthcheck của Loki khi giám sát được bật | https://busybox.net/downloads/busybox-1.38.0.tar.bz2 |
+| busybox | 1.38.0-musl | GPL-2.0-only | Cung cấp lệnh busybox tĩnh cho hai image không có shell là PostgREST và Loki | https://busybox.net/downloads/busybox-1.38.0.tar.bz2 |
 | caddy | 2.11.9-alpine | Apache-2.0 | Làm reverse proxy HTTPS và tự động lấy chứng chỉ khi được bật | https://github.com/caddyserver/caddy/tree/v2.11.9 |
 | centrifugo/centrifugo | v6.10.3 | Apache-2.0 | Gửi cập nhật tức thời tới ứng dụng qua WebSocket | https://github.com/centrifugal/centrifugo/tree/v6.10.3 |
 | chrislusf/seaweedfs | 4.54 | Apache-2.0 | Lưu file của các ứng dụng theo chuẩn S3 | https://github.com/seaweedfs/seaweedfs/tree/4.54 |
@@ -55,7 +55,7 @@ Cột giấy phép ghi giấy phép của phần mềm chính trong image. Giấ
 | grafana/alloy | v1.22.0 | Apache-2.0 | Đọc log của các container và gửi tới Loki khi giám sát được bật | https://github.com/grafana/alloy/tree/v1.22.0 |
 | grafana/grafana | 13.3.1 | AGPL-3.0-only | Hiển thị bảng theo dõi, metrics và log khi giám sát được bật | https://github.com/grafana/grafana/tree/v13.3.1 |
 | grafana/loki | 3.7.10 | AGPL-3.0-only | Lưu log của các service khi giám sát được bật | https://github.com/grafana/loki/tree/v3.7.10 |
-| openbao/openbao | 2.7.4 | MPL-2.0 | Lưu khóa của service bên ngoài, token của Telegram và mật khẩu SMTP dưới dạng mã hóa | https://github.com/openbao/openbao/tree/v2.7.4 |
+| openbao/openbao | 2.7.4 | MPL-2.0 | Lưu khóa nhập trên console và mật khẩu giữa các service dưới dạng mã hóa | https://github.com/openbao/openbao/tree/v2.7.4 |
 | openpolicyagent/opa | 1.22.4 | Apache-2.0 | Kiểm tra luật truy cập chung trước khi API Gateway chuyển lời gọi đi | https://github.com/open-policy-agent/opa/tree/v1.22.4 |
 | operaton/operaton | 2.2.1 | Apache-2.0 | Chạy các quy trình BPMN, có Cockpit, Tasklist và Admin | https://github.com/operaton/operaton/tree/v2.2.1 |
 | postgres | 18.6-alpine | PostgreSQL | Lưu dữ liệu của Keycloak và của các ứng dụng | https://github.com/postgres/postgres/tree/REL_18_6 |

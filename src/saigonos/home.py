@@ -1,7 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
-import secrets
-import string
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from ipaddress import ip_address
@@ -31,7 +29,6 @@ OPTIONAL_SERVICES = {
         "socket-proxy",
         "exporter",
         "prometheus",
-        "loki-probe",
         "loki",
         "alloy",
         "grafana",
@@ -46,36 +43,12 @@ BACKUP_FOLDER = Path("backups")
 OLD_KEY_FILE = Path("app-keys.env")
 OWNER_KEY = "SAIGONOS_OWNER"
 WORK_FOLDERS = {PROCESS_FOLDER: 0o755, APPS_FOLDER: 0o755, BACKUP_FOLDER: 0o700}
-SECRET_KEYS = (
-    "POSTGRES_PASSWORD",
-    "KEYCLOAK_DB_PASSWORD",
-    "KEYCLOAK_ADMIN_PASSWORD",
-    "POSTGREST_DB_PASSWORD",
-    "CORE_DB_PASSWORD",
-    "CORE_DOWNLOAD_KEY",
-    "APISIX_ADMIN_KEY",
-    "SEAWEEDFS_ACCESS_KEY",
-    "SEAWEEDFS_SECRET_KEY",
-    "SEAWEEDFS_ADMIN_PASSWORD",
-    "OPERATON_DB_PASSWORD",
-    "OPERATON_CLIENT_SECRET",
-    "CORE_OPERATON_PASSWORD",
-    "CENTRIFUGO_API_KEY",
-    "CENTRIFUGO_ADMIN_PASSWORD",
-    "CENTRIFUGO_ADMIN_SECRET",
-    "CENTRIFUGO_DB_PASSWORD",
-    "CENTRIFUGO_SUBSCRIPTION_KEY",
-    "GRAFANA_CLIENT_SECRET",
-)
-SECRET_ALPHABET = string.ascii_letters + string.digits
-SECRET_LENGTH = 32
 GLOB_SPECIALS = "*?\\[]{}"
 
 
 class Initialized(NamedTuple):
     url: str
     listen: str
-    new_secrets: int
     caddy: bool
     monitoring: bool
     default_app: str
@@ -84,10 +57,6 @@ class Initialized(NamedTuple):
 
 class SettingsError(Exception):
     pass
-
-
-def new_secret() -> str:
-    return "".join(secrets.choice(SECRET_ALPHABET) for _ in range(SECRET_LENGTH))
 
 
 def local_url(port: str) -> str:
@@ -284,9 +253,6 @@ def init_home(
         "SAIGONOS_MAX_FILE_SIZE": str(max_file_size or old_max_file_size),
         OWNER_KEY: f"{os.getuid()}:{os.getgid()}",
     }
-    missing = [key for key in SECRET_KEYS if not current.get(key)]
-    for key in SECRET_KEYS:
-        values[key] = new_secret() if key in missing else current[key]
     if default_app is not None:
         values[DEFAULT_APP_KEY] = default_app
 
@@ -318,7 +284,7 @@ def init_home(
     try:
         unseal_key = openbao.check_key(home / openbao.UNSEAL_KEY, current.get(openbao.KEY_ID))
     except openbao.UnsealKeyError as error:
-        raise SettingsError(str(error)) from error
+        raise SettingsError(f"{error} {openbao.LOST_KEY}") from error
     home.mkdir(parents=True, exist_ok=True)
     values[openbao.KEY_ID] = openbao.prepare(home, current.get(openbao.KEY_ID))
     for key, value in values.items():
@@ -336,7 +302,6 @@ def init_home(
     return Initialized(
         url=url,
         listen=listen,
-        new_secrets=len(missing),
         caddy=CADDY_PROFILE in profiles,
         monitoring=MONITORING_PROFILE in profiles,
         default_app=values.get(DEFAULT_APP_KEY, current.get(DEFAULT_APP_KEY, "")),

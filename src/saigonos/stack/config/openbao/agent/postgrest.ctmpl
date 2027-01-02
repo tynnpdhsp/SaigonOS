@@ -1,0 +1,2 @@
+# SPDX-License-Identifier: Apache-2.0
+{{ with secret "saigonos/data/services/POSTGREST_DB_PASSWORD" }}PGPASSWORD='{{ .Data.data.value | replaceAll "'" "'\\''" }}'{{ end }}

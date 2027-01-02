@@ -24,6 +24,7 @@ from saigonos_core.keystore import KeyStore
 from saigonos_core.manifest import NAME_LENGTH, NAME_PATTERN, WRITTEN
 from saigonos_core.openbao import OpenBaoError
 from saigonos_core.processes import process_titles
+from saigonos_core.rotation import KEYS
 from saigonos_core.system import INSTALLER_SILENCE, STATE, System, system_of
 
 UNITS = """
@@ -58,19 +59,19 @@ SELECT EXISTS (
 )
 """
 ADD_JOB = """
-INSERT INTO core.app_jobs (action, app, package_id, requested_by, requested_name)
-VALUES ($1, $2, $3, $4, $5) RETURNING id
+INSERT INTO core.app_jobs (action, app, package_id, requested_by, requested_name, keys)
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING id
 """
 SIGN_JOB = "INSERT INTO core.app_job_tokens (job_id, token) VALUES ($1, $2)"
 JOBS = """
-SELECT id, action, app, status, requested_name, created_at, finished_at
+SELECT id, action, app, status, requested_name, created_at, finished_at, keys
 FROM core.app_jobs
-WHERE action <> 'check'
+WHERE action NOT IN ('check', 'rotate')
 ORDER BY id DESC
 LIMIT $1
 """
 JOB = """
-SELECT id, action, app, status, requested_name, created_at, finished_at, lines, plan
+SELECT id, action, app, status, requested_name, created_at, finished_at, keys, lines, plan
 FROM core.app_jobs
 WHERE id = $1
 """
@@ -131,17 +132,17 @@ class Package(BaseModel):
 
 
 class NewJob(BaseModel):
-    action: Literal["check", "install", "remove"]
+    action: Literal["check", "install", "remove", "rotate"]
     package_id: UUID | None = None
     app: str | None = Field(None, pattern=NAME_PATTERN, max_length=NAME_LENGTH)
+    keys: list[Literal[*KEYS]] | None = Field(None, min_length=1, max_length=len(KEYS))
 
     @model_validator(mode="after")
     def has_target(self) -> Self:
-        needed, other = (
-            (self.app, self.package_id) if self.action == "remove" else (self.package_id, self.app)
-        )
-        if needed is None or other is not None:
-            raise ValueError("yêu cầu gỡ cần app, yêu cầu kiểm tra và cài đặt cần package_id")
+        target = {"remove": "app", "rotate": "keys"}.get(self.action, "package_id")
+        given = {name for name in ("app", "package_id", "keys") if getattr(self, name) is not None}
+        if given != {target}:
+            raise ValueError("yêu cầu gỡ cần app, đổi mật khẩu cần keys, còn lại cần package_id")
         return self
 
 
@@ -157,6 +158,7 @@ class JobInfo(BaseModel):
     requested_name: str | None
     created_at: datetime
     finished_at: datetime | None
+    keys: list[str] | None
 
 
 class Job(JobInfo):
@@ -346,6 +348,7 @@ async def add_job(
             job.package_id,
             claims["sub"],
             name_of(claims),
+            job.keys,
         )
         await connection.execute(SIGN_JOB, job_id, credentials.credentials)
     return JobRef(id=job_id)
