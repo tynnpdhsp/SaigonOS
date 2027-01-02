@@ -7,6 +7,8 @@ Mục "Chưa phát hành" ghi các thay đổi đã có trên `main` nhưng chư
 
 ## [Chưa phát hành]
 
+## [1.17.1] - 2027-01-02
+
 ### Sửa lỗi
 
 - Trang web khác dùng chung Caddy không còn bị mất khi chạy `saigonos init` hoặc khôi phục từ gói sao lưu. Mỗi trang web được khai báo trong một file của thư mục `config/caddy/sites`. Mục "Thêm trang web khác vào Caddy" của `docs/admin/deploy.md` hướng dẫn cách làm. Phần khai báo đã thêm vào file `Caddyfile` cần được chuyển sang thư mục này trước khi cập nhật.
@@ -712,6 +714,7 @@ Phiên bản này không có file release riêng. Các thay đổi dưới đây
 - Hướng dẫn cài đặt bằng pip và Docker Compose trong README.
 
 [Chưa phát hành]: https://github.com/tynnpdhsp/SaigonOS/compare/v1.16.0...HEAD
+[1.17.1]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.17.1
 [1.17.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.17.0
 [1.16.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.16.0
 [1.15.0]: https://github.com/tynnpdhsp/SaigonOS/releases/tag/v1.15.0
